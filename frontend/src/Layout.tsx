@@ -1,0 +1,281 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
+  Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, BedDouble as Bed, Wrench as Wr, Hammer } from "lucide-react";
+import { FooterBar, ToastHost, useLoad } from "./ui";
+import Atmosphere from "./Atmosphere";
+import { api, fetchAll } from "./api";
+import { useScope } from "./scope";
+import { useApp } from "./auth";
+import { LANGS } from "./i18n";
+
+export const Logo = ({ compact }: { compact?: boolean }) => (
+  <div className="flex items-center gap-2.5">
+    <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden>
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--c-accent)" /><stop offset="1" stopColor="var(--c-primary)" /></linearGradient></defs>
+      <rect width="64" height="64" rx="14" fill="url(#lg)" />
+      <path d="M12 16h14l6 14 6-14h14L32 50z" fill="#fff" opacity=".95" />
+      <path d="M22 16h8l2 5 2-5h8L32 38z" fill="var(--c-primary)" opacity=".55" />
+    </svg>
+    {!compact && <div className="leading-tight">
+      <div className="font-bold tracking-wide text-[13px]">TRIPLE VOX</div>
+      <div className="text-[9px] text-muted uppercase tracking-wider">Property &amp; Hospitality</div>
+    </div>}
+  </div>
+);
+
+type Item = { to: string; label: string; icon: any; module: string };
+try { localStorage.removeItem("tv_nav_opened"); } catch { /* menu groups are no longer remembered between visits: they always start closed */ }
+
+export function ThemeSwitch({ theme, setTheme, t }: { theme: string; setTheme: (x: string) => void; t: (k: string) => string }) {
+  const opts: [string, any][] = [["blue_dark", Moon], ["white_light", Sun], ["system", Monitor]];
+  const idx = Math.max(0, opts.findIndex(([k]) => k === theme));
+  return (
+    <div role="radiogroup" aria-label={t("common.theme")} className="relative flex items-center rounded-full pill p-0.5">
+      <span aria-hidden className="absolute top-0.5 bottom-0.5 w-7 rounded-full bg-primary/20 border border-primary/40 transition-transform duration-300" style={{ transform: `translateX(${idx * 28}px)`, transitionTimingFunction: "var(--ease)" }} />
+      {opts.map(([k, I]) => (
+        <button key={k} role="radio" aria-checked={theme === k} title={t("theme." + k)} aria-label={t("theme." + k)} onClick={() => setTheme(k)}
+          className={`relative z-10 w-7 h-7 grid place-items-center rounded-full transition-colors ${theme === k ? "text-primary" : "text-muted hover:text-fg"}`}>
+          <I size={14} className={theme === k ? "rotate-0" : ""} /></button>))}
+    </div>);
+}
+
+function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
+  const { t } = useApp();
+  const [q, setQ] = useState(""); const [sel, setSel] = useState(0); const nav = useNavigate();
+  const list = items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 12);
+  const go = (it?: Item) => { if (it) { nav(it.to); onClose(); } };
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Go to page" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-lg glass rounded-2xl card-shadow overflow-hidden modal-in">
+        <div className="flex items-center gap-2 px-4 border-b border-line"><Search size={16} className="text-muted" />
+          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder={t("shell.goto")} aria-label="Go to a page"
+            onKeyDown={(e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(list.length - 1, x + 1)); } if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); } if (e.key === "Enter") go(list[sel]); }}
+            className="flex-1 bg-transparent py-3.5 outline-none text-sm" /></div>
+        <ul className="max-h-80 overflow-auto p-1.5" role="listbox">
+          {list.map((it, i) => (<li key={it.to} role="option" aria-selected={i === sel}><button onMouseEnter={() => setSel(i)} onClick={() => go(it)}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-left ${i === sel ? "bg-primary/15 text-primary" : ""}`}><it.icon size={16} />{it.label}
+            {i === sel && <CornerDownLeft size={14} className="ml-auto opacity-60" />}</button></li>))}
+          {!list.length && <li className="px-3 py-6 text-center text-sm text-muted">Nothing matches “{q}”.</li>}
+        </ul></div></div>);
+}
+
+const SEV: Record<string, string> = { high: "text-danger", medium: "text-warning", low: "text-muted", info: "text-primary" };
+
+function Bell_({ nav }: { nav: (to: string) => void }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
+  const n = useLoad(() => api("/notifications/"), []);
+  const [seen, setSeen] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem("tv_notif_seen") || "{}"); } catch { return {}; } });
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) n.reload(); }, 120000); return () => clearInterval(t); }, []);  // eslint-disable-line
+  useEffect(() => { const c = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", c); return () => document.removeEventListener("mousedown", c); }, []);
+  const items: any[] = n.data?.items || [];
+  const unread = items.filter((i) => seen[i.id] !== i.count);
+  const markAll = () => { const s = Object.fromEntries(items.map((i) => [i.id, i.count])); localStorage.setItem("tv_notif_seen", JSON.stringify(s)); setSeen(s); };
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => { setOpen(!open); if (!open) n.reload(); }} aria-label={`Notifications${unread.length ? `, ${unread.length} new` : ""}`} aria-haspopup="menu" aria-expanded={open}
+        className="relative h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2/60 transition"><Bell size={18} />
+        {unread.length > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] grid place-items-center pulse-dot">{unread.length}</span>}</button>
+      {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-80 glass rounded-xl card-shadow z-50 overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-line"><b className="text-sm">{t("shell.notifications")}</b>
+          {unread.length > 0 && <button onClick={markAll} className="text-xs text-primary hover:underline">{t("shell.allread")}</button>}</div>
+        <ul className="max-h-80 overflow-auto">{items.map((i) => (
+          <li key={i.id}><button role="menuitem" onClick={() => { nav(i.to); setOpen(false); }} className="w-full text-left px-4 py-3 hover:bg-surface2 flex gap-3 items-start transition">
+            <span className={`mt-1 w-2 h-2 rounded-full bg-current ${SEV[i.severity]} ${seen[i.id] === i.count ? "opacity-30" : ""}`} aria-hidden />
+            <span className="flex-1 text-sm"><span className={seen[i.id] === i.count ? "text-muted" : "font-medium"}>{i.title}</span>
+              <span className="block text-xs text-muted">{i.detail || ""}</span></span><b className="num text-sm">{i.count}</b></button></li>))}
+          {!items.length && <li className="px-4 py-8 text-center text-sm text-muted">{n.loading ? "Loading…" : t("shell.caughtup")}</li>}</ul>
+        <div className="px-4 py-2 text-[11px] text-muted border-t border-line">Alerts are calculated from your live data; they clear when the cause is fixed.</div></div>}
+    </div>);
+}
+
+function LangMenu({ lang, setLang, label }: { lang: string; setLang: (l: string) => void; label: string }) {
+  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { const c = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", c); return () => document.removeEventListener("mousedown", c); }, []);
+  return (<div className="relative" ref={ref}>
+    <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm">
+      <Languages size={16} className="text-muted" /><span className="hidden xl:inline font-medium uppercase">{lang}</span></button>
+    {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-48 glass rounded-xl card-shadow p-1.5 z-50">{LANGS.map((l) => (
+      <button key={l.code} role="menuitemradio" aria-checked={lang === l.code} onClick={() => { setLang(l.code); setOpen(false); }}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-left hover:bg-surface2 ${lang === l.code ? "text-primary font-medium" : ""}`}>{l.label}{lang === l.code && <span aria-hidden>✓</span>}</button>))}</div>}
+  </div>);
+}
+
+function QuickCreate({ has, nav }: { has: (m: string) => boolean; nav: (to: string) => void }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { const c = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", c); return () => document.removeEventListener("mousedown", c); }, []);
+  const all: [string, string, any, string][] = [["billing", "Receive payment", Plus, "/payments?new=1"], ["leasing", "New tenant", Plus, "/tenants?new=1"], ["leasing", "New lease", Plus, "/leases?new=1"],
+    ["maintenance", "New work order", Wr, "/maintenance?new=1"], ["hotel", "New reservation", Bed, "/hotel/reservations?new=1"], ["construction", "New project", Hammer, "/construction?new=1"],
+    ["procurement", "New purchase order", Plus, "/procurement/orders?new=1"]];
+  const items = all.filter(([m]) => has(m));
+  if (!items.length) return null;
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label="Create" className="btn-primary text-primary-fg rounded-xl h-9 min-w-9 px-2.5 xl:px-3.5 text-sm font-medium flex items-center justify-center gap-1.5 active:scale-[.97] transition hover:brightness-110"><Plus size={15} /><span className="hidden xl:inline">{t("shell.create")}</span></button>
+      {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">{items.map(([, l, I, to]) => (
+        <button key={to} role="menuitem" onClick={() => { nav(to); setOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><I size={15} className="text-primary" />{l}</button>))}</div>}
+    </div>);
+}
+
+export default function Layout() {
+  const { user, t, lang, setLang, theme, setTheme, logout, has } = useApp();
+  const [collapsed, setCollapsed] = useState(localStorage.getItem("tv_nav_collapsed") === "1");
+  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [pal, setPal] = useState(false); const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const loc = useLocation(); const navigate = useNavigate(); const { buildingId, setBuildingId } = useScope();
+  const blds = useLoad(() => fetchAll("/buildings/"), []);
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPal(true); } };
+    const c = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false); };
+    window.addEventListener("keydown", k); document.addEventListener("mousedown", c);
+    return () => { window.removeEventListener("keydown", k); document.removeEventListener("mousedown", c); };
+  }, []);
+  useEffect(() => { setOpen(false); }, [loc.pathname]);
+  const defaultOpen = (user?.settings?.["ui.sidebar_default"] || "collapsed") === "expanded";
+  const toggleGroup = (title: string, isOpen: boolean) => setOpened((c) => ({ ...c, [title]: !isOpen }));
+  const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem("tv_nav_collapsed", c ? "0" : "1"); return !c; });
+
+  const groups = useMemo(() => {
+    const g: { title: string; items: Item[] }[] = [
+      { title: "", items: [{ to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, module: "" }] },
+      { title: t("nav.company"), items: [
+        ...(user?.role === "company_admin" ? [{ to: "/company", label: "Company profile", icon: Building, module: "" }] : []),
+        { to: "/structure", label: t("nav.structure"), icon: Network, module: "properties" },
+        { to: "/buildings", label: t("nav.buildings"), icon: Layers, module: "properties" },
+        { to: "/units", label: t("nav.units"), icon: DoorOpen, module: "properties" },
+        { to: "/stacking", label: t("nav.stacking"), icon: LayoutGrid, module: "properties" }] },
+      { title: t("nav.leasing"), items: [
+        { to: "/tenants", label: t("nav.tenants"), icon: Users, module: "leasing" },
+        { to: "/leases", label: t("nav.leases"), icon: FileSignature, module: "leasing" }] },
+      { title: t("nav.billing"), items: [
+        { to: "/invoices", label: t("nav.invoices"), icon: Receipt, module: "billing" },
+        { to: "/payments", label: t("nav.payments"), icon: Wallet, module: "billing" },
+        { to: "/receivables", label: t("nav.receivables"), icon: Clock, module: "billing" }] },
+      { title: t("nav.hotel"), items: [
+        { to: "/hotel/board", label: t("nav.hotelboard"), icon: LayoutGrid, module: "hotel" },
+        { to: "/hotel/frontdesk", label: t("nav.frontdesk"), icon: ConciergeBell, module: "hotel" },
+        { to: "/hotel/reservations", label: t("nav.reservations"), icon: CalendarCheck, module: "hotel" },
+        { to: "/hotel/rooms", label: t("nav.rooms"), icon: BedDouble, module: "hotel" },
+        { to: "/hotel/housekeeping", label: t("nav.housekeeping"), icon: SprayCan, module: "hotel" },
+        { to: "/hotel/guests", label: t("nav.guests"), icon: UserRound, module: "hotel" },
+        { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" }] },
+      { title: t("nav.operations"), items: [
+        { to: "/utilities", label: t("nav.utilities"), icon: Gauge, module: "utilities" },
+        { to: "/maintenance", label: t("nav.workorders"), icon: Wrench, module: "maintenance" },
+        { to: "/construction", label: t("nav.projects"), icon: HardHat, module: "construction" }] },
+      { title: t("nav.procurement"), items: [
+        { to: "/procurement/suppliers", label: t("nav.suppliers"), icon: Truck, module: "procurement" },
+        { to: "/procurement/stores", label: t("nav.stores"), icon: Package, module: "procurement" },
+        { to: "/procurement/orders", label: t("nav.orders"), icon: ShoppingCart, module: "procurement" },
+        { to: "/procurement/bills", label: t("nav.bills"), icon: FileText, module: "procurement" }] },
+      { title: t("nav.communication"), items: [
+        { to: "/penalties", label: t("nav.penalties"), icon: AlertTriangle, module: "billing" },
+        { to: "/sms", label: t("nav.sms"), icon: MessageSquare, module: "sms" },
+        { to: "/portal-accounts", label: t("nav.portals"), icon: KeyRound, module: "portals" }] },
+      { title: t("nav.accounting"), items: [
+        { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "accounting" },
+        { to: "/stock-operations", label: t("nav.stockops"), icon: Package, module: "procurement" },
+        { to: "/construction-costing", label: t("nav.costing"), icon: Hammer, module: "construction" },
+        { to: "/accounting/cash", label: t("nav.cash"), icon: BookOpen, module: "accounting" },
+        { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
+        { to: "/accounting/setup", label: t("nav.setup"), icon: Settings2, module: "accounting" },
+        { to: "/accounting/chart", label: t("nav.chart"), icon: ListTree, module: "accounting" },
+        { to: "/accounting/journals", label: t("nav.journals"), icon: BookOpen, module: "accounting" },
+        { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "accounting" },
+        { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "accounting" },
+        { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "accounting" }] },
+      { title: t("nav.system"), items: [
+        ...(user?.role === "company_admin" ? [{ to: "/admin", label: t("nav.admin"), icon: ShieldCheck, module: "" }, { to: "/users", label: t("nav.users"), icon: UserCog, module: "" }] : []),
+        ...(user?.role !== "company_admin" ? [{ to: "/approvals", label: t("nav.approvals"), icon: ShieldCheck, module: "" }] : []),
+        { to: "/settings", label: t("nav.settings"), icon: Cog, module: "" }] },
+    ];
+    return g.map((x) => ({ ...x, items: x.items.filter((i) => !i.module || has(i.module)) })).filter((x) => x.items.length);
+  }, [t, has, user]);
+
+  const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })));
+  const here = flat.find((i) => (i.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(i.to)));
+
+  const sidebar = (
+    <aside className={`h-full shell-side rounded-none flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[236px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label="Main navigation">
+      <div className="h-14 flex items-center px-3.5 border-b border-line"><Logo compact={collapsed} /></div>
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-2">
+        {groups.map((g, i) => {
+          // groups start closed (company setting); the group that holds the current page opens by itself, and a click always wins
+          const hasHere = g.items.some((it) => it.to === here?.to);
+          const isOpen = opened[g.title] !== undefined ? opened[g.title] : defaultOpen;
+          const shut = !!g.title && !collapsed && !isOpen;
+          return (
+            <div key={i}>
+              {g.title && !collapsed && (
+                <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium uppercase tracking-[.1em] transition ${shut ? "text-muted hover:text-fg hover:bg-surface2" : "text-fg bg-surface2/60"}`}>
+                  {g.title}<ChevronRight size={13} className={`transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
+              {g.title && collapsed && <div className="mx-3 my-1 border-t border-line" />}
+              {!shut && <div className="space-y-0.5 mt-0.5">
+                {g.items.map((it) => (
+                  <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={it.label}
+                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:bg-white/5 hover:text-white"}`}>
+                    {({ isActive }) => (<>
+                      {isActive && <span className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r bg-[#8db6ff] shadow-[0_0_12px_#5b94ff]" />}
+                      <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{it.label}</span>}
+                      {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{it.label}</span>}
+                    </>)}
+                  </NavLink>))}
+              </div>}
+            </div>);
+        })}
+      </nav>
+      <button onClick={toggleCollapsed} className="hidden md:flex items-center justify-center h-10 border-t border-line text-muted hover:text-fg transition"
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}</button>
+    </aside>
+  );
+
+  return (
+    <div className="h-full flex relative isolate">
+      <div className="fixed inset-0 -z-10"><Atmosphere subtle particles={0} grid={false} /></div>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:top-2 focus:left-2 focus:bg-surface focus:px-3 focus:py-2 focus:rounded-lg">Skip to content</a>
+      <div className="hidden md:block h-full">{sidebar}</div>
+      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in">{sidebar}</div>
+        <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="h-16 shrink-0 flex items-center gap-2 px-3 md:px-6 relative z-30">
+          <button className="md:hidden p-2 rounded-xl hover:bg-surface2" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={20} /></button>
+          <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">
+            <span className="hidden 2xl:inline truncate max-w-[12rem]">{user?.organization_name}</span>
+            {here?.group && <><ChevronRight size={13} className="hidden 2xl:inline shrink-0" /><span className="hidden xl:inline truncate max-w-[10rem]">{here.group}</span></>}
+            {here && <><ChevronRight size={13} className="hidden xl:inline shrink-0" /><span className="text-fg font-semibold text-base truncate" aria-current="page">{here.label}</span></>}
+          </nav>
+          <div className="shrink-0 flex items-center gap-1.5">
+            <button onClick={() => setPal(true)} aria-label="Search pages" title="Search (Ctrl K)" className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
+              <Search size={16} /><span className="hidden 2xl:inline flex-1 text-left truncate">{t("nav.search")}</span><kbd className="hidden 2xl:inline text-[10px] border border-line rounded px-1">Ctrl K</kbd></button>
+            {has("properties") && (blds.data?.length || 0) > 1 && <label className="hidden xl:flex items-center gap-1.5 text-sm pill rounded-xl h-9 px-2.5"><Building size={15} className="text-muted shrink-0" />
+              <select aria-label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
+                <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{p.name}</option>)}</select></label>}
+            <QuickCreate has={has} nav={navigate} /><Bell_ nav={navigate} />
+            <LangMenu lang={lang} setLang={setLang} label={t("common.language")} />
+            <div className="hidden lg:block"><ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
+            <button className="lg:hidden pill rounded-xl h-9 w-9 grid place-items-center" aria-label={t("common.theme")}
+              onClick={() => setTheme(theme === "blue_dark" ? "white_light" : theme === "white_light" ? "system" : "blue_dark")}>{theme === "blue_dark" ? <Moon size={16} /> : theme === "white_light" ? <Sun size={16} /> : <Monitor size={16} />}</button>
+            <div className="relative" ref={menuRef}>
+              <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label="Account" className="flex items-center gap-1 rounded-full hover:bg-surface2/60 transition p-0.5">
+                <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-primary text-white grid place-items-center text-sm font-semibold">{(user?.username || "?")[0].toUpperCase()}</span>
+                <ChevronDown size={14} className="text-muted hidden xl:block mr-1" /></button>
+              {menu && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">
+                <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{user?.username}</div><div className="text-xs text-muted capitalize">{(user?.role || "").replace(/_/g, " ")}</div></div>
+                <button role="menuitem" onClick={logout} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><LogOut size={15} />{t("common.logout")}</button></div>}
+            </div>
+          </div>
+        </header>
+        <main id="main" className="flex-1 overflow-auto p-4 md:p-6"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
+        <FooterBar s={user?.settings || {}} />
+      </div>
+      {pal && <Palette items={flat} onClose={() => setPal(false)} />}
+      <ToastHost />
+    </div>
+  );
+}

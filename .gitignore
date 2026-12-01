@@ -1,0 +1,22 @@
+# secrets and local data - NEVER commit these
+.env
+*.sqlite3
+logs/
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# node
+node_modules/
+dist/
+# generated
+media/
+staticfiles/
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+# batch packages used while building (not source code)
+batch*.tar.gz

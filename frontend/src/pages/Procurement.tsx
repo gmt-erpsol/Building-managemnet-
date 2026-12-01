@@ -1,0 +1,173 @@
+import { DocsBtn } from "../Attachments";
+import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { api, fetchAll, money } from "../api";
+import { useApp } from "../auth";
+import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, ExportButtons, act, pretty, today, addDays, useLoad, Input, Select, fmtDate, useQuickNew } from "../ui";
+
+export function Suppliers() {
+  const { t } = useApp();
+  const list = useLoad(() => fetchAll("/procurement/suppliers/"), []);
+  const [form, setForm] = useState<any>(null);
+  const f = [{ k: "name", label: "Name", required: true }, { k: "tin", label: "TIN" }, { k: "phone", label: "Phone" }, { k: "email", label: "Email", type: "email" as const }, { k: "address", label: "Address" }];
+  return (
+    <div><PageHeader title={t("nav.suppliers")}><Button onClick={() => setForm({})}><Plus size={15} />New supplier</Button></PageHeader>
+      <ErrorBox msg={list.error} />
+      <Card><Table head={["Name", "TIN", "Phone", "Email", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((s: any) => <tr key={s.id} className="hover:bg-surface2/60"><Td className="font-medium">{s.name}</Td><Td>{s.tin || "—"}</Td><Td>{s.phone || "—"}</Td><Td>{s.email || "—"}</Td><Td><Button small variant="ghost" onClick={() => setForm(s)}>Edit</Button><DocsBtn target="procurement.Supplier" id={s.id} /></Td></tr>)}</Table></Card>
+      {form && <FormModal docs="procurement.Supplier" title={form.id ? "Edit supplier" : "New supplier"} fields={f} initial={form} onClose={() => setForm(null)}
+        onSubmit={async (v) => { const rec = await api(form.id ? `/procurement/suppliers/${form.id}/` : "/procurement/suppliers/", { method: form.id ? "PATCH" : "POST", body: v }); list.reload(); return rec; }} />}
+    </div>
+  );
+}
+
+export function Stores() {
+  const { t } = useApp();
+  const [tab, setTab] = useState("items");
+  const items = useLoad(() => fetchAll("/procurement/items/"), []);
+  const moves = useLoad(() => fetchAll("/procurement/movements/"), []);
+  const val = useLoad(() => api("/procurement/reports/stock/"), []);
+  const [form, setForm] = useState<any>(null); const [issue, setIssue] = useState<any>(null); const [entry, setEntry] = useState<any>(null);
+  const reload = () => { items.reload(); moves.reload(); val.reload(); };
+  return (
+    <div><PageHeader title={t("nav.stores")}><ExportButtons kind="stock" /><Button variant="ghost" onClick={() => setForm({})}><Plus size={15} />New item</Button><Button onClick={() => setEntry({ item: items.data?.[0]?.id })} disabled={!items.data?.length}><Plus size={15} />Stock entry</Button></PageHeader>
+      <div className="grid grid-cols-2 gap-3 mb-4"><Stat label="Stock value (weighted average)" value={money(val.data?.total_value || 0)} /><Stat label="Items below reorder level" value={String(items.data?.filter((i: any) => Number(i.qty_on_hand) <= Number(i.reorder_level)).length || 0)} tone="text-warning" /></div>
+      <Tabs tabs={[["items", "Items"], ["moves", "Movements"]]} value={tab} onChange={setTab} />
+      <ErrorBox msg={items.error} />
+      {tab === "items" && <Card><Table head={["Code", "Item", "On hand", "Avg cost", "Value", "Reorder at", ""]} empty={!items.loading && !items.data?.length ? t("common.none") : ""}>
+        {items.data?.map((i: any) => <tr key={i.id} className="hover:bg-surface2/60"><Td className="num font-medium">{i.code}</Td><Td>{i.name}</Td>
+          <Td right className={Number(i.qty_on_hand) <= Number(i.reorder_level) ? "text-warning" : ""}>{i.qty_on_hand} {i.uom}</Td><Td right>{money(i.avg_cost)}</Td><Td right>{money(i.stock_value)}</Td><Td right>{i.reorder_level}</Td>
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setEntry({ item: i.id })}>Stock in</Button><Button small variant="ghost" onClick={() => setIssue(i)} disabled={!Number(i.qty_on_hand)}>Issue</Button></div></Td></tr>)}</Table></Card>}
+      {tab === "moves" && <Card><Table head={["Date", "Item", "Type", "Qty", "Value", "Reference / reason"]} empty={!moves.data?.length ? t("common.none") : ""}>
+        {moves.data?.map((m: any) => <tr key={m.id}><Td className="num">{fmtDate(m.date)}</Td><Td>{m.item_code}</Td><Td><Badge tone={m.kind === "issue" ? "amber" : "green"}>{pretty(m.kind)}</Badge></Td><Td right>{m.qty}</Td><Td right>{money(m.value)}</Td><Td>{m.reference} {m.reason}</Td></tr>)}</Table></Card>}
+      {form && <FormModal title="New stock item" onClose={() => setForm(null)} fields={[{ k: "code", label: "Code", required: true }, { k: "name", label: "Name", required: true }, { k: "uom", label: "Unit", def: "pcs" },
+        { k: "reorder_level", label: "Reorder level", type: "number", def: 0 }]} onSubmit={async (v) => { await api("/procurement/items/", { method: "POST", body: v }); reload(); }} />}
+      {entry && <FormModal title="Stock entry (stock in)" onClose={() => setEntry(null)} fields={[
+        { k: "item", label: "Item", type: "select", required: true, options: items.data?.map((i: any) => [String(i.id), `${i.code} · ${i.name}`]), def: String(entry.item || "") },
+        { k: "kind", label: "Why is stock being added?", type: "select", def: "opening", options: [["opening", "Opening stock (when starting to use the system) – finance only"], ["gain", "Stock-count surplus (found more than recorded)"]] },
+        { k: "qty", label: "Quantity", type: "number", step: "0.001", required: true }, { k: "unit_cost", label: "Unit cost", type: "number", step: "0.0001", hint: "Required for opening stock. For a surplus, leave empty to use the current average cost." },
+        { k: "date", label: "Date", type: "date", def: today() }, { k: "reference", label: "Reference (count sheet no.)" }, { k: "reason", label: "Note" }]}
+        onSubmit={async (v) => { await api(`/procurement/items/${v.item}/stock-in/`, { method: "POST", body: { ...v, unit_cost: v.unit_cost || null } }); reload(); }} />}
+      <div className="mt-2 text-xs text-muted">Purchased goods enter stock through Purchase Orders → Receive. Use Stock entry for opening balances and count surpluses; use Issue for usage, losses and write-offs.</div>
+      {issue && <FormModal title={`Issue ${issue.code} from store`} onClose={() => setIssue(null)} fields={[
+        { k: "qty", label: `Quantity (max ${issue.qty_on_hand})`, type: "number", step: "0.001", required: true }, { k: "date", label: "Date", type: "date", def: today() },
+        { k: "reason", label: "Reason / used for", required: true }]}
+        onSubmit={async (v) => { await api(`/procurement/items/${issue.id}/issue/`, { method: "POST", body: v }); reload(); }} />}
+    </div>
+  );
+}
+
+function POForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const sup = useLoad(() => fetchAll("/procurement/suppliers/"), []); const items = useLoad(() => fetchAll("/procurement/items/"), []);
+  const projects = useLoad(() => fetchAll("/construction/projects/"), []);
+  const [supplier, setSupplier] = useState(""); const [project, setProject] = useState(""); const [date, setDate] = useState(today());
+  const [lines, setLines] = useState<any[]>([{ item: "", description: "", qty: 1, unit_price: 0 }]); const [err, setErr] = useState("");
+  const set = (i: number, k: string, v: any) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  const total = lines.reduce((a, l) => a + Number(l.qty || 0) * Number(l.unit_price || 0), 0);
+  const save = async () => {
+    setErr("");
+    try { await api("/procurement/orders/", { method: "POST", body: { supplier: Number(supplier), date, project: project ? Number(project) : null,
+      lines: lines.map((l) => ({ item: l.item ? Number(l.item) : null, description: l.description, qty: l.qty, unit_price: l.unit_price })) } }); onDone(); onClose(); } catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <Modal title="New purchase order" onClose={onClose} wide>
+      <div className="grid sm:grid-cols-3 gap-3 mb-3">
+        <Select label="Supplier" value={supplier} onChange={(e: any) => setSupplier(e.target.value)}><option value="">—</option>{sup.data?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+        <Input label="Date" type="date" value={date} onChange={(e: any) => setDate(e.target.value)} />
+        <Select label="Construction project (optional)" value={project} onChange={(e: any) => setProject(e.target.value)}><option value="">—</option>{projects.data?.filter((p: any) => p.status === "active").map((p: any) => <option key={p.id} value={p.id}>{p.code}</option>)}</Select></div>
+      <div className="space-y-2">{lines.map((l, i) => <div key={i} className="grid grid-cols-12 gap-2 items-end">
+        <div className="col-span-4"><Select label={i ? "" : "Stock item"} value={l.item} onChange={(e: any) => set(i, "item", e.target.value)}><option value="">Not a stock item</option>{items.data?.map((x: any) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select></div>
+        <div className="col-span-3"><Input label={i ? "" : "Description"} value={l.description} onChange={(e: any) => set(i, "description", e.target.value)} /></div>
+        <div className="col-span-2"><Input label={i ? "" : "Qty"} type="number" step="0.001" value={l.qty} onChange={(e: any) => set(i, "qty", e.target.value)} /></div>
+        <div className="col-span-2"><Input label={i ? "" : "Unit price"} type="number" step="0.01" value={l.unit_price} onChange={(e: any) => set(i, "unit_price", e.target.value)} /></div>
+        <div className="col-span-1"><Button small variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 size={14} /></Button></div></div>)}</div>
+      <div className="flex justify-between items-center mt-3"><Button small variant="ghost" onClick={() => setLines([...lines, { item: "", description: "", qty: 1, unit_price: 0 }])}><Plus size={14} />Add line</Button><div className="font-semibold num">Total {money(total)}</div></div>
+      <ErrorBox msg={err} /><div className="flex justify-end gap-2 mt-3"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!supplier}>Save as draft</Button></div>
+    </Modal>
+  );
+}
+
+export function PurchaseOrders() {
+  useQuickNew(() => setForm(true));
+  const { t, user } = useApp();
+  const list = useLoad(() => fetchAll("/procurement/orders/"), []);
+  const [form, setForm] = useState(false); const [recv, setRecv] = useState<any>(null); const [bill, setBill] = useState<any>(null); const [qty, setQty] = useState<any>({});
+  const run = (p: string, body?: any) => act(() => api(p, { method: "POST", body }), list.reload);
+  return (
+    <div><PageHeader title={t("nav.orders")}><Button onClick={() => setForm(true)}><Plus size={15} />New purchase order</Button></PageHeader>
+      <div className="text-xs text-muted mb-3">An order must be approved by a different person than the one who created it (company admin excepted).</div>
+      <ErrorBox msg={list.error} />
+      <Card><Table head={["Number", "Supplier", "Date", "Total", "Received", "Billed", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((p: any) => <tr key={p.id} className="hover:bg-surface2/60"><Td className="num font-medium">{p.number}</Td><Td>{p.supplier_name}</Td><Td className="num">{fmtDate(p.date)}</Td><Td right>{money(p.total)}</Td>
+          <Td right>{money(p.received_value)}</Td><Td right>{money(p.billed_value)}</Td><Td><Badge tone={STATUS_TONE[p.status]}>{pretty(p.status)}</Badge></Td>
+          <Td><div className="flex gap-1.5 justify-end whitespace-nowrap">
+            {p.status === "draft" && <Button small onClick={() => run(`/procurement/orders/${p.id}/approve/`)}>Approve</Button>}
+            {["approved", "partially_received"].includes(p.status) && <Button small onClick={() => { setRecv(p); setQty(Object.fromEntries(p.lines.map((l: any) => [l.id, Number(l.qty) - Number(l.received_qty)]))); }}>Receive</Button>}
+            {Number(p.received_value) > Number(p.billed_value) && <Button small variant="ghost" onClick={() => setBill(p)}>Enter bill</Button>}
+            {["draft", "approved"].includes(p.status) && <Button small variant="danger" onClick={() => confirm("Cancel this order?") && run(`/procurement/orders/${p.id}/cancel/`)}>Cancel</Button>}</div><DocsBtn target="procurement.PurchaseOrder" id={p.id} /></Td></tr>)}</Table></Card>
+      {form && <POForm onClose={() => setForm(false)} onDone={list.reload} />}
+      {recv && <Modal title={`Receive goods · ${recv.number}`} onClose={() => setRecv(null)}>
+        <Table head={["Line", "Ordered", "Already", "Receive now"]}>{recv.lines.map((l: any) => <tr key={l.id}><Td>{l.description || `Item #${l.item}`}</Td><Td right>{l.qty}</Td><Td right>{l.received_qty}</Td>
+          <Td right><input type="number" step="0.001" className="w-24 rounded bg-surface2 border border-line px-2 py-1 text-right" value={qty[l.id] ?? 0} onChange={(e) => setQty({ ...qty, [l.id]: e.target.value })} /></Td></tr>)}</Table>
+        <div className="flex justify-end gap-2 mt-3"><Button variant="ghost" onClick={() => setRecv(null)}>Cancel</Button>
+          <Button onClick={() => act(() => api(`/procurement/orders/${recv.id}/receive/`, { method: "POST", body: { date: today(), lines: recv.lines.filter((l: any) => Number(qty[l.id]) > 0).map((l: any) => ({ line: l.id, qty: qty[l.id] })) } }), () => { setRecv(null); list.reload(); })}>Confirm receipt</Button></div></Modal>}
+      {bill && <FormModal title={`Supplier bill for ${bill.number}`} onClose={() => setBill(null)} fields={[
+        { k: "supplier_ref", label: "Supplier invoice no." }, { k: "date", label: "Bill date", type: "date", def: today() }, { k: "due_date", label: "Due date", type: "date", def: addDays(today(), 30) },
+        { k: "amount", label: "Total on the supplier's invoice (incl. VAT)", type: "number", step: "0.01", required: true, def: (Number(bill.received_value) - Number(bill.billed_value)).toFixed(2), hint: "Amount excluding VAT cannot exceed goods received but not yet billed." },
+        { k: "input_vat", label: "of which VAT you can reclaim", type: "number", step: "0.01", def: 0 }]}
+        onSubmit={async (v) => { await api("/procurement/bills/", { method: "POST", body: { ...v, supplier: bill.supplier, po: bill.id } }); list.reload(); }} />}
+    </div>
+  );
+}
+
+export function SupplierBills() {
+  const { t } = useApp();
+  const [tab, setTab] = useState("bills");
+  const list = useLoad(() => fetchAll("/procurement/bills/"), []);
+  const aging = useLoad(() => api("/procurement/reports/payables-aging/"), []);
+  const sup = useLoad(() => fetchAll("/procurement/suppliers/"), []);
+  const wht = useLoad(() => fetchAll("/procurement/withholding/"), []);
+  const tax = useLoad(() => api("/procurement/reports/tax/"), []);
+  const [form, setForm] = useState(false); const [pay, setPay] = useState<any>(null); const [rem, setRem] = useState(false);
+  const reload = () => { list.reload(); aging.reload(); wht.reload(); tax.reload(); };
+  const a = aging.data;
+  return (
+    <div><PageHeader title={t("nav.bills")}><Button onClick={() => setForm(true)}><Plus size={15} />Direct bill (no order)</Button></PageHeader>
+      <Tabs tabs={[["bills", "Bills"], ["aging", "Payables aging"], ["wht", "Withholding & VAT"]]} value={tab} onChange={setTab} />
+      {tab === "aging" && <div className="mb-3"><ExportButtons kind="payables-aging" /></div>}
+      <ErrorBox msg={list.error || aging.error} />
+      {tab === "bills" && <Card><Table head={["Number", "Supplier", "Their ref", "Due", "Amount", "of which VAT", "Paid", "Balance", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((b: any) => <tr key={b.id} className="hover:bg-surface2/60"><Td className="num font-medium">{b.number}</Td><Td>{b.supplier_name}</Td><Td>{b.supplier_ref || "—"}</Td><Td className="num">{fmtDate(b.due_date)}</Td>
+          <Td right>{money(b.amount)}</Td><Td right>{Number(b.input_vat) ? money(b.input_vat) : "—"}</Td><Td right>{money(b.amount_paid)}</Td><Td right>{money(b.balance)}</Td><Td><Badge tone={STATUS_TONE[b.status]}>{pretty(b.status)}</Badge></Td>
+          <Td>{Number(b.balance) > 0 && <Button small onClick={() => setPay(b)}>Pay</Button>}<DocsBtn target="procurement.SupplierBill" id={b.id} /></Td></tr>)}</Table></Card>}
+      {tab === "aging" && a && <Card><div className="p-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">{Object.entries(a.totals || {}).map(([k, v]: any) => <Stat key={k} label={k === "total" ? "Total owed" : pretty(String(k).replace("_", " "))} value={money(v)} />)}</div>
+        <Table head={["Supplier", "Total owed"]} empty={!a.rows?.length ? "Nothing owed" : ""}>{a.rows?.map((r: any, i: number) => <tr key={i}><Td>{r.supplier_name || r.supplier}</Td><Td right>{money(r.total)}</Td></tr>)}</Table></div></Card>}
+      {tab === "wht" && <>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+          <Stat label="Withholding tax owed to the tax authority" value={money(tax.data?.withholding_owed_now || 0)} tone={Number(tax.data?.withholding_owed_now) > 0 ? "text-warning" : ""} />
+          <Stat label="Withheld this year" value={money(tax.data?.withheld || 0)} /><Stat label="Remitted this year" value={money(tax.data?.remitted || 0)} />
+          <Stat label="Input VAT claimed this year" value={money(tax.data?.input_vat || 0)} sub="reduces VAT payable" /></div>
+        <div className="mb-3"><Button onClick={() => setRem(true)} disabled={!Number(tax.data?.withholding_owed_now)}>Record remittance to tax authority</Button></div>
+        <Card><Table head={["Number", "Date", "Amount", "Paid from", "Reference"]} empty={!wht.data?.length ? "No remittances yet" : ""}>
+          {wht.data?.map((r: any) => <tr key={r.id}><Td className="num">{r.number}</Td><Td className="num">{fmtDate(r.date)}</Td><Td right>{money(r.amount)}</Td><Td>{pretty(r.method)}</Td><Td>{r.reference}</Td></tr>)}</Table></Card></>}
+      {rem && <FormModal title="Remit withholding tax" onClose={() => setRem(false)} fields={[
+        { k: "amount", label: "Amount", type: "number", step: "0.01", required: true, def: tax.data?.withholding_owed_now }, { k: "date", label: "Date", type: "date", def: today() },
+        { k: "method", label: "Paid from", type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"]] }, { k: "reference", label: "Payment slip / reference" }]}
+        onSubmit={async (v) => { await api("/procurement/withholding/", { method: "POST", body: v }); reload(); }} />}
+      {form && <FormModal title="Direct supplier bill" onClose={() => setForm(false)} fields={[
+        { k: "supplier", label: "Supplier", type: "select", required: true, options: sup.data?.map((s: any) => [String(s.id), s.name]) }, { k: "supplier_ref", label: "Supplier invoice no." },
+        { k: "date", label: "Bill date", type: "date", def: today() }, { k: "due_date", label: "Due date", type: "date", def: addDays(today(), 30) },
+        { k: "amount", label: "Total on the supplier's invoice (incl. VAT)", type: "number", step: "0.01", required: true },
+        { k: "input_vat", label: "of which VAT you can reclaim", type: "number", step: "0.01", def: 0, hint: "Leave 0 if the supplier is not VAT registered or VAT is not reclaimable." },
+        { k: "expense_key", label: "Expense type", type: "select", def: "maintenance_expense", options: [["maintenance_expense", "Maintenance & repairs"], ["utilities_expense", "Utilities"]] },
+        { k: "memo", label: "Memo" }]}
+        onSubmit={async (v) => { await api("/procurement/bills/", { method: "POST", body: { ...v, supplier: Number(v.supplier) } }); reload(); }} />}
+      {pay && <FormModal title={`Pay ${pay.number} · balance ${money(pay.balance)}`} onClose={() => setPay(null)} fields={[
+        { k: "amount", label: "Amount", type: "number", step: "0.01", required: true, def: pay.balance }, { k: "date", label: "Date", type: "date", def: today() },
+        { k: "withholding", label: "Tax you withhold from this payment", type: "number", step: "0.01", def: 0, hint: "Part of the amount above that you keep and owe to the tax authority. The supplier receives amount minus this. Check the rate and rules with your tax advisor." },
+        { k: "method", label: "Paid from", type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"]] }, { k: "reference", label: "Reference" }]}
+        onSubmit={async (v) => { await api(`/procurement/bills/${pay.id}/pay/`, { method: "POST", body: v }); reload(); }} />}
+    </div>
+  );
+}

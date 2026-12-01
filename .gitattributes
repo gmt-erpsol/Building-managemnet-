@@ -1,0 +1,5 @@
+# keep shell scripts with Linux line endings even when a Windows PC checks them out
+*.sh text eol=lf
+*.py text eol=lf
+*.tsx text eol=lf
+*.ts text eol=lf

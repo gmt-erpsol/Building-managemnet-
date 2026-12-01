@@ -1,0 +1,337 @@
+from datetime import date
+
+from django.core.exceptions import ValidationError
+from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.core.api import OrgScopedViewSet
+from apps.core.models import Role
+from apps.core.permissions import ModuleLicensed, OrgRolePermission
+
+from . import rules
+from . import serializers as s
+from . import services
+from .models import (Account, AccountingError, AccountingPeriod, AccountMapping, ConfigChange, CostCenter, FiscalYear, JournalEntry, PostingRule, TaxRate)
+
+FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
+
+
+class _Fin(OrgScopedViewSet):
+    module_key = "accounting"
+    write_roles = FIN
+
+
+def _snap(obj):
+    return {f.name: (str(getattr(obj, f.attname)) if getattr(obj, f.attname) is not None else None) for f in obj._meta.concrete_fields if f.name != "organization"}
+
+
+class _Logged(_Fin):
+    """Every change to this configuration is written to the append-only configuration history."""
+    kind = ""
+
+    def perform_create(self, serializer):
+        obj = serializer.save(organization=self.request.user.organization)
+        rules.log_change(obj.organization, self.request.user, self.kind, str(obj), "create", after=_snap(obj))
+
+    def perform_update(self, serializer):
+        before = _snap(serializer.instance)
+        obj = serializer.save()
+        rules.log_change(obj.organization, self.request.user, self.kind, str(obj), "update", before, _snap(obj))
+
+    def perform_destroy(self, instance):
+        rules.log_change(instance.organization, self.request.user, self.kind, str(instance), "delete", before=_snap(instance))
+        instance.delete()
+
+
+class AccountViewSet(_Logged):
+    kind = "account"
+    queryset = Account.objects.all()
+    serializer_class = s.AccountSerializer
+    filterset_fields = ["type", "is_active", "is_postable"]
+    search_fields = ["code", "name"]
+
+
+class FiscalYearViewSet(_Logged):
+    kind = "fiscal_year"
+    queryset = FiscalYear.objects.all()
+    serializer_class = s.FiscalYearSerializer
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        if self.request.data.get("generate_periods"):
+            import calendar
+            from datetime import timedelta
+            fy = serializer.instance
+            cur, i = fy.start_date, 1
+            while cur <= fy.end_date:
+                last = cur.replace(day=calendar.monthrange(cur.year, cur.month)[1])
+                end = min(last, fy.end_date)
+                AccountingPeriod.objects.get_or_create(organization=fy.organization, fiscal_year=fy, name=f"{fy.name}-P{i:02d}",
+                                                       defaults={"start_date": cur, "end_date": end})
+                cur, i = end + timedelta(days=1), i + 1
+
+
+class AccountingPeriodViewSet(_Logged):
+    kind = "period"
+    queryset = AccountingPeriod.objects.all()
+    serializer_class = s.AccountingPeriodSerializer
+    filterset_fields = ["fiscal_year", "is_closed"]
+    write_roles = (Role.FINANCE_MANAGER,)
+
+
+class CostCenterViewSet(_Logged):
+    kind = "cost_center"
+    queryset = CostCenter.objects.all()
+    serializer_class = s.CostCenterSerializer
+
+
+class AccountMappingViewSet(_Fin):
+    """Default accounts (e.g. 'tenant_receivable'). Changes affect future postings only and are written to the configuration history."""
+    queryset = AccountMapping.objects.select_related("account")
+    serializer_class = s.AccountMappingSerializer
+
+    def perform_create(self, serializer):
+        d = serializer.validated_data
+        rules.set_mapping(self.request.user.organization, d["key"], d["account"], self.request.user)
+
+    def perform_update(self, serializer):
+        d = serializer.validated_data
+        rules.set_mapping(self.request.user.organization, serializer.instance.key, d.get("account", serializer.instance.account), self.request.user)
+
+    def create(self, request, *a, **k):
+        ser = self.get_serializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        rules.set_mapping(request.user.organization, d["key"], d["account"], request.user)
+        m = AccountMapping.objects.get(organization=request.user.organization, key=d["key"])
+        return Response(self.get_serializer(m).data, status=201)
+
+    def perform_destroy(self, instance):
+        raise AccountingError("Default accounts cannot be deleted; point them to another account instead.")
+
+
+class TaxRateViewSet(_Logged):
+    kind = "tax_rate"
+    queryset = TaxRate.objects.all()
+    serializer_class = s.TaxRateSerializer
+
+
+def _date(v):
+    try:
+        return date.fromisoformat(v) if v else date.today()
+    except ValueError:
+        raise AccountingError("Dates must be written YYYY-MM-DD.")
+
+
+class PostingRuleViewSet(viewsets.ModelViewSet):
+    """Accounting rules & transaction mapping: which accounts each kind of transaction hits."""
+    queryset = PostingRule.objects.prefetch_related("lines__account")
+    serializer_class = s.PostingRuleSerializer
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    module_key = "accounting"
+    write_roles = rules.AUTHORS
+    action_roles = {"approve": rules.APPROVERS, "reject": rules.APPROVERS, "retire": rules.APPROVERS}
+    filterset_fields = ["event", "status"]
+    search_fields = ["name", "event"]
+
+    def get_queryset(self):
+        oid = self.request.user.organization_id
+        rules.get_settings(self.request.user.organization) if oid else None
+        return super().get_queryset().filter(organization_id=oid) if oid else PostingRule.objects.none()
+
+    def _payload(self, d):
+        return dict(name=d.get("name"), lines=d.get("lines"), conditions=d.get("conditions"), priority=d.get("priority"),
+                    effective_from=_date(d["effective_from"]) if d.get("effective_from") else None,
+                    effective_to=_date(d["effective_to"]) if d.get("effective_to") else None, description=d.get("description"))
+
+    def create(self, request, *a, **k):
+        d = request.data
+        p = self._payload(d)
+        r = rules.create_rule(request.user.organization, request.user, event=d.get("event", ""), name=p["name"] or "", lines=p["lines"] or [],
+                              conditions=p["conditions"], priority=p["priority"] or 0, effective_from=p["effective_from"], effective_to=p["effective_to"],
+                              description=p["description"] or "")
+        return Response(s.PostingRuleSerializer(r).data, status=201)
+
+    def update(self, request, *a, **k):
+        r = rules.update_rule(self.get_object(), request.user, **self._payload(request.data))
+        return Response(s.PostingRuleSerializer(r).data)
+
+    partial_update = update
+
+    def perform_destroy(self, instance):
+        rules.delete_rule(instance, self.request.user)
+
+    def _out(self, r):
+        return Response(s.PostingRuleSerializer(PostingRule.objects.prefetch_related("lines__account").get(pk=r.pk)).data)
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request, pk=None):
+        return self._out(rules.submit_rule(self.get_object(), request.user))
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self._out(rules.approve_rule(self.get_object(), request.user))
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self._out(rules.reject_rule(self.get_object(), request.user, request.data.get("reason", "")))
+
+    @action(detail=True, methods=["post"])
+    def retire(self, request, pk=None):
+        return self._out(rules.retire_rule(self.get_object(), request.user))
+
+    @action(detail=True, methods=["post"], url_path="new-version")
+    def new_version(self, request, pk=None):
+        ef = request.data.get("effective_from")
+        return self._out(rules.new_version(self.get_object(), request.user, _date(ef) if ef else date.today()))
+
+    @action(detail=True, methods=["get"])
+    def check(self, request, pk=None):
+        r = self.get_object()
+        errors, warnings = rules.validate_rule(r)
+        conflicts = rules.check_conflicts(r)
+        return Response({"errors": errors, "warnings": warnings, "conflicts": conflicts})
+
+    @action(detail=True, methods=["post"])
+    def simulate(self, request, pk=None):
+        d = request.data
+        return Response(rules.simulate(request.user.organization, self.get_object().event, _date(d.get("date")), d.get("amounts") or {}, d.get("context"),
+                                       d.get("accounts"), rule=self.get_object()))
+
+
+class _OrgAPI(APIView):
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    module_key = "accounting"
+    write_roles = FIN
+
+
+class RuleEventsView(_OrgAPI):
+    def get(self, request):
+        return Response({"events": [{"key": k, "module": e["module"], "label": e["label"], "required": e["required"], "sample": e["sample"],
+                                     "roles": [{"key": rk, **rv} for rk, rv in e["roles"].items()]} for k, e in rules.EVENTS.items()],
+                         "condition_keys": list(rules.CONDITION_KEYS)})
+
+
+class SimulateView(_OrgAPI):
+    def post(self, request):
+        d = request.data
+        return Response(rules.simulate(request.user.organization, d.get("event", ""), _date(d.get("date")), d.get("amounts") or {}, d.get("context"), d.get("accounts")))
+
+
+class AccountingSettingsView(_OrgAPI):
+    def get(self, request):
+        return Response(s.AccountingSettingsSerializer(rules.get_settings(request.user.organization)).data)
+
+    def patch(self, request):
+        if request.user.role not in rules.APPROVERS and not request.user.is_superuser:
+            raise AccountingError("Only a company administrator or finance manager can change accounting settings.")
+        st = rules.get_settings(request.user.organization)
+        before = s.AccountingSettingsSerializer(st).data
+        ser = s.AccountingSettingsSerializer(st, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        new_method = ser.validated_data.get("inventory_valuation")
+        ser.save()
+        if new_method == "fifo" and before["inventory_valuation"] != "fifo":
+            from apps.procurement.inventory import reseed_layers
+            reseed_layers(st.organization)  # existing stock becomes opening FIFO layers; only future movements are layered by receipt
+        rules.log_change(st.organization, request.user, "settings", "Accounting settings", "update", dict(before), dict(ser.data))
+        return Response(ser.data)
+
+
+class SetupStatusView(_OrgAPI):
+    def get(self, request):
+        return Response(rules.setup_status(request.user.organization))
+
+
+class ConfigHistoryView(_OrgAPI):
+    def get(self, request):
+        qs = ConfigChange.objects.filter(organization=request.user.organization).select_related("user")
+        if request.query_params.get("kind"):
+            qs = qs.filter(kind=request.query_params["kind"])
+        return Response(s.ConfigChangeSerializer(qs[:300], many=True).data)
+
+
+class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.ListModelMixin,
+                     mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Journals: create draft, post, reverse. Posted journals can never be edited or deleted."""
+    queryset = JournalEntry.objects.prefetch_related("lines")
+    serializer_class = s.JournalEntrySerializer
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    module_key = "accounting"
+    write_roles = FIN
+    filterset_fields = ["status", "source_type"]
+    search_fields = ["number", "memo"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        oid = self.request.user.organization_id
+        return qs.filter(organization_id=oid) if oid else qs.none()
+
+    @action(detail=True, methods=["post"], url_path="post")
+    def post_journal(self, request, pk=None):
+        entry = services.post_entry(self.get_object(), request.user)
+        return Response(s.JournalEntrySerializer(entry, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"])
+    def reverse(self, request, pk=None):
+        d = request.data.get("date")
+        rev = services.reverse_entry(self.get_object(), request.user, date=date.fromisoformat(d) if d else None,
+                                     memo=request.data.get("memo", ""))
+        return Response(s.JournalEntrySerializer(rev, context={"request": request}).data, status=201)
+
+
+class _Report(APIView):
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    module_key = "accounting"
+
+    def _org(self, request):
+        if not request.user.organization_id:
+            raise ValidationError("No organization.")
+        return request.user.organization
+
+    @staticmethod
+    def _d(request, name, default=None):
+        v = request.query_params.get(name)
+        return date.fromisoformat(v) if v else default
+
+
+class TrialBalanceView(_Report):
+    def get(self, request):
+        return Response(services.trial_balance(self._org(request), self._d(request, "as_of"),
+                                               request.query_params.get("property"), request.query_params.get("building")))
+
+
+class IncomeStatementView(_Report):
+    def get(self, request):
+        return Response(services.income_statement(self._org(request), self._d(request, "start"),
+                                                  self._d(request, "end"), request.query_params.get("property"), request.query_params.get("building")))
+
+
+class BalanceSheetView(_Report):
+    def get(self, request):
+        return Response(services.balance_sheet(self._org(request), self._d(request, "as_of", date.today()),
+                                               request.query_params.get("property")))
+
+
+class GeneralTransactionView(_OrgAPI):
+    """Cash and bank receipts, payments, expenses and internal transfers. Posted through the rule for the chosen kind."""
+    write_roles = FIN + (Role.CASHIER,)
+
+    def post(self, request):
+        from . import general
+        from apps.properties.models import Building, Floor
+        from apps.core.approvals import gate
+        d, org = request.data, request.user.organization
+        if d.get("kind") in ("payment", "expense"):
+            blocked = gate(request, "general.payment", f"cash:{d.get('kind')}:{d.get('reference') or d.get('memo', '')}", d.get("amount", 0), f"{d.get('kind', '').title()}: {d.get('memo', '')}".strip(": "))
+            if blocked:
+                return blocked
+        b = Building.objects.filter(organization=org, pk=d.get("building")).first() if d.get("building") else None
+        f = Floor.objects.filter(organization=org, pk=d.get("floor")).first() if d.get("floor") else None
+        je = general.post_general(org, d.get("kind", ""), _date(d.get("date")) or date.today(), d.get("amount", 0), method=d.get("method", "bank_transfer"),
+                                  account=d.get("account"), to_account=d.get("to_account"), from_account=d.get("from_account"), vat=bool(d.get("vat")),
+                                  inclusive=d.get("inclusive"), memo=d.get("memo", ""), building=b, floor=f, user=request.user, reference=d.get("reference", ""))
+        return Response({"journal": je.id, "number": je.number, "rule": je.posting_trace["rule"]["name"]}, status=201)

@@ -1,0 +1,50 @@
+import { useState } from "react";
+import { LogOut } from "lucide-react";
+import { api, money } from "../api";
+import { useApp } from "../auth";
+import { Badge, Button, Card, ErrorBox, FormModal, Modal, STATUS_TONE, Stat, Table, Tabs, Td, pretty, useLoad, fmtDate } from "../ui";
+
+function Folio({ id, onClose }: { id: number; onClose: () => void }) {
+  const f = useLoad(() => api(`/portal/folio/${id}/`), [id]); const d = f.data;
+  return <Modal title="Your bill" onClose={onClose} wide><ErrorBox msg={f.error} />{d && <>
+    <div className="grid grid-cols-2 gap-3 mb-3"><Stat label="Charges (incl. tax)" value={money(d.charges_total)} /><Stat label="Balance due" value={money(d.balance_due)} /></div>
+    <Table head={["Date", "Charge", "Total"]}>{d.charges.map((c: any) => <tr key={c.id}><Td className="num">{fmtDate(c.date)}</Td><Td>{c.description}</Td><Td right>{money(c.total)}</Td></tr>)}</Table></>}</Modal>;
+}
+
+export default function PortalApp() {
+  const { user, logout } = useApp();
+  const me = useLoad(() => api("/portal/me/"), []);
+  const isTenant = me.data?.kind === "tenant";
+  const [tab, setTab] = useState(""); const tabKey = tab || (isTenant ? "inv" : "stays");
+  const inv = useLoad(() => (isTenant ? api("/portal/invoices/") : Promise.resolve([])), [isTenant]);
+  const st = useLoad(() => (isTenant ? api("/portal/statement/") : Promise.resolve(null)), [isTenant]);
+  const leases = useLoad(() => (isTenant ? api("/portal/leases/") : Promise.resolve([])), [isTenant]);
+  const reqs = useLoad(() => (isTenant ? api("/portal/requests/") : Promise.resolve([])), [isTenant]);
+  const stays = useLoad(() => (!isTenant && me.data ? api("/portal/stays/") : Promise.resolve([])), [isTenant, me.data]);
+  const [form, setForm] = useState(false); const [folio, setFolio] = useState<number | null>(null);
+  return (
+    <div className="min-h-full bg-bg text-fg">
+      <header className="flex items-center justify-between px-5 h-14 border-b border-line bg-surface">
+        <div className="font-bold tracking-wide">TRIPLE VOX <span className="text-muted font-normal text-sm ml-2">{me.data?.kind === "guest" ? "Guest portal" : "Tenant portal"}</span></div>
+        <div className="flex items-center gap-3 text-sm"><span className="text-muted">{me.data?.name || user?.username}</span><Button small variant="ghost" onClick={logout}><LogOut size={14} />Sign out</Button></div></header>
+      <main className="max-w-5xl mx-auto p-5">
+        <ErrorBox msg={me.error} />
+        {isTenant && <>
+          <div className="grid grid-cols-2 gap-3 mb-4"><Stat label="Balance you owe" value={money(st.data?.closing_balance || 0)} /><Stat label="Open invoices" value={String(inv.data?.filter((i: any) => ["issued", "partially_paid", "overdue"].includes(i.status)).length || 0)} /></div>
+          <Tabs tabs={[["inv", "Invoices"], ["stmt", "Statement"], ["lease", "My leases"], ["req", "Maintenance requests"]]} value={tabKey} onChange={setTab} />
+          {tabKey === "inv" && <Card><Table head={["Number", "Issued", "Due", "Total", "Paid", "Status"]} empty={!inv.data?.length ? "No invoices" : ""}>{inv.data?.map((i: any) => <tr key={i.id}><Td className="num">{i.number}</Td><Td className="num">{fmtDate(i.issue_date)}</Td><Td className="num">{fmtDate(i.due_date)}</Td><Td right>{money(i.total)}</Td><Td right>{money(i.amount_paid)}</Td><Td><Badge tone={STATUS_TONE[i.status]}>{pretty(i.status)}</Badge></Td></tr>)}</Table></Card>}
+          {tabKey === "stmt" && <Card><Table head={["Date", "Document", "Debit", "Credit", "Balance"]} empty={!st.data?.rows?.length ? "Nothing yet" : ""}>{st.data?.rows?.map((r: any, i: number) => <tr key={i}><Td className="num">{fmtDate(r.date)}</Td><Td>{r.type} {r.ref}<span className="text-muted"> {r.memo}</span></Td><Td right>{Number(r.debit) ? money(r.debit) : ""}</Td><Td right>{Number(r.credit) ? money(r.credit) : ""}</Td><Td right>{money(r.balance)}</Td></tr>)}</Table></Card>}
+          {tabKey === "lease" && <Card><Table head={["Lease", "Unit", "Start", "End", "Status"]} empty={!leases.data?.length ? "No leases" : ""}>{leases.data?.map((l: any) => <tr key={l.id}><Td className="num">{l.contract_no}</Td><Td>{l.unit_code}</Td><Td className="num">{fmtDate(l.start_date)}</Td><Td className="num">{fmtDate(l.end_date)}</Td><Td><Badge tone={STATUS_TONE[l.status]}>{pretty(l.status)}</Badge></Td></tr>)}</Table></Card>}
+          {tabKey === "req" && <><div className="mb-3"><Button onClick={() => setForm(true)}>Report a problem</Button></div><Card><Table head={["Number", "Problem", "Priority", "Status"]} empty={!reqs.data?.length ? "No requests" : ""}>{reqs.data?.map((r: any) => <tr key={r.id}><Td className="num">{r.number}</Td><Td>{r.title}</Td><Td>{pretty(r.priority)}</Td><Td><Badge tone={STATUS_TONE[r.status]}>{pretty(r.status)}</Badge></Td></tr>)}</Table></Card></>}
+          {form && <FormModal title="Report a problem" onClose={() => setForm(false)} fields={[
+            { k: "unit", label: "Your unit", type: "select", required: true, options: leases.data?.filter((l: any) => l.status === "active").map((l: any) => [String(l.unit), l.unit_code]) },
+            { k: "title", label: "What is wrong?", required: true }, { k: "description", label: "Details", type: "textarea" }]}
+            onSubmit={async (v) => { await api("/portal/requests/", { method: "POST", body: { ...v, unit: Number(v.unit) } }); reqs.reload(); }} />}
+        </>}
+        {me.data && !isTenant && <><h2 className="font-semibold mb-3">My stays</h2><Card><Table head={["Reservation", "Check-in", "Check-out", "Status", ""]} empty={!stays.data?.length ? "No stays" : ""}>
+          {stays.data?.map((s: any) => <tr key={s.id}><Td className="num">{s.number}</Td><Td className="num">{fmtDate(s.check_in)}</Td><Td className="num">{fmtDate(s.check_out)}</Td><Td><Badge tone={STATUS_TONE[s.status]}>{pretty(s.status)}</Badge></Td><Td><Button small variant="ghost" onClick={() => setFolio(s.id)}>View bill</Button></Td></tr>)}</Table></Card>
+          {folio && <Folio id={folio} onClose={() => setFolio(null)} />}</>}
+      </main>
+    </div>
+  );
+}

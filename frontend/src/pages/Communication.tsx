@@ -1,0 +1,82 @@
+import { useState } from "react";
+import { Plus, Send } from "lucide-react";
+import { api, fetchAll, money } from "../api";
+import { useApp } from "../auth";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_TONE, Table, Tabs, Td, act, pretty, today, useLoad } from "../ui";
+
+export function Sms() {
+  const { t } = useApp();
+  const list = useLoad(() => fetchAll("/sms/messages/"), []);
+  const st = useLoad(() => api("/sms/messages/status/"), []);
+  const [form, setForm] = useState(false); const [msg, setMsg] = useState("");
+  return (
+    <div><PageHeader title={t("nav.sms")}>
+      <Button variant="ghost" onClick={() => act(async () => { const r = await api("/sms/messages/reminders/", { method: "POST", body: { as_of: today(), days_before: 3 } }); setMsg(`Reminders: ${JSON.stringify(r)}`); }, list.reload)}>Send rent reminders</Button>
+      <Button onClick={() => setForm(true)}><Send size={15} />Send SMS / test</Button></PageHeader>
+      {st.data && (st.data.live
+        ? <div className="mb-3 text-sm rounded-lg bg-success/10 text-success px-3 py-2 border border-success/30">Live gateway: {st.data.gateway_host}{st.data.sender ? ` · sender ${st.data.sender}` : ""}. Send a test SMS to your own phone to confirm delivery.</div>
+        : <div className="mb-3 text-sm rounded-lg bg-warning/10 text-warning px-3 py-2 border border-warning/30">{st.data.provider === "mock" ? "Test mode: messages are recorded but NOT delivered. To go live, set SMS_PROVIDER=http and the SMS_GATEWAY_* settings (see backend/.env.example and the Developer Guide)." : `SMS gateway not ready: ${st.data.problems?.join("; ")}`}</div>)}
+      {msg && <div className="mb-3 text-sm rounded-lg bg-success/10 text-success px-3 py-2 border border-success/30 break-all">{msg}</div>}
+      <ErrorBox msg={list.error} />
+      <Card><Table head={["When", "To", "Message", "Type", "Status"]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((m: any) => <tr key={m.id}><Td className="num whitespace-nowrap">{String(m.created_at).slice(0, 16).replace("T", " ")}</Td><Td>{m.to}</Td><Td className="max-w-md">{m.body}</Td><Td>{pretty(m.kind)}</Td>
+          <Td><Badge tone={m.status === "sent" ? "green" : m.status === "failed" ? "red" : "gray"}>{pretty(m.status)}</Badge>{m.error && <div className="text-xs text-danger">{m.error}</div>}</Td></tr>)}</Table></Card>
+      {form && <FormModal title="Send SMS" onClose={() => setForm(false)} fields={[{ k: "to", label: "Phone (e.g. 0911223344)", required: true }, { k: "body", label: "Message", type: "textarea", required: true }]}
+        onSubmit={async (v) => { const r = await api("/sms/messages/send/", { method: "POST", body: v }); list.reload(); if (r.status === "failed") throw new Error("Not delivered: " + (r.error || "gateway error")); }} />}
+    </div>
+  );
+}
+
+export function Penalties() {
+  const { t } = useApp();
+  const [tab, setTab] = useState("pen");
+  const pol = useLoad(() => fetchAll("/billing/penalty-policies/"), []);
+  const pen = useLoad(() => fetchAll("/billing/penalties/"), []);
+  const [form, setForm] = useState<any>(null); const [waive, setWaive] = useState<any>(null); const [msg, setMsg] = useState("");
+  return (
+    <div><PageHeader title={t("nav.penalties")}>
+      <Button variant="ghost" onClick={() => act(async () => { const r = await api("/billing/penalties/run/", { method: "POST", body: { as_of: today() } }); setMsg(`Penalty run: ${JSON.stringify(r)}`); }, () => { pen.reload(); })}>Assess late penalties now</Button>
+      <Button onClick={() => setForm({})}><Plus size={15} />New policy</Button></PageHeader>
+    <div className="mb-3 text-sm rounded-lg bg-warning/10 text-warning px-3 py-2 border border-warning/30">No penalty is charged unless you create a policy. Confirm the rate against your lease contracts and legal advice — the system ships with no default.</div>
+      {msg && <div className="mb-3 text-sm rounded-lg bg-success/10 text-success px-3 py-2 border border-success/30 break-all">{msg}</div>}
+      <Tabs tabs={[["pen", "Penalties charged"], ["pol", "Policies"]]} value={tab} onChange={setTab} />
+      <ErrorBox msg={pen.error || pol.error} />
+      {tab === "pen" && <Card><Table head={["Tenant", "Invoice", "Period", "Penalty", "Tax", "Penalty invoice", ""]} empty={!pen.loading && !pen.data?.length ? t("common.none") : ""}>
+        {pen.data?.map((p: any) => <tr key={p.id}><Td>{p.tenant_name}</Td><Td className="num">{p.invoice_number}</Td><Td right>{p.period_index}</Td><Td right>{money(p.amount)}</Td><Td right>{money(p.tax_amount)}</Td>
+          <Td>{p.waived ? <Badge tone="gray">Waived</Badge> : <Badge tone="blue">{p.penalty_invoice_number || "—"}</Badge>}</Td>
+          <Td>{!p.waived && <Button small variant="ghost" onClick={() => setWaive(p)}>Waive</Button>}</Td></tr>)}</Table></Card>}
+      {tab === "pol" && <Card><Table head={["Name", "Grace days", "% per period", "Period days", "Cap %", "From", "Active"]} empty={!pol.data?.length ? "No policy — no penalties are charged." : ""}>
+        {pol.data?.map((p: any) => <tr key={p.id}><Td className="font-medium">{p.name}</Td><Td right>{p.grace_days}</Td><Td right>{p.percent_per_period}</Td><Td right>{p.period_days}</Td><Td right>{p.cap_percent ?? "none"}</Td><Td className="num">{p.effective_from}</Td>
+          <Td><Button small variant="ghost" onClick={() => act(() => api(`/billing/penalty-policies/${p.id}/`, { method: "PATCH", body: { is_active: !p.is_active } }), pol.reload)}>{p.is_active ? "Active — turn off" : "Off — turn on"}</Button></Td></tr>)}</Table></Card>}
+      {form && <FormModal title="New penalty policy" wide onClose={() => setForm(null)} fields={[
+        { k: "name", label: "Name", required: true }, { k: "grace_days", label: "Grace days after due date", type: "number", def: 0 },
+        { k: "percent_per_period", label: "% of unpaid balance per period", type: "number", step: "0.001", required: true }, { k: "period_days", label: "Period length (days)", type: "number", def: 30 },
+        { k: "cap_percent", label: "Cap, % of invoice (empty = none)", type: "number", step: "0.01" }, { k: "effective_from", label: "Effective from", type: "date", def: today(), required: true },
+        { k: "vat_applicable", label: "Charge VAT on penalties", type: "checkbox" }]}
+        onSubmit={async (v) => { await api("/billing/penalty-policies/", { method: "POST", body: { ...v, cap_percent: v.cap_percent || null, vat_applicable: !!v.vat_applicable } }); pol.reload(); }} />}
+      {waive && <FormModal title="Waive penalty (issues a credit note)" onClose={() => setWaive(null)} fields={[{ k: "reason", label: "Reason", required: true }]}
+        onSubmit={async (v) => { await api(`/billing/penalties/${waive.id}/waive/`, { method: "POST", body: v }); pen.reload(); }} />}
+    </div>
+  );
+}
+
+export function PortalAccounts() {
+  const { t } = useApp();
+  const list = useLoad(() => fetchAll("/portals/accounts/"), []);
+  const tenants = useLoad(() => fetchAll("/tenants/"), []); const guests = useLoad(() => fetchAll("/hotel/guests/"), []);
+  const [form, setForm] = useState(false);
+  return (
+    <div><PageHeader title={t("nav.portals")}><Button onClick={() => setForm(true)}><Plus size={15} />New portal login</Button></PageHeader>
+      <ErrorBox msg={list.error} />
+      <Card><Table head={["Username", "Belongs to", "Type", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((a: any) => <tr key={a.id}><Td className="font-medium">{a.username}</Td><Td>{a.subject}</Td><Td>{a.tenant ? "Tenant" : "Hotel guest"}</Td>
+          <Td><Badge tone={a.active ? "green" : "gray"}>{a.active ? "Active" : "Disabled"}</Badge></Td>
+          <Td><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? "Disable" : "Enable"}</Button></Td></tr>)}</Table></Card>
+      {form && <FormModal title="New portal login" onClose={() => setForm(false)} fields={[
+        { k: "tenant", label: "Tenant (for a tenant login)", type: "select", options: tenants.data?.map((x: any) => [String(x.id), x.trade_name || x.legal_name]) },
+        { k: "guest", label: "Hotel guest (for a guest login)", type: "select", options: guests.data?.map((x: any) => [String(x.id), x.full_name]) },
+        { k: "username", label: "Username", required: true }, { k: "password", label: "Temporary password (min 10 chars)", required: true }]}
+        onSubmit={async (v) => { await api("/portals/accounts/create/", { method: "POST", body: { ...v, tenant: v.tenant ? Number(v.tenant) : null, guest: v.guest ? Number(v.guest) : null } }); list.reload(); }} />}
+    </div>
+  );
+}

@@ -1,0 +1,110 @@
+from rest_framework import serializers
+
+from apps.core.api import OrgModelSerializer
+
+from .models import (Account, AccountingPeriod, AccountingSettings, AccountMapping, ConfigChange, CostCenter, FiscalYear, JournalEntry,
+                     JournalLine, PostingRule, PostingRuleLine, TaxRate)
+from .services import create_journal
+
+
+def _plain(model):
+    class S(OrgModelSerializer):
+        class Meta:
+            fields = "__all__"
+            read_only_fields = ("organization",)
+    S.Meta.model = model
+    S.__name__ = f"{model.__name__}Serializer"
+    return S
+
+
+class AccountSerializer(OrgModelSerializer):
+    class Meta:
+        model = Account
+        fields = "__all__"
+        read_only_fields = ("organization",)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        inst = self.instance
+        if inst is None:
+            return attrs
+        if "type" in attrs and attrs["type"] != inst.type and JournalLine.objects.filter(account=inst).exists():
+            raise serializers.ValidationError({"type": "This account has posted transactions; its type cannot change."})
+        if ("is_active" in attrs and not attrs["is_active"]) or ("is_postable" in attrs and not attrs["is_postable"]):
+            if AccountMapping.objects.filter(account=inst).exists() or PostingRuleLine.objects.filter(account=inst, rule__status__in=("active", "pending")).exists():
+                raise serializers.ValidationError("This account is used by a default account or an active posting rule; point those elsewhere first.")
+        return attrs
+
+
+FiscalYearSerializer = _plain(FiscalYear)
+AccountingPeriodSerializer = _plain(AccountingPeriod)
+CostCenterSerializer = _plain(CostCenter)
+AccountMappingSerializer = _plain(AccountMapping)
+TaxRateSerializer = _plain(TaxRate)
+
+
+class JournalLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JournalLine
+        fields = ["id", "account", "debit", "credit", "description", "cost_center", "property", "building", "floor"]
+
+
+class JournalEntrySerializer(OrgModelSerializer):
+    lines = JournalLineSerializer(many=True)
+
+    class Meta:
+        model = JournalEntry
+        fields = ["id", "number", "date", "memo", "status", "source_type", "source_id", "idempotency_key",
+                  "reversal_of", "posted_at", "created_at", "lines", "rule_id", "rule_version", "posting_trace"]
+        read_only_fields = ["number", "status", "reversal_of", "posted_at", "created_at", "rule_id", "rule_version", "posting_trace"]
+
+    def validate_lines(self, lines):
+        org_id = self.context["request"].user.organization_id
+        for ln in lines:
+            for fld in ("account", "cost_center", "property"):
+                obj = ln.get(fld)
+                if obj is not None and obj.organization_id != org_id:
+                    raise serializers.ValidationError("Invalid reference.")
+        return lines
+
+    def create(self, validated):
+        req = self.context["request"]
+        lines = [{**l} for l in validated.pop("lines")]
+        return create_journal(
+            organization=req.user.organization, date=validated["date"], lines=lines,
+            memo=validated.get("memo", ""), user=req.user, source_type=validated.get("source_type", ""),
+            source_id=validated.get("source_id", ""), idempotency_key=validated.get("idempotency_key"), post=False)
+
+
+class PostingRuleLineSerializer(serializers.ModelSerializer):
+    account_code = serializers.CharField(source="account.code", read_only=True, default="")
+    account_name = serializers.CharField(source="account.name", read_only=True, default="")
+
+    class Meta:
+        model = PostingRuleLine
+        fields = ["id", "side", "role", "account", "account_key", "account_code", "account_name", "order"]
+
+
+class PostingRuleSerializer(serializers.ModelSerializer):
+    lines = PostingRuleLineSerializer(many=True, read_only=True)
+    created_by_name = serializers.CharField(source="created_by.username", read_only=True, default="")
+    approved_by_name = serializers.CharField(source="approved_by.username", read_only=True, default="")
+
+    class Meta:
+        model = PostingRule
+        fields = ["id", "event", "name", "description", "status", "priority", "conditions", "effective_from", "effective_to", "version", "supersedes",
+                  "is_default", "created_by_name", "approved_by_name", "approved_at", "created_at", "lines"]
+
+
+class AccountingSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AccountingSettings
+        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "setup_completed"]
+
+
+class ConfigChangeSerializer(serializers.ModelSerializer):
+    user_name = serializers.CharField(source="user.username", read_only=True, default="")
+
+    class Meta:
+        model = ConfigChange
+        fields = ["id", "kind", "target", "action", "before", "after", "user_name", "created_at"]

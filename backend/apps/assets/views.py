@@ -1,0 +1,73 @@
+from datetime import date
+
+from rest_framework import mixins, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.construction.models import Project
+from apps.core.exceptions import DomainError
+from apps.core.models import Role
+from apps.core.permissions import ModuleLicensed, OrgRolePermission
+from apps.properties.models import Building, Floor, Property
+
+from . import serializers as s
+from . import services
+from .models import FixedAsset
+
+FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
+
+
+def _d(v, default=None):
+    return date.fromisoformat(v) if v else default
+
+
+class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    queryset = FixedAsset.objects.select_related("property", "project")
+    serializer_class = s.AssetSerializer
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    module_key = "accounting"
+    write_roles = FIN
+    action_roles = {"run": FIN, "create_asset": FIN, "dispose": FIN}
+    search_fields = ["code", "name"]
+
+    def get_queryset(self):
+        oid = self.request.user.organization_id
+        return super().get_queryset().filter(organization_id=oid) if oid else FixedAsset.objects.none()
+
+    def _ref(self, model, pk, what):
+        o = model.objects.filter(organization=self.request.user.organization, pk=pk).first()
+        if o is None:
+            raise DomainError(f"Unknown {what}.")
+        return o
+
+    @action(detail=False, methods=["post"], url_path="create")
+    def create_asset(self, request):
+        d = request.data
+        a = services.register_asset(
+            request.user.organization, d.get("code", ""), d.get("name", ""), d.get("cost", 0), d.get("life_months", 0), _d(d.get("in_service_date")),
+            salvage_value=d.get("salvage_value") or 0, property=self._ref(Property, d["property"], "property") if d.get("property") else None,
+            project=self._ref(Project, d["project"], "project") if d.get("project") else None, category=d.get("category", ""),
+            opening=bool(d.get("opening")), depreciated_through=_d(d.get("depreciated_through")), user=request.user,
+            building=self._ref(Building, d["building"], "building") if d.get("building") else None,
+            floor=self._ref(Floor, d["floor"], "floor") if d.get("floor") else None, purchase_method=d.get("purchase_method") or None)
+        return Response(s.AssetSerializer(a).data, status=201)
+
+    @action(detail=False, methods=["post"])
+    def run(self, request):
+        return Response(services.run_depreciation(request.user.organization, _d(request.data.get("as_of"), date.today()), request.user), status=201)
+
+    @action(detail=True, methods=["post"])
+    def dispose(self, request, pk=None):
+        d = request.data
+        a = services.dispose_asset(self.get_object(), _d(d.get("date"), date.today()), d.get("proceeds") or 0, d.get("method", "bank_transfer"),
+                                   d.get("reference", ""), request.user)
+        return Response(s.AssetSerializer(a).data)
+
+    @action(detail=True, methods=["get"])
+    def entries(self, request, pk=None):
+        return Response(s.EntrySerializer(self.get_object().entries.all(), many=True).data)
+
+    @action(detail=False, methods=["get"])
+    def register(self, request):
+        return Response(services.register(request.user.organization))

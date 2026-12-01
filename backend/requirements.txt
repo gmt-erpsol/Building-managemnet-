@@ -1,0 +1,15 @@
+Django>=5.2,<7
+djangorestframework>=3.16
+djangorestframework-simplejwt>=5.5
+drf-spectacular>=0.28
+django-filter>=25.1
+django-cors-headers>=4.7
+dj-database-url>=3.0
+psycopg[binary]>=3.2
+celery>=5.5
+redis>=5.2
+gunicorn>=23.0
+pytest>=8.3
+pytest-django>=4.9
+openpyxl>=3.1
+reportlab>=4.2
