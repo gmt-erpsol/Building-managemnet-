@@ -4,7 +4,7 @@ from django.db import models
 # Licensable modules. Disabled modules are blocked at the API (see permissions.ModuleLicensed).
 MODULE_KEYS = [
     "properties", "leasing", "billing", "accounting", "construction", "hotel",
-    "utilities", "maintenance", "procurement", "sms", "portals",
+    "utilities", "maintenance", "procurement", "sms", "portals", "hr",
 ]
 MODULE_CHOICES = [(m, m.replace("_", " ").title()) for m in MODULE_KEYS]
 
@@ -37,6 +37,7 @@ class Role(models.TextChoices):
     HOUSEKEEPING_STAFF = "housekeeping_staff", "Housekeeping Staff"
     MAINTENANCE_MANAGER = "maintenance_manager", "Maintenance Manager"
     MAINTENANCE_TECHNICIAN = "maintenance_technician", "Maintenance Technician"
+    HR_MANAGER = "hr_manager", "HR Manager"
     AUDITOR = "auditor", "Auditor"
     TENANT = "tenant", "Tenant (portal)"
     HOTEL_GUEST = "hotel_guest", "Hotel Guest (portal)"
@@ -94,6 +95,8 @@ class User(AbstractUser):
     theme = models.CharField(max_length=20, choices=Theme.choices, default=Theme.BLUE_DARK)
     # optional company-defined role: the built-in `role` stays as its base; permissions of the custom role override it
     custom_role = models.ForeignKey("core.CustomRole", null=True, blank=True, on_delete=models.SET_NULL, related_name="users")
+    # head-office login that may create and manage the other companies of the group (System Administration -> Companies)
+    can_manage_companies = models.BooleanField(default=False)
 
 
 class OrgScopedModel(models.Model):

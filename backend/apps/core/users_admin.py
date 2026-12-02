@@ -10,7 +10,8 @@ from rest_framework.response import Response
 from rest_framework.routers import SimpleRouter
 
 from .exceptions import DomainError
-from .models import PORTAL_ROLES, CustomRole, Language, Role, User, record_audit
+from .companies import is_platform_admin
+from .models import PORTAL_ROLES, CustomRole, Language, Organization, Role, User, record_audit
 from .settings_store import get_setting
 
 STAFF_ROLES = [(r.value, r.label) for r in Role if r not in PORTAL_ROLES]
@@ -114,11 +115,14 @@ def set_user_password(target, actor, password):
 class UserSerializer(serializers.ModelSerializer):
     role_label = serializers.SerializerMethodField()
     custom_role_name = serializers.CharField(source="custom_role.name", read_only=True, default=None)
+    company_name = serializers.CharField(source="organization.name", read_only=True, default="")
 
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "last_name", "email", "role", "role_label", "custom_role", "custom_role_name", "language", "is_active", "last_login", "date_joined"]
+        fields = ["id", "company", "company_name", "username", "first_name", "last_name", "email", "role", "role_label", "custom_role", "custom_role_name", "language", "is_active", "last_login", "date_joined"]
         read_only_fields = fields
+
+    company = serializers.IntegerField(source="organization_id", read_only=True)
 
     def get_role_label(self, u):
         if u.custom_role_id:
@@ -134,11 +138,23 @@ class UserAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     filterset_fields = ["role", "is_active"]
 
     def get_queryset(self):
-        return User.objects.filter(organization_id=self.request.user.organization_id).exclude(role__in=PORTAL_ROLES).order_by("username")
+        u = self.request.user
+        qs = User.objects.exclude(role__in=PORTAL_ROLES).select_related("organization", "custom_role").order_by("organization__name", "username")
+        if is_platform_admin(u):                                 # head office sees every company, or one chosen with ?company=
+            cid = self.request.query_params.get("company")
+            return qs.filter(organization_id=cid) if cid and cid.isdigit() else qs
+        return qs.filter(organization_id=u.organization_id)
 
     def create(self, request):
         d = request.data
-        u = create_user(request.user.organization, request.user, d.get("username"), d.get("password", ""), d.get("role"),
+        org = request.user.organization
+        if d.get("company") not in (None, "", request.user.organization_id):
+            if not is_platform_admin(request.user):
+                raise DomainError("You can only create users for your own company.")
+            org = Organization.objects.filter(pk=d.get("company"), is_active=True).first()
+            if org is None:
+                raise DomainError("Unknown or switched-off company.")
+        u = create_user(org, request.user, d.get("username"), d.get("password", ""), d.get("role"),
                         d.get("first_name", ""), d.get("last_name", ""), d.get("email", ""), d.get("language", ""), d.get("custom_role"))
         return Response(UserSerializer(u).data, status=201)
 

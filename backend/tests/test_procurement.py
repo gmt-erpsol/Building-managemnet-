@@ -163,3 +163,16 @@ def test_cancel_only_before_receipt(org, supplier, buyer, boss, cement):
     ps.receive(po, [{"line": po.lines.order_by("id").first(), "qty": 1}], ON)
     with pytest.raises(DomainError):
         ps.cancel_po(po)
+
+
+def test_issue_gets_griv_number_and_grn_listed(org, supplier, buyer, boss, cement, api):
+    po = approved(org, supplier, buyer, boss, cement)
+    ps.receive(po, [{"line": po.lines.order_by("id").first(), "qty": 60}], ON)
+    ps.issue_stock(cement, 5, ON, "A")
+    ps.issue_stock(cement, 5, ON, "B")
+    from apps.procurement.models import StockMovement
+    refs = list(StockMovement.objects.filter(organization=org, kind="issue").order_by("id").values_list("reference", flat=True))
+    assert refs == [f"GRIV-{ON.year}-000001", f"GRIV-{ON.year}-000002"]
+    r = api.get("/api/v1/procurement/grns/")
+    rows = r.data["results"] if isinstance(r.data, dict) else r.data
+    assert rows and rows[0]["number"].startswith("GRN-") and rows[0]["po_number"] == po.number

@@ -27,7 +27,7 @@ function TaxRates() {
   </div>);
 }
 
-function HotelSetup() {
+export function HotelSetup() {
   const hotels = useLoad(() => fetchAll("/hotel/hotels/"), []);
   const types = useLoad(() => fetchAll("/hotel/room-types/"), []);
   const rooms = useLoad(() => fetchAll("/hotel/rooms/"), []);
@@ -99,8 +99,7 @@ export default function Settings() {
   const { t, has } = useApp();
   const tabs: [string, string][] = [["about", "General"], ["calendar", "Calendar"]];
   if (has("accounting")) tabs.push(["tax", "Tax rates"]);
-  if (has("hotel")) tabs.push(["hotel", "Hotel setup"]);
   const [tab, setTab] = useState("about");
   return (<div><PageHeader title={t("nav.settings")} /><Tabs tabs={tabs} value={tab} onChange={setTab} />
-    {tab === "about" && <About />}{tab === "calendar" && <CalendarSettings />}{tab === "tax" && <TaxRates />}{tab === "hotel" && <HotelSetup />}</div>);
+    {tab === "about" && <About />}{tab === "calendar" && <CalendarSettings />}{tab === "tax" && <TaxRates />}</div>);
 }

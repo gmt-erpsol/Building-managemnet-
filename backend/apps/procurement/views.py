@@ -125,7 +125,8 @@ class StockItemViewSet(_M, OrgScopedViewSet):
         if kind == "opening" and request.user.role not in FIN + (Role.COMPANY_ADMIN,):
             raise DomainError("Opening stock affects the opening balances and must be entered by finance.")
         it = services.stock_in(self.get_object(), d.get("qty", 0), d.get("unit_cost"), _d(d.get("date"), date.today()), kind,
-                               d.get("reason", ""), d.get("reference", ""), request.user)
+                               d.get("reason", ""), d.get("reference", ""), request.user,
+                               warehouse=self._org(Warehouse, d.get("warehouse")) if d.get("warehouse") else None)
         return Response(self.get_serializer(it).data)
 
     def _org(self, model, pk):
@@ -248,6 +249,13 @@ class MovementViewSet(_ReadCreate):
     queryset = StockMovement.objects.select_related("item")
     serializer_class = s.MovementSerializer
     filterset_fields = ["item", "kind"]
+
+
+class GRNViewSet(_ReadCreate):
+    """Goods received notes, made when a purchase order is received."""
+    queryset = GoodsReceipt.objects.select_related("po", "po__supplier")
+    serializer_class = s.GRNSerializer
+    http_method_names = ["get", "head", "options"]
 
 
 class WithholdingViewSet(_ReadCreate, mixins.CreateModelMixin):

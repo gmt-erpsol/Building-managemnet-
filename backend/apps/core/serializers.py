@@ -14,8 +14,8 @@ class MeSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["id", "username", "email", "first_name", "last_name", "role", "language", "theme",
-                  "organization", "organization_name", "organization_is_demo", "modules", "settings", "access", "custom_role_name"]
-        read_only_fields = ["id", "username", "role", "organization", "organization_name", "organization_is_demo", "modules", "settings", "access", "custom_role_name"]
+                  "organization", "organization_name", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies"]
+        read_only_fields = ["id", "username", "role", "organization", "organization_name", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies"]
 
     def get_modules(self, user):
         if not user.organization_id:

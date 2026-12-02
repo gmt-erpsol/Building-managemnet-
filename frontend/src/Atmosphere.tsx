@@ -33,7 +33,7 @@ export default function Atmosphere({ particles = 36, subtle = false, grid = true
       x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 1.8, a: 0.15 + Math.random() * 0.5,
       vx: (Math.random() - 0.5) * 0.00002, vy: -0.00001 - Math.random() * 0.00003, p: Math.random() * 6.28,
     }));
-    const css = () => getComputedStyle(document.documentElement).getPropertyValue("--c-accent").trim() || "#5b9bff";
+    const css = () => getComputedStyle(document.documentElement).getPropertyValue("--c-accent").trim() || "#c49a55";
     const resize = () => {
       const r = cv.getBoundingClientRect(); w = r.width; h = r.height;
       cv.width = Math.max(1, w * dpr); cv.height = Math.max(1, h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

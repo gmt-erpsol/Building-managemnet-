@@ -8,7 +8,7 @@ import { Badge, Button, Card, ErrorBox, Modal, PageHeader, Skeleton, Stat, Tabs,
 import { NoHotel, ROOM_COLOR, useHotel } from "./Hotel";
 
 /** Display colours for the six states the brief names. "reserved" is derived: an assigned reservation arriving today and not yet checked in. */
-const COLORS: Record<string, string> = { ...ROOM_COLOR, reserved: "#a78bfa" };
+const COLORS: Record<string, string> = { ...ROOM_COLOR, reserved: "#c49a55" };
 const STATES = ["available", "occupied", "reserved", "cleaning", "maintenance", "out_of_order"];
 const group = (s: string) => (s === "inspected" ? "available" : s === "dirty" ? "cleaning" : s === "blocked" ? "out_of_order" : s);
 
@@ -119,7 +119,7 @@ export default function HotelBoard() {
           <thead><tr><th className="sticky left-0 bg-surface z-10 text-left px-2 py-1.5 w-28">Room</th>{days.map((d) => <th key={d} className={`px-1 py-1.5 font-medium num min-w-9 ${d === td ? "text-primary" : "text-muted"}`}>{d.slice(8)}<div className="text-[9px] opacity-70">{new Date(d + "T00:00").toLocaleDateString("en-GB", { weekday: "short" })}</div></th>)}</tr></thead>
           <tbody>{sorted.map((rm) => (<tr key={rm.id}><td className="sticky left-0 bg-surface z-10 px-2 py-1 border-t border-line whitespace-nowrap"><b className="num">{rm.number}</b> <span className="text-muted">{rm.type}</span></td>
             {days.map((d) => { const r = (res.data || []).find((x: any) => x.room === rm.id && ["reserved", "checked_in", "checked_out"].includes(x.status) && x.check_in <= d && x.check_out > d);
-              const c = r ? (r.status === "reserved" ? COLORS.reserved : r.status === "checked_in" ? COLORS.occupied : "#64748b") : "";
+              const c = r ? (r.status === "reserved" ? COLORS.reserved : r.status === "checked_in" ? COLORS.occupied : "#8a9490") : "";
               const startCell = r && (r.check_in === d || d === days[0]);
               return <td key={d} className="border-t border-line p-0.5" title={r ? `${r.guest_name} · ${r.number} · ${r.check_in} → ${r.check_out}` : ""}>
                 <div className="h-6 rounded text-[10px] px-1 truncate leading-6 text-white" style={{ background: c || "transparent", opacity: r?.status === "checked_out" ? .5 : 1 }}>{startCell ? r.guest_name.split(" ")[0] : ""}</div></td>; })}</tr>))}

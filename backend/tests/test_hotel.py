@@ -164,6 +164,6 @@ def test_room_history_shows_stays_folio_and_daily_status(org, hotel, api):
     assert out.data["summary"]["stays"] == 2 and out.data["summary"]["nights_occupied"] == 2 and out.data["summary"]["nights_reserved"] == 2
     stay = next(s for s in out.data["stays"] if s["id"] == r.id)
     assert stay["guest"]["name"] == "Guest One" and len(stay["charges"]) == 1 and D(str(stay["folio"]["charges_total"])) == D("2300.00")
-    states = {x["date"]: x["state"] for x in out.data["days"]}
+    states = {str(x["date"]): x["state"] for x in out.data["days"]}
     assert states["2026-03-10"] == "occupied" and states["2026-03-20"] == "reserved" and states["2026-03-15"] == "vacant"
     assert api.get(f"/api/v1/hotel/rooms/{hotel.r1.id}/history/", {"start": "2026-03-25", "end": "2026-03-01"}).status_code == 400

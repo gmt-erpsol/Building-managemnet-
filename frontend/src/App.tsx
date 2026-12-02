@@ -18,7 +18,11 @@ import { Invoices, Payments, Receivables } from "./pages/Billing";
 import { FrontDesk, Reservations, Rooms, Housekeeping, Guests, HotelReports } from "./pages/Hotel";
 import Settings from "./pages/Settings";
 import { Meters, WorkOrders } from "./pages/Operations";
-import { Projects } from "./pages/Projects";
+import Hr from "./pages/Hr";
+import Portfolio from "./pages/Portfolio";
+import { StockEntry } from "./pages/StockEntry";
+import { HotelSetup } from "./pages/Settings";
+import { ProjectPage, Projects } from "./pages/Projects";
 import { Suppliers, Stores, PurchaseOrders, SupplierBills } from "./pages/Procurement";
 import { Sms, Penalties, PortalAccounts } from "./pages/Communication";
 import PortalApp from "./pages/PortalApp";
@@ -45,6 +49,7 @@ export default function App() {
         <Route path="admin" element={<SystemAdmin />} />
         <Route path="company" element={<><PageHeader title="Company profile" /><CompanyProfile /></>} />
         <Route path="approvals" element={<div><h1 className="text-xl md:text-2xl font-semibold mb-4">Approvals</h1><ApprovalsList /></div>} />
+        <Route path="portfolio" element={<Portfolio />} />
         <Route path="stacking" element={<Stacking />} />
         <Route path="properties" element={<Navigate to="/structure" replace />} />
         <Route path="buildings" element={<Buildings />} />
@@ -61,10 +66,13 @@ export default function App() {
         <Route path="hotel/board" element={<HotelBoard />} />
         <Route path="hotel/housekeeping" element={<Housekeeping />} />
         <Route path="hotel/guests" element={<Guests />} />
+        <Route path="hotel/setup" element={<><PageHeader title="Hotel setup" /><HotelSetup /></>} />
         <Route path="hotel/reports" element={<HotelReports />} />
         <Route path="utilities" element={<Meters />} />
+        <Route path="hr" element={<Hr />} />
         <Route path="maintenance" element={<WorkOrders />} />
         <Route path="construction" element={<Projects />} />
+        <Route path="construction/:id" element={<ProjectPage />} />
         <Route path="procurement/suppliers" element={<Suppliers />} />
         <Route path="procurement/stores" element={<Stores />} />
         <Route path="procurement/orders" element={<PurchaseOrders />} />
@@ -74,6 +82,7 @@ export default function App() {
         <Route path="portal-accounts" element={<PortalAccounts />} />
         <Route path="settings" element={<Settings />} />
         <Route path="accounting/assets" element={<Assets />} />
+        <Route path="stock/entry" element={<StockEntry />} />
         <Route path="stock-operations" element={<StockOps />} />
         <Route path="construction-costing" element={<ProjectCosting />} />
         <Route path="accounting/cash" element={<CashEntries />} />

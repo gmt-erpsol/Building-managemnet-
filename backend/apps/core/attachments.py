@@ -26,6 +26,7 @@ TARGETS = {
     "maintenance.WorkOrder": "maintenance",
     "procurement.Supplier": "procurement", "procurement.PurchaseOrder": "procurement", "procurement.SupplierBill": "procurement",
     "assets.FixedAsset": "accounting",
+    "hr.Employee": "hr",
 }
 WRITERS = (Role.COMPANY_ADMIN,)
 
@@ -46,6 +47,10 @@ def _guard(request, target, object_id, write):
         lvl = role_levels(u).get(module) if u.role != Role.COMPANY_ADMIN else None
         if lvl == "none" or (write and lvl == "read"):
             raise DomainError("You do not have permission for this module.")
+    if target == "hr.Employee" and not u.is_superuser:       # personnel files are private to HR, finance, management and audit
+        from apps.hr.views import HrReaders
+        if not HrReaders().has_permission(request, None):
+            raise DomainError("Personnel files are restricted to HR, finance and management.")
     model = apps.get_model(target)
     obj = model.objects.filter(pk=object_id, organization_id=u.organization_id).first()
     if obj is None:

@@ -30,8 +30,8 @@ export default function Login() {
           <Logo />
           <div className="fade-in">
             <div className="text-xs uppercase tracking-[.3em] text-accent mb-4">Property &amp; Hospitality ERP</div>
-            <h2 className="text-5xl xl:text-6xl font-semibold leading-[1.05] tracking-tight max-w-xl text-gradient">One platform.<br />Every property.<br />Every operation.</h2>
-            <p className="mt-6 text-muted max-w-md text-[15px]">Lease, bill, build and host on a ledger that always balances.</p>
+            <h2 className="display text-5xl xl:text-6xl font-semibold leading-[1.05] tracking-tight max-w-xl text-gradient">One platform.<br />Every property.<br />Every operation.</h2>
+            <p className="mt-6 text-muted max-w-md text-[15px]">Lease, bill, build and host on one ledger that always balances — for malls, hotels and developments.</p>
             <div className="mt-10 flex flex-wrap gap-3">{pillars.map(([I, l]) => (
               <span key={l} className="glass rounded-full pl-2.5 pr-3.5 py-1.5 text-sm flex items-center gap-2"><I size={15} className="text-accent" />{l}</span>))}</div>
           </div>

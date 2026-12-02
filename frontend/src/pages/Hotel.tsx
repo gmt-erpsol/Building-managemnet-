@@ -6,8 +6,8 @@ import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
 
 const METHODS: [string, string][] = [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"], ["other", "Other"]];
-export const ROOM_COLOR: Record<string, string> = { available: "#34d399", inspected: "#34d399", occupied: "#3b82f6", dirty: "#fbbf24", cleaning: "#60a5fa",
-  maintenance: "#fb923c", out_of_order: "#ef4444", blocked: "#94a3b8" };
+export const ROOM_COLOR: Record<string, string> = { available: "#23865d", inspected: "#23865d", occupied: "#3e6a8a", dirty: "#d49b35", cleaning: "#5ba3b0",
+  maintenance: "#c9763f", out_of_order: "#c74f4f", blocked: "#8a9490" };
 
 /** Remember the chosen hotel across hotel pages. */
 export function useHotel() {

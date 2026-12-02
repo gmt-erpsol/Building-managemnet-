@@ -24,7 +24,8 @@ class Command(BaseCommand):
         mods = [m for m in o["modules"].split(",") if m]
         for m in MODULE_KEYS:
             ModuleEntitlement.objects.create(organization=org, module=m, enabled=m in mods)
-        User.objects.create_user(o["admin"], password=o["password"], organization=org, role=Role.COMPANY_ADMIN)
+        first = not User.objects.filter(can_manage_companies=True).exists()      # the first company created is the head office
+        User.objects.create_user(o["admin"], password=o["password"], organization=org, role=Role.COMPANY_ADMIN, can_manage_companies=first)
         seed_default_chart(org)
         y, m, d = map(int, o["fy_start"].split("-"))
         create_fiscal_year(org, date(y, m, d), f"FY{y}")

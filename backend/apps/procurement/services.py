@@ -275,7 +275,8 @@ def issue_stock(item, qty, date, reason="", project=None, property=None, expense
     ctx = inv.stock_context(item, wh, project, purpose, cost_center)
     je = inv._post(org, event if event in ("stock.issue", "stock.cogs") else "stock.issue", date, value, ctx, f"Issue {item.code}: {reason}", user, "stock_issue", item.pk, expense_key=expense_key, project=project,
                    property=property, reason=reason) if value > 0 else None
-    StockMovement.objects.create(organization=org, item=item, warehouse=wh, date=date, kind="issue", qty=-qty, value=-value, reason=reason, journal=je,
+    griv = next_number(org, StockMovement, "reference", "GRIV", _year(date))      # goods issue voucher number
+    StockMovement.objects.create(organization=org, item=item, warehouse=wh, date=date, kind="issue", qty=-qty, value=-value, reason=reason, journal=je, reference=griv,
                                  project=project, created_by=user if getattr(user, "pk", None) else None)
     if project and value > 0:
         construction.record_cost(project, date, f"Stock issue {item.code}: {reason}", value, category="materials", user=user, journal=je, source="procurement",

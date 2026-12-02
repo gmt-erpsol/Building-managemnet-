@@ -5,7 +5,7 @@ import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FooterBar, FormModal, PageHeader, Select, Stat, Table, Tabs, Td, act, pretty, toast, useLoad } from "../ui";
 import UsersPage from "./Users";
 
-const TABS: [string, string][] = [["overview", "Overview"], ["company", "Company"], ["users", "Users"], ["roles", "Roles & permissions"], ["workflows", "Workflows"], ["approvals", "Approvals"], ["settings", "Settings"], ["audit", "Audit trail"], ["demo", "Demo data"]];
+const TABS: [string, string][] = [["overview", "Overview"], ["company", "Company"], ["companies", "Companies"], ["users", "Users"], ["roles", "Roles & permissions"], ["workflows", "Workflows"], ["approvals", "Approvals"], ["settings", "Settings"], ["audit", "Audit trail"], ["demo", "Demo data"]];
 const when = (s: any) => (s ? String(s).slice(0, 16).replace("T", " ") : "—");
 
 /* ------------------------------------------------------------------ overview */
@@ -247,14 +247,41 @@ function Audit() {
   </div>);
 }
 
+/* ------------------------------------------------------------------ companies (head office only) */
+const MODS: [string, string][] = [["properties", "Properties"], ["leasing", "Leasing"], ["billing", "Billing"], ["accounting", "Accounting"], ["construction", "Construction"], ["hotel", "Hotel"], ["utilities", "Utilities"], ["maintenance", "Maintenance"], ["procurement", "Procurement"], ["sms", "SMS"], ["portals", "Portals"], ["hr", "Human resources"]];
+function Companies() {
+  const list = useLoad(() => api("/sysadmin/companies/"), []);
+  const [form, setForm] = useState<any>(null); const [mods, setMods] = useState<any>(null);
+  return (<div>
+    <div className="flex items-start justify-between gap-3 mb-3"><div className="text-sm text-muted max-w-3xl">Each company is completely separate: its own users, properties, buildings, books and documents. Everything else (properties, buildings, floors, units…) lives <b>under</b> a company. A user belongs to one company and sees only that company’s data. Only head-office administrators see this tab.</div>
+      <Button onClick={() => setForm({})}><Plus size={15} />New company</Button></div>
+    <ErrorBox msg={list.error} />
+    <Card><Table head={["Company", "Code", "Currency", "Users", "Modules", "Status", ""]} empty={!list.loading && !list.data?.length ? "None" : ""}>
+      {list.data?.map((c: any) => <tr key={c.id}><Td className="font-medium">{c.name}{c.is_demo && <Badge tone="amber">demo</Badge>}</Td><Td>{c.slug}</Td><Td>{c.default_currency}</Td><Td className="num">{c.users}</Td>
+        <Td className="text-xs">{c.modules.length} of {MODS.length}</Td><Td><Badge tone={c.is_active ? "green" : "gray"}>{c.is_active ? "Active" : "Switched off"}</Badge></Td>
+        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setMods(c)}>Modules</Button>
+          <Button small variant="ghost" onClick={() => act(() => api(`/sysadmin/companies/${c.id}/`, { method: "PATCH", body: { is_active: !c.is_active } }), list.reload)}>{c.is_active ? "Switch off" : "Switch on"}</Button></div></Td></tr>)}</Table></Card>
+    {form && <FormModal title="New company" wide onClose={() => setForm(null)} fields={[
+      { k: "name", label: "Company name", required: true }, { k: "slug", label: "Company code (letters, numbers, dashes)", hint: "Empty = made from the name." },
+      { k: "default_currency", label: "Currency (3 letters)", def: "ETB" }, { k: "default_language", label: "Language", type: "select", options: [["en", "English"], ["am", "አማርኛ"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]], def: "en" },
+      { k: "admin_username", label: "Administrator username", required: true }, { k: "admin_password", label: "Administrator temporary password", required: true },
+      { k: "fy_start", label: "First fiscal year (e.g. 2026)", def: String(new Date().getFullYear()) }]}
+      onSubmit={async (v) => { await api("/sysadmin/companies/", { method: "POST", body: { ...v, fy_start: v.fy_start ? `${v.fy_start}-01-01` : undefined } }); list.reload(); }} />}
+    {mods && <FormModal title={`Modules for ${mods.name}`} onClose={() => setMods(null)} initial={Object.fromEntries(MODS.map(([k]) => [k, mods.modules.includes(k)]))}
+      fields={MODS.map(([k, l]) => ({ k, label: l, type: "checkbox" as const }))}
+      onSubmit={async (v) => { await api(`/sysadmin/companies/${mods.id}/`, { method: "PATCH", body: { modules: MODS.map(([k]) => k).filter((k) => v[k]) } }); list.reload(); }} />}
+  </div>);
+}
+
 /* ------------------------------------------------------------------ page */
 export default function SystemAdmin() {
   const { user } = useApp();
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get("tab") || "overview");
   if (user?.role !== "company_admin") return <ErrorBox msg="Only the company administrator can open System Administration." />;
+  const tabs = TABS.filter(([k]) => k !== "companies" || user?.can_manage_companies);
   return (<div>
     <PageHeader title="System Administration" />
-    <Tabs tabs={TABS} value={tab} onChange={setTab} />
+    <Tabs tabs={tabs} value={tab} onChange={setTab} />
     {tab === "overview" && <Overview go={setTab} />}
     {tab === "users" && <UsersPage embedded />}
     {tab === "roles" && <Roles />}
@@ -262,6 +289,7 @@ export default function SystemAdmin() {
     {tab === "approvals" && <ApprovalsList />}
     {tab === "settings" && <Settings />}
     {tab === "company" && <CompanyProfile />}
+    {tab === "companies" && user?.can_manage_companies && <Companies />}
     {tab === "audit" && <Audit />}
     {tab === "demo" && <Demo />}
   </div>);

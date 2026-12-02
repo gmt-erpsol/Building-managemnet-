@@ -140,6 +140,6 @@ def test_overview_counts(org, api, cashier):
     api.put(BASE + "/permissions/", {"role": "cashier", "levels": {"billing": "read"}}, format="json")
     o = api.get(BASE + "/overview/").data
     assert o["custom_roles"] == 1 and o["roles_with_overrides"] == 1 and o["admins"] == 1 and o["users_active"] == 2
-    assert len(o["modules"]) == 11
+    assert len(o["modules"]) == 12
     m = api.get(BASE + "/permission-matrix/").data
     assert m["roles"]["cashier"]["billing"] == "read"

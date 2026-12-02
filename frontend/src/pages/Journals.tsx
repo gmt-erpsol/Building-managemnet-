@@ -1,6 +1,7 @@
 import { FormEvent, Fragment, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, fetchAll, money } from "../api";
+const PAGE = 50;
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Input, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, useLoad, fmtDate } from "../ui";
 
@@ -8,7 +9,11 @@ const blank = () => ({ account: "", debit: "", credit: "", description: "" });
 
 export default function Journals() {
   const { t } = useApp();
-  const list = useLoad(() => fetchAll("/accounting/journals/"), []);
+  const [page, setPage] = useState(1); const [q, setQ] = useState(""); const [qIn, setQIn] = useState(""); const [st, setSt] = useState("");
+  // one page at a time from the server (search and status are filtered there): a company with thousands of entries opens instantly
+  const res = useLoad(() => api(`/accounting/journals/?page=${page}${q ? `&search=${encodeURIComponent(q)}` : ""}${st ? `&status=${st}` : ""}`), [page, q, st]);
+  const list = { ...res, data: res.data?.results as any[] | undefined };
+  const total: number = res.data?.count || 0;
   const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
   const aname = (id: number) => { const a = accts.data?.find((x: any) => x.id === id); return a ? `${a.code} ${a.name}` : id; };
   const [open, setOpen] = useState(false); const [err, setErr] = useState(""); const [rowErr, setRowErr] = useState("");
@@ -37,6 +42,13 @@ export default function Journals() {
   return (
     <div>
       <PageHeader title={t("nav.journals")}><Button onClick={() => setOpen(true)}><Plus size={16} />{t("acc.newjournal")}</Button></PageHeader>
+      <form className="flex flex-wrap items-center gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(qIn.trim()); }}>
+        <input className="tv-input max-w-xs" placeholder="Search number or memo…" value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label="Search journals" />
+        <select className="tv-input max-w-[10rem]" value={st} onChange={(e) => { setPage(1); setSt(e.target.value); }} aria-label="Status"><option value="">All statuses</option><option value="draft">Draft</option><option value="posted">Posted</option><option value="reversed">Reversed</option></select>
+        <Button type="submit" variant="ghost">Search</Button>
+        <span className="ml-auto text-xs text-muted num">{total} entries · page {page} of {Math.max(1, Math.ceil(total / PAGE))}</span>
+        <Button small variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button><Button small variant="ghost" disabled={page * PAGE >= total} onClick={() => setPage(page + 1)}>Older</Button>
+      </form>
       <ErrorBox msg={list.error || rowErr} />
       <Card><Table head={[t("acc.number"), t("common.date"), t("acc.memo"), t("common.status"), t("common.actions")]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
         {list.data?.map((j: any) => (<Fragment key={j.id}>

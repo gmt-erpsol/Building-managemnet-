@@ -1,3 +1,5 @@
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { DocsBtn } from "../Attachments";
 import { useState } from "react";
 import { Plus, HardHat, CalendarRange, AlertTriangle, Layers, Building2, Flag } from "lucide-react";
@@ -20,7 +22,12 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
   const refresh = () => { p.reload(); costs.reload(); prog.reload(); tl.reload(); onChange(); };
   const call = (path: string, body?: any) => act(() => api(`/construction/projects/${id}/${path}/`, { method: "POST", body }), refresh);
   return (
-    <Modal title={d ? `${d.code} · ${d.name}` : "Project"} onClose={onClose} wide>
+    <div className="space-y-4 fade-in">
+      <div className="flex items-center gap-3 flex-wrap">
+        <button onClick={onClose} className="pill rounded-xl h-9 px-3 flex items-center gap-1.5 text-sm hover:text-primary"><ArrowLeft size={15} />Projects</button>
+        <h1 className="tv-title text-xl md:text-2xl font-bold tracking-tight">{d ? `${d.code} · ${d.name}` : "Project"}</h1>
+      </div>
+      <div className="tv-card border border-line rounded-2xl card-shadow p-4 md:p-6">
       <ErrorBox msg={p.error} />
       {d && <>
         <div className="flex flex-wrap gap-2 items-center mb-3"><Badge tone={PTONE[d.status]}>{pretty(d.status)}</Badge><span className="text-sm text-muted">{pretty(d.kind)} · {d.property_name}</span></div>
@@ -113,8 +120,14 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
         onSubmit={async (v) => {
           const units = String(v.units_text).split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [code, area, rate] = l.split(",").map((x) => x.trim()); return { code, area_sqm: area, base_rate_per_sqm: rate || 0 }; });
           await api(`/construction/projects/${id}/handover/`, { method: "POST", body: { level: Number(v.level), name: v.name, usage: v.usage, units } }); refresh(); }} />}
-    </Modal>
+      </div>
+    </div>
   );
+}
+
+export function ProjectPage() {
+  const { id } = useParams(); const nav = useNavigate();
+  return <ProjectDetail id={Number(id)} onClose={() => nav("/construction")} onChange={() => {}} />;
 }
 
 export function Projects() {
@@ -122,7 +135,7 @@ export function Projects() {
   const { t } = useApp();
   const list = useLoad(() => fetchAll("/construction/projects/"), []);
   const blds = useLoad(() => fetchAll("/buildings/"), []);
-  const [form, setForm] = useState(false); const [view, setView] = useState<number | null>(null);
+  const [form, setForm] = useState(false); const nav = useNavigate();
   const floorsQ = useLoad(() => fetchAll("/floors/"), []);
   return (
     <div>
@@ -130,7 +143,7 @@ export function Projects() {
       <ErrorBox msg={list.error} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.data?.map((p: any) => (
-          <button key={p.id} onClick={() => setView(p.id)} className="hover-lift text-left rounded-2xl border border-line bg-surface card-shadow p-5 fade-in" aria-label={`Open project ${p.code} ${p.name}`}>
+          <button key={p.id} onClick={() => nav(`/construction/${p.id}`)} className="hover-lift text-left rounded-2xl border border-line bg-surface card-shadow p-5 fade-in" aria-label={`Open project ${p.code} ${p.name}`}>
             <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="text-xs text-muted num">{p.code} · {pretty(p.kind)}</div><div className="font-semibold truncate">{p.name}</div><div className="text-xs text-muted truncate">{p.property_name}</div></div>
               <Badge tone={PTONE[p.status]}>{pretty(p.status)}</Badge></div>
             <div className="mt-4 flex items-center gap-4"><Ring value={p.percent_complete} size={84} label={`p${p.id}`} sub="complete" />
@@ -148,7 +161,6 @@ export function Projects() {
         { k: "budget", label: "Budget", type: "number", step: "0.01", required: true }, { k: "start_date", label: "Start", type: "date" }, { k: "planned_end", label: "Planned end", type: "date" },
         { k: "allow_overrun", label: "Allow costs above budget", type: "checkbox" }, { k: "notes", label: "Notes", type: "textarea" }]}
         onSubmit={async (v) => { const rec = await api("/construction/projects/", { method: "POST", body: { ...v, building: v.building ? Number(v.building) : null, floor: v.floor ? Number(v.floor) : null, start_date: v.start_date || null, planned_end: v.planned_end || null, allow_overrun: !!v.allow_overrun } }); list.reload(); return rec; }} />}
-      {view && <ProjectDetail id={view} onClose={() => setView(null)} onChange={list.reload} />}
     </div>
   );
 }

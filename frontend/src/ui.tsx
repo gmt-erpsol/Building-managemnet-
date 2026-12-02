@@ -29,12 +29,15 @@ export const Card = ({ children, className = "" }: { children: ReactNode; classN
   <div className={`tv-card border border-line rounded-2xl card-shadow fade-in ${className}`}>{children}</div>
 );
 
-export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => (
+export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => {
+  const { user } = useApp();
+  return (
   <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-    <h1 className="tv-title text-xl md:text-2xl font-bold tracking-tight">{title}</h1>
+    <div><h1 className="tv-title text-xl md:text-2xl font-bold tracking-tight">{title}</h1>{user?.organization_name && <div className="text-xs text-muted">{user.organization_name}</div>}</div>
     <div className="flex flex-wrap gap-2 items-center">{children}</div>
   </div>
-);
+  );
+};
 
 type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "danger"; type?: "button" | "submit"; disabled?: boolean; small?: boolean };
 export const Button = ({ children, onClick, variant = "primary", type = "button", disabled, small }: BtnProps) => {
@@ -77,8 +80,8 @@ export const STATUS_TONE: Record<string, string> = {
   dirty: "amber", cleaning: "blue", inspected: "green", out_of_order: "red", blocked: "red", in_progress: "blue", done: "green",
 };
 export const STATUS_COLOR: Record<string, string> = {
-  occupied: "#3b82f6", available: "#34d399", reserved: "#fbbf24", under_negotiation: "#f59e0b",
-  under_construction: "#94a3b8", under_renovation: "#fb923c", under_maintenance: "#fb923c", unavailable: "#f87171", closed: "#ef4444",
+  occupied: "#247c72", available: "#c49a55", reserved: "#7d8fa3", under_negotiation: "#d49b35",
+  under_construction: "#8a9490", under_renovation: "#c9763f", under_maintenance: "#c9763f", unavailable: "#c74f4f", closed: "#9b3a3a",
 };
 export const pretty = (s: string) => (s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -256,7 +259,7 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide, doc
   { title: string; fields: Field[]; initial?: any; onSubmit: (v: any) => Promise<any>; onClose: () => void; wide?: boolean; docs?: string }) {
   const [pend, setPend] = useState<Pending[]>([]);
   const [v, setV] = useState<any>(() => { const o: any = { ...(initial || {}) }; fields.forEach((f) => { if (o[f.k] === undefined && f.def !== undefined) o[f.k] = f.def; }); return o; });
-  const { t } = useApp();
+  const { t, user } = useApp();
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const submit = async (e: any) => {
     e.preventDefault(); setErr(""); setBusy(true);
@@ -268,6 +271,7 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide, doc
   return (
     <Modal title={title} onClose={onClose} wide={wide}>
       <form onSubmit={submit} className="space-y-3">
+        {(initial?.company_name || user?.organization_name) && <div className="text-xs text-muted">Company: <b className="text-fg">{initial?.company_name || user?.organization_name}</b></div>}
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((f) => {
             const p: any = { label: f.label, value: v[f.k] ?? "", required: f.required, onChange: (e: any) => setV({ ...v, [f.k]: f.type === "checkbox" ? e.target.checked : e.target.value }) };

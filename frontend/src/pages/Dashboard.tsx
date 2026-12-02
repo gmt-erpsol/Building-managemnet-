@@ -1,16 +1,17 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Building2, FileSignature, Wallet, AlertTriangle, Wrench, HardHat, Truck, BedDouble, TrendingUp, Landmark, ArrowRight, CheckCircle2, ClipboardCheck, CalendarDays, Plus } from "lucide-react";
-import { api, money } from "../api";
+import { AlertTriangle, ArrowRight, BedDouble, Building2, CalendarClock, CheckCircle2, ClipboardCheck, FileSignature, HardHat, Landmark, Plus, Truck, Wallet, Wrench } from "lucide-react";
+import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { useScope } from "../scope";
-import Atmosphere from "../Atmosphere";
-import { AreaChart, Donut, GroupedBars, HBars, Meter, Ring } from "../charts";
-import { Badge, Card, EmptyState, ErrorBox, Skeleton, STATUS_COLOR, STATUS_TONE, Stat, pretty, useLoad, fmtDate } from "../ui";
+import BuildingArt from "../BuildingArt";
+import { AreaChart, Meter } from "../charts";
+import { Badge, EmptyState, ErrorBox, STATUS_COLOR, STATUS_TONE, Skeleton, fmtDate, pretty, useLoad } from "../ui";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const PERIODS = ["month", "quarter", "ytd", "12m"];
+const PERIODS: [string, string][] = [["month", "Month"], ["quarter", "Quarter"], ["ytd", "Year to date"], ["12m", "12 months"]];
+const BUCKETS: [string, string, string][] = [["current", "Not due", "var(--c-success)"], ["1_30", "1–30 d", "#d49b35"], ["31_60", "31–60 d", "#c9763f"], ["61_90", "61–90 d", "#c74f4f"], ["over_90", "90+ d", "#8f2f2f"]];
 function range(p: string) {
   const t = new Date(), y = t.getFullYear(), m = t.getMonth();
   if (p === "month") return [iso(new Date(Date.UTC(y, m, 1))), iso(t)];
@@ -18,180 +19,212 @@ function range(p: string) {
   if (p === "12m") return [iso(new Date(Date.UTC(y - 1, m + 1, 1))), iso(t)];
   return [iso(new Date(Date.UTC(y, 0, 1))), iso(t)];
 }
-const Section = ({ title, icon: I, children, right }: any) => (
-  <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="section-title flex items-center gap-2">{I && <I size={14} className="text-accent" />}{title}</h2>{right}</div>{children}</section>);
+
+/** Panel: a titled region. Dense by design: small header, no oversized padding. */
+const Panel = ({ title, icon: I, to, right, children, className = "" }: any) => (
+  <section className={`tv-card rounded-2xl border border-line p-4 flex flex-col min-w-0 ${className}`}>
+    <header className="flex items-center justify-between gap-2 mb-3">
+      <h2 className="flex items-center gap-2 text-[13px] font-semibold tracking-wide">{I && <I size={15} className="text-accent" />}{title}</h2>
+      <div className="flex items-center gap-2">{right}{to && <Link to={to} className="text-xs text-primary hover:underline flex items-center gap-1">Open <ArrowRight size={12} /></Link>}</div>
+    </header>
+    {children}
+  </section>);
+
+function Spark({ values, color = "var(--c-primary)" }: { values: number[]; color?: string }) {
+  if (values.length < 2) return null;
+  const mx = Math.max(...values), mn = Math.min(...values), r = mx - mn || 1, w = 100, h = 28;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - 3 - ((v - mn) / r) * (h - 6)}`).join(" ");
+  return <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-7" preserveAspectRatio="none" aria-hidden><polyline points={pts} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
+}
+
+function Kpi({ label, value, sub, to, tone, spark, meter }: { label: string; value: string; sub?: string; to: string; tone?: string; spark?: number[]; meter?: number }) {
+  return (
+    <Link to={to} className="kpi group rounded-2xl p-3.5 flex flex-col gap-1 min-w-0">
+      <div className="text-[10.5px] uppercase tracking-[.1em] text-muted font-semibold truncate">{label}</div>
+      <div className={`text-[22px] leading-none font-semibold num truncate ${tone || ""}`}>{value}</div>
+      <div className="text-[11px] text-muted truncate">{sub}</div>
+      {spark && <Spark values={spark} />}
+      {meter !== undefined && <div className="h-1.5 rounded-full bg-surface2 overflow-hidden mt-1.5"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, meter))}%` }} /></div>}
+    </Link>);
+}
 
 export default function Dashboard() {
-  const { t, user, has } = useApp();
+  const { user, has } = useApp();
   const { buildingId } = useScope();
   const [period, setPeriod] = useState("ytd");
   const [start, end] = range(period);
   const sum = useLoad(() => api("/dashboard/summary/"), []);
   const ins = useLoad(() => api(`/dashboard/insights/?start=${start}&end=${end}${buildingId ? `&building=${buildingId}` : ""}`), [start, end, buildingId]);
+  const flo = useLoad(() => has("properties") ? fetchAll("/floors/") : Promise.resolve([]), []);
+  const uni = useLoad(() => has("properties") ? fetchAll("/units/") : Promise.resolve([]), []);
+  const bld = useLoad(() => has("properties") ? fetchAll("/buildings/") : Promise.resolve([]), []);
+  const aging = useLoad(() => has("billing") ? api("/billing/aging/").catch(() => null) : Promise.resolve(null), []);
+  const proj = useLoad(() => has("construction") ? fetchAll("/construction/projects/").catch(() => []) : Promise.resolve([]), []);
   const d = sum.data, I = ins.data;
   const cur = d?.currency || "ETB";
   const fm = (n: number) => `${cur} ${money(n)}`;
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const alerts = useMemo(() => {
-    if (!d) return [];
-    const a: { tone: "red" | "amber"; icon: any; text: string; to: string }[] = [];
-    const B = d.billing, L = d.leasing, M = d.maintenance, PR = d.procurement, H = d.hotel, C = d.construction;
-    if (B && Number(B.overdue) > 0) a.push({ tone: "red", icon: Wallet, text: `${fm(Number(B.overdue))} of rent is overdue`, to: "/receivables" });
-    if (L && L.expiring_90_days > 0) a.push({ tone: "amber", icon: FileSignature, text: `${L.expiring_90_days} lease(s) end within 90 days`, to: "/leases" });
-    if (M && M.urgent > 0) a.push({ tone: "red", icon: Wrench, text: `${M.urgent} urgent work order(s)`, to: "/maintenance" });
-    if (PR && Number(PR.payables_overdue) > 0) a.push({ tone: "amber", icon: Truck, text: `${fm(Number(PR.payables_overdue))} owed to suppliers is overdue`, to: "/procurement/bills" });
-    if (H && H.dirty > 0) a.push({ tone: "amber", icon: BedDouble, text: `${H.dirty} room(s) waiting to be cleaned`, to: "/hotel/housekeeping" });
-    if (C && Number(C.budget) > 0 && Number(C.spent) / Number(C.budget) > 0.9) a.push({ tone: "amber", icon: HardHat, text: "Active construction has used over 90% of its budget", to: "/construction" });
-    return a;
-  }, [d]);  // eslint-disable-line
 
-  if (sum.loading && !d) return <div className="space-y-4"><Skeleton h="h-44" /><div className="grid gap-4 grid-cols-2 lg:grid-cols-4"><Skeleton /><Skeleton /><Skeleton /><Skeleton /></div><Skeleton h="h-64" /></div>;
+  const art = useMemo(() => {
+    const byFloor = new Map<number, any[]>();
+    (uni.data || []).forEach((u: any) => { (byFloor.get(u.floor) || byFloor.set(u.floor, []).get(u.floor)!).push(u); });
+    const byB = new Map<number, any[]>();
+    (flo.data || []).forEach((f: any) => { (byB.get(f.building) || byB.set(f.building, []).get(f.building)!).push({ id: f.id, level: f.level, units: (byFloor.get(f.id) || []).map((u: any) => ({ id: u.id, status: u.status })) }); });
+    return byB;
+  }, [flo.data, uni.data]);
+
+  const queue = useMemo(() => {
+    if (!d) return [];
+    const q: { tone: "red" | "amber"; icon: any; text: string; to: string }[] = [];
+    const B = d.billing, L = d.leasing, M = d.maintenance, PR = d.procurement, H = d.hotel, C = d.construction;
+    if (B && Number(B.overdue) > 0) q.push({ tone: "red", icon: Wallet, text: `${fm(Number(B.overdue))} of rent is overdue`, to: "/receivables" });
+    if (M && M.urgent > 0) q.push({ tone: "red", icon: Wrench, text: `${M.urgent} urgent work order(s)`, to: "/maintenance" });
+    if (L && L.expiring_90_days > 0) q.push({ tone: "amber", icon: FileSignature, text: `${L.expiring_90_days} lease(s) end within 90 days`, to: "/leases" });
+    if (PR && Number(PR.payables_overdue) > 0) q.push({ tone: "amber", icon: Truck, text: `${fm(Number(PR.payables_overdue))} owed to suppliers is overdue`, to: "/procurement/bills" });
+    if (H && H.dirty > 0) q.push({ tone: "amber", icon: BedDouble, text: `${H.dirty} hotel room(s) waiting to be cleaned`, to: "/hotel/housekeeping" });
+    if (C && Number(C.budget) > 0 && Number(C.spent) / Number(C.budget) > 0.9) q.push({ tone: "amber", icon: HardHat, text: "Construction has used over 90% of its budget", to: "/construction" });
+    const A = I?.approvals;
+    if (A?.tenants_pending > 0) q.push({ tone: "amber", icon: ClipboardCheck, text: `${A.tenants_pending} tenant(s) awaiting approval`, to: "/tenants" });
+    if (A?.orders_draft > 0) q.push({ tone: "amber", icon: ClipboardCheck, text: `${A.orders_draft} purchase order(s) to approve`, to: "/procurement/orders" });
+    return q;
+  }, [d, I]);  // eslint-disable-line
+
+  if (sum.loading && !d) return <div className="space-y-4"><Skeleton h="h-16" /><div className="grid gap-3 grid-cols-2 xl:grid-cols-6"><Skeleton /><Skeleton /><Skeleton /><Skeleton /><Skeleton /><Skeleton /></div><Skeleton h="h-72" /></div>;
   if (sum.error) return <ErrorBox msg={sum.error} />;
-  const p = d.property, f = d.finance, B = d.billing, H = d.hotel, M = d.maintenance, C = d.construction, PR = d.procurement;
-  const units = p ? Object.entries(p.units_by_status as Record<string, number>) : [];
-  const R = I?.receivables, bp: any[] = I?.by_building || [];
-  const ranked = [...bp].sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0));
-  const filterBtns = (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Period">{PERIODS.map((k) => (
-      <button key={k} onClick={() => setPeriod(k)} aria-pressed={period === k} className={`px-3 py-1 rounded-full text-xs border transition ${period === k ? "bg-primary/20 border-primary/50 text-primary font-medium" : "border-line text-muted hover:text-fg hover:bg-surface2"}`}>{t("per." + k)}</button>))}</div>);
+  const p = d.property, f = d.finance, B = d.billing, H = d.hotel, M = d.maintenance, C = d.construction, PR = d.procurement, R = I?.receivables;
+  const bp: any[] = (I?.by_building || []).filter((b: any) => !buildingId || String(b.id) === buildingId);
+  const monthRev: number[] = f ? f.monthly.map((m: any) => Number(m.revenue)) : [];
+  const monthNet: number[] = f ? f.monthly.map((m: any) => Number(m.revenue) - Number(m.expenses)) : [];
+  const agingTotals = aging.data?.totals;
+  const agingMax = agingTotals ? Math.max(1, Number(agingTotals.total)) : 1;
+  const exp: any[] = I?.expiring_leases || [];
+  const projects: any[] = (proj.data || []).filter((x: any) => ["active", "planned", "on_hold"].includes(x.status)).slice(0, 5);
 
   return (
-    <div className="space-y-7">
-      {/* A. Hero */}
-      <section className="relative overflow-hidden rounded-3xl tv-card card-shadow">
-        <Atmosphere particles={26} />
-        <div className="relative z-10 p-6 md:p-9 grid gap-6 lg:grid-cols-[1.5fr_1fr] items-center">
-          <div>
-            <div className="text-xs uppercase tracking-[.25em] text-accent">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
-            <h1 className="mt-3 text-3xl md:text-4xl font-semibold tracking-tight leading-tight">{hello},<br /><span className="text-gradient">{user?.username}</span></h1>
-            <p className="mt-2 text-muted">{user?.organization_name} · {buildingId ? bp.find((x) => String(x.id) === buildingId)?.name || "Selected building" : t("dash.portfolio")}</p>
-            <div className="mt-5 flex flex-wrap gap-2.5">
-              {has("billing") && <Link to="/payments?new=1" className="btn-primary text-primary-fg rounded-xl px-4 py-2 text-sm font-medium flex items-center gap-2 hover:brightness-110 active:scale-[.97] transition"><Plus size={15} />Receive payment</Link>}
-              {has("leasing") && <Link to="/leases?new=1" className="glass rounded-xl px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface2 transition"><FileSignature size={15} />New lease</Link>}
-              {has("maintenance") && <Link to="/maintenance?new=1" className="glass rounded-xl px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface2 transition"><Wrench size={15} />Work order</Link>}
-            </div>
-          </div>
-          <div className="glass rounded-2xl p-4">
-            <div className="flex items-center gap-2 text-sm font-medium mb-2"><AlertTriangle size={15} className={alerts.length ? "text-warning" : "text-success"} />{t("dash.attention")}</div>
-            {alerts.length ? <ul className="space-y-1">{alerts.slice(0, 5).map((a, i) => (
-              <li key={i}><Link to={a.to} className="group flex items-center gap-2.5 text-sm rounded-lg px-2 py-1.5 hover:bg-surface2 transition"><a.icon size={15} className={a.tone === "red" ? "text-danger" : "text-warning"} /><span className="flex-1">{a.text}</span>
-                <ArrowRight size={14} className="opacity-0 -translate-x-1 group-hover:opacity-70 group-hover:translate-x-0 transition" /></Link></li>))}</ul>
-              : <div className="flex items-center gap-2 text-sm text-muted py-2"><CheckCircle2 size={16} className="text-success" />{t("dash.nothing")}</div>}
-          </div>
+    <div className="space-y-4 max-w-[1700px] mx-auto">
+      {/* Command bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11px] uppercase tracking-[.2em] text-muted">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · {user?.organization_name}</div>
+          <h1 className="text-2xl md:text-3xl leading-tight">{hello}, <span className="text-gradient">{user?.username}</span></h1>
         </div>
-      </section>
-
-      {/* A2. Executive KPI strip: every tile opens the module that owns the figure */}
-      <section aria-label="Key figures" className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
-        {([
-          p && ["Properties", String(p.properties), `${p.buildings} buildings · ${p.floors} floors`, Building2, "/structure", "from-sky-500/25"],
-          p && ["Units & shops", String(p.units), `${p.occupied} let · ${p.vacant} vacant`, Building2, "/stacking", "from-indigo-500/25"],
-          p && ["Occupancy", `${p.occupancy_rate}%`, "of rentable units", CheckCircle2, "/stacking", "from-emerald-500/25"],
-          d.leasing && ["Active tenants", String(d.leasing.tenants), `${d.leasing.active_leases} active leases`, FileSignature, "/tenants", "from-cyan-500/25"],
-          R && ["Billed this month", fm(Number(R.billed_this_month)), "rent & charges", Wallet, "/invoices", "from-blue-500/25"],
-          R && ["Receivables", fm(Number(R.outstanding)), `${fm(Number(R.overdue))} overdue`, AlertTriangle, "/receivables", "from-amber-500/25"],
-          R && ["Collection rate", R.collection_rate == null ? "—" : `${R.collection_rate}%`, "collected ÷ billed", TrendingUp, "/receivables", "from-teal-500/25"],
-          C && ["Construction spend", fm(Number(C.spent)), `${C.active} active · budget ${fm(Number(C.budget))}`, HardHat, "/construction", "from-orange-500/25"],
-          H && ["Hotel occupancy", `${H.occupancy_mtd}%`, `${H.occupied}/${H.rooms} rooms now`, BedDouble, "/hotel/board", "from-violet-500/25"],
-          H && ["Hotel revenue (MTD)", fm(Number(H.room_revenue_mtd)), `ADR ${money(H.adr_mtd)} · RevPAR ${money(H.revpar_mtd)}`, BedDouble, "/hotel/board", "from-fuchsia-500/25"],
-          f && ["Net income YTD", fm(Number(f.net_income_ytd)), `cash ${fm(Number(f.cash_position))}`, Landmark, "/accounting/income-statement", "from-lime-500/25"],
-        ].filter(Boolean) as any[]).map(([label, value, sub, Icon, to, tint]) => (
-          <Link key={label} to={to} className={`kpi group relative overflow-hidden rounded-2xl p-4 bg-gradient-to-br ${tint} to-transparent`}>
-            <div className="flex items-center justify-between"><span className="text-[11px] uppercase tracking-wider text-muted font-semibold">{label}</span>
-              <span className="w-8 h-8 rounded-xl grid place-items-center bg-white/10 text-accent group-hover:scale-110 transition"><Icon size={16} /></span></div>
-            <div className="mt-2 text-2xl font-bold num truncate">{value}</div>
-            <div className="text-xs text-muted truncate mt-0.5">{sub}</div>
-            <ArrowRight size={14} className="absolute right-3 bottom-3 opacity-0 group-hover:opacity-60 -translate-x-1 group-hover:translate-x-0 transition" />
-          </Link>))}
-      </section>
-
-      {/* B. Portfolio intelligence */}
-      {p && <Section title={t("dash.portfolio")} icon={Building2} right={filterBtns}>
-        <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr_1fr]">
-          <Card className="p-5 flex items-center gap-5 bg-gradient-to-br from-primary/15 to-transparent">
-            <Ring value={Number(p.occupancy_rate)} label="occ" sub={t("dash.occupancy")} />
-            <div className="space-y-1 text-sm"><div className="text-2xl font-semibold num">{p.occupied}<span className="text-muted text-sm font-normal"> / {p.units} units let</span></div>
-              <div className="text-muted">{p.vacant} vacant · {p.buildings} {t("dash.buildings")} · {p.floors} {t("dash.floors")}</div></div>
-          </Card>
-          <Card className="p-5 flex items-center gap-5">
-            <Ring value={R?.collection_rate ?? null} label="col" sub={t("dash.collection")} tone="var(--c-cyan)" />
-            <div className="text-sm space-y-1"><div className="text-muted text-xs">Collected ÷ billed, invoices issued in the period</div>
-              <div className="num">{R ? `${fm(Number(R.collected))} of ${fm(Number(R.billed))}` : "—"}</div></div>
-          </Card>
-          <div className="grid gap-4 grid-cols-2 lg:grid-cols-1">
-            <Stat icon={Wallet} label="Billed this month" value={R ? fm(Number(R.billed_this_month)) : "—"} />
-            <Stat icon={AlertTriangle} label="Outstanding receivables" value={R ? fm(Number(R.outstanding)) : B ? fm(Number(B.outstanding)) : "—"} sub={R ? `${fm(Number(R.overdue))} overdue` : undefined} tone={R && Number(R.overdue) > 0 ? "text-warning" : ""} />
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border border-line overflow-hidden text-xs" role="group" aria-label="Period">{PERIODS.map(([k, l]) => (
+            <button key={k} onClick={() => setPeriod(k)} aria-pressed={period === k} className={`px-3 py-1.5 transition ${period === k ? "bg-primary text-primary-fg font-medium" : "hover:bg-surface2 text-muted"}`}>{l}</button>))}</div>
+          {has("billing") && <Link to="/payments?new=1" className="btn-primary text-primary-fg rounded-xl px-3.5 py-2 text-sm font-medium flex items-center gap-1.5"><Plus size={14} />Receive payment</Link>}
+          {has("leasing") && <Link to="/leases?new=1" className="pill rounded-xl px-3.5 py-2 text-sm flex items-center gap-1.5"><FileSignature size={14} />New lease</Link>}
+          {has("maintenance") && <Link to="/maintenance?new=1" className="pill rounded-xl px-3.5 py-2 text-sm flex items-center gap-1.5"><Wrench size={14} />Work order</Link>}
         </div>
-      </Section>}
+      </div>
 
-      {/* C. Financial intelligence */}
-      <Section title={t("dash.fin")} icon={TrendingUp}>
-        {ins.error && <ErrorBox msg={ins.error} />}
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="p-5 lg:col-span-2"><div className="flex justify-between items-center mb-3"><h3 className="font-medium">{t("dash.billedvs")}</h3>
-            <div className="flex gap-3 text-xs text-muted"><span><i className="inline-block w-2.5 h-2.5 rounded-sm bg-primary mr-1" />Billed</span><span><i className="inline-block w-2.5 h-2.5 rounded-sm mr-1" style={{ background: "var(--c-cyan)" }} />Collected</span></div></div>
-            {ins.loading && !I ? <Skeleton h="h-48" /> : I?.collection_trend?.length ? <div key={`${period}${buildingId}`} className="fade-in"><GroupedBars labels={I.collection_trend.map((x: any) => x.month)} format={(n) => fm(n)} series={[
-              { name: "Billed", color: "var(--c-primary)", values: I.collection_trend.map((x: any) => Number(x.billed)) }, { name: "Collected", color: "var(--c-cyan)", values: I.collection_trend.map((x: any) => Number(x.collected)) }]} /></div>
-              : <EmptyState title="No invoices in this period" />}</Card>
-          <Card className="p-5"><h3 className="font-medium mb-3">{t("dash.profit")}</h3>
-            {I?.profit ? <div className="space-y-3"><div className={`text-3xl font-semibold num ${Number(I.profit.net) >= 0 ? "text-success" : "text-danger"}`}>{fm(Number(I.profit.net))}</div>
-              <Meter label="Revenue" right={fm(Number(I.profit.revenue))} value={Number(I.profit.revenue)} max={Math.max(Number(I.profit.revenue), Number(I.profit.expenses), 1)} />
-              <Meter label="Expenses" right={fm(Number(I.profit.expenses))} value={Number(I.profit.expenses)} max={Math.max(Number(I.profit.revenue), Number(I.profit.expenses), 1)} tone="var(--c-warning)" /></div> : <Skeleton />}</Card>
-          {f && <Card className="p-5 lg:col-span-2"><div className="flex justify-between items-center mb-3"><h3 className="font-medium">{t("dash.trend")} · {f.year}</h3><span className="text-xs text-muted">all properties</span></div>
-            <AreaChart labels={MONTHS} format={fm} series={[{ name: t("acc.revenue"), color: "var(--c-primary)", values: f.monthly.map((m: any) => Number(m.revenue)) }, { name: t("acc.expenses"), color: "var(--c-warning)", values: f.monthly.map((m: any) => Number(m.expenses)) }]} /></Card>}
-          <Card className="p-5"><h3 className="font-medium mb-3">Where the money goes</h3>
-            {I?.expense_mix?.length ? <div className="flex items-center gap-4"><Donut size={130} center="" sub="" slices={I.expense_mix.map((e: any, i: number) => ({ label: e.name, value: Number(e.amount), color: ["#3978f6", "#35c8dc", "#8b5cf6", "#fbbf24", "#34d399", "#f87171", "#94a3b8", "#fb923c"][i % 8] }))} />
-              <ul className="text-xs space-y-1.5 flex-1 min-w-0">{I.expense_mix.map((e: any, i: number) => <li key={e.name} className="flex gap-2 justify-between"><span className="flex items-center gap-1.5 truncate"><i className="w-2 h-2 rounded-sm shrink-0" style={{ background: ["#3978f6", "#35c8dc", "#8b5cf6", "#fbbf24", "#34d399", "#f87171", "#94a3b8", "#fb923c"][i % 8] }} />{e.name}</span><b className="num">{money(e.amount)}</b></li>)}</ul></div>
-              : <p className="text-sm text-muted">No expenses posted in this period.</p>}</Card>
-        </div>
-      </Section>
+      {/* KPI ribbon */}
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6" aria-label="Key figures">
+        {p && <Kpi label="Occupancy" value={`${p.occupancy_rate}%`} sub={`${p.occupied} of ${p.units} units let · ${p.vacant} vacant`} to="/portfolio" meter={Number(p.occupancy_rate)} />}
+        {R && <Kpi label="Collection rate" value={R.collection_rate == null ? "—" : `${R.collection_rate}%`} sub={`${fm(Number(R.collected))} of ${fm(Number(R.billed))}`} to="/receivables" meter={R.collection_rate ?? 0}
+          spark={I?.collection_trend?.length > 1 ? I.collection_trend.map((x: any) => Number(x.collected)) : undefined} />}
+        {R && <Kpi label="Receivables" value={fm(Number(R.outstanding))} sub={`${fm(Number(R.overdue))} overdue`} to="/receivables" tone={Number(R.overdue) > 0 ? "text-warning" : ""} />}
+        {f && <Kpi label="Net income YTD" value={fm(Number(f.net_income_ytd))} sub={`cash & bank ${fm(Number(f.cash_position))}`} to="/accounting/income-statement" tone={Number(f.net_income_ytd) < 0 ? "text-danger" : ""} spark={monthNet} />}
+        {H && <Kpi label="Hotel" value={`${H.occupancy_mtd}%`} sub={`ADR ${money(H.adr_mtd)} · RevPAR ${money(H.revpar_mtd)}`} to="/hotel/board" meter={Number(H.occupancy_mtd)} />}
+        {C && <Kpi label="Construction" value={fm(Number(C.spent))} sub={`${C.active} active · budget ${fm(Number(C.budget))}`} to="/construction" meter={Number(C.budget) ? (Number(C.spent) / Number(C.budget)) * 100 : 0} />}
+      </div>
+      <ErrorBox msg={ins.error} />
 
-      {/* D. Building performance */}
-      {bp.length > 0 && <Section title={t("dash.perf")} icon={Landmark}>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="p-5"><h3 className="font-medium mb-3">{t("dash.revbyprop")}</h3><HBars rows={ranked.map((r) => ({ label: r.name, value: Number(r.revenue || 0) }))} format={fm} /></Card>
-          <Card className="p-5"><h3 className="font-medium mb-3">{t("dash.occbyprop")}</h3><HBars color="var(--c-cyan)" rows={[...bp].sort((a, b) => b.occupancy_rate - a.occupancy_rate).map((r) => ({ label: r.name, value: r.occupancy_rate, sub: `${r.occupied}/${r.units}` }))} format={(n) => `${n}%`} /></Card>
-          <Card className="p-5"><h3 className="font-medium mb-3">Vacant units</h3>
-            {p && <div className="flex items-center gap-4"><Donut size={120} center={String(p.vacant)} sub="vacant" slices={units.map(([k, v]) => ({ label: pretty(k), value: v, color: STATUS_COLOR[k] || "#94a3b8" }))} />
-              <ul className="space-y-1 text-xs flex-1">{units.map(([k, v]) => <li key={k} className="flex justify-between gap-2"><span className="flex items-center gap-1.5"><i className="w-2 h-2 rounded-sm" style={{ background: STATUS_COLOR[k] || "#94a3b8" }} />{pretty(k)}</span><b className="num">{v}</b></li>)}</ul></div>}</Card>
-        </div>
-        {I?.expiring_leases?.length > 0 && <Card className="p-5"><h3 className="font-medium mb-2 flex items-center gap-2"><FileSignature size={15} className="text-warning" />{t("dash.expiring")}</h3>
-          <ul className="divide-y divide-line text-sm">{I.expiring_leases.map((l: any) => <li key={l.id} className="py-2 flex items-center gap-3"><span className="flex-1 truncate">{l.tenant}<span className="text-muted"> · {l.unit}</span></span>
-            <span className="num text-muted hidden sm:block">{fmtDate(l.end_date)}</span><Badge tone={l.days <= 30 ? "red" : "amber"}>{l.days} days</Badge><b className="num w-28 text-right">{money(l.monthly_rent)}</b></li>)}</ul></Card>}
-      </Section>}
+      {/* Portfolio + action queue */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        {has("properties") && <Panel title="Property portfolio" icon={Building2} to="/portfolio">
+          {bp.length ? <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">{bp.map((b) => {
+            const fl = art.get(b.id) || [];
+            return (
+              <Link key={b.id} to={`/portfolio?building=${b.id}`} className="group rounded-xl border border-line bg-surface2/40 hover:bg-surface2 hover:border-accent/50 transition p-3 flex gap-3 min-w-0">
+                <div className="shrink-0 grid place-items-end w-[84px]"><BuildingArt floors={fl} height={112} /></div>
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <div className="font-semibold truncate">{b.name}</div>
+                  <div className="text-[11px] text-muted">{fl.length} floors · {b.units} units</div>
+                  <div className="mt-auto pt-2">
+                    <div className="flex justify-between text-[11px]"><span className="text-muted">Occupancy</span><b className="num">{b.occupancy_rate}%</b></div>
+                    <div className="h-1.5 rounded-full bg-surface overflow-hidden mt-1"><div className="h-full bg-primary rounded-full" style={{ width: `${b.occupancy_rate}%` }} /></div>
+                    {b.revenue !== undefined && <div className="flex justify-between text-[11px] mt-1.5"><span className="text-muted">Revenue</span><b className="num">{money(b.revenue)}</b></div>}
+                    {b.net !== undefined && <div className="flex justify-between text-[11px]"><span className="text-muted">Net</span><b className={`num ${Number(b.net) < 0 ? "text-danger" : ""}`}>{money(b.net)}</b></div>}
+                  </div>
+                </div>
+              </Link>);
+          })}</div> : <EmptyState title="No buildings yet" hint="Create a property, building, floors and units under Company structure." />}
+          {p && <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 pt-3 border-t border-line text-[11px] text-muted">{Object.entries(p.units_by_status as Record<string, number>).map(([k, v]) => (
+            <span key={k} className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: STATUS_COLOR[k] || "#8a9490" }} />{pretty(k)} <b className="text-fg num">{v}</b></span>))}</div>}
+        </Panel>}
+        <Panel title="Needs attention" icon={AlertTriangle} right={<Badge tone={queue.length ? "amber" : "green"}>{queue.length}</Badge>}>
+          {queue.length ? <ul className="space-y-1">{queue.map((a, i) => (
+            <li key={i}><Link to={a.to} className="group flex items-center gap-2.5 text-[13px] rounded-lg px-2 py-2 hover:bg-surface2 transition border-l-2" style={{ borderColor: a.tone === "red" ? "var(--c-danger)" : "var(--c-warning)" }}>
+              <a.icon size={15} className={a.tone === "red" ? "text-danger" : "text-warning"} /><span className="flex-1">{a.text}</span><ArrowRight size={13} className="opacity-0 group-hover:opacity-60 transition" /></Link></li>))}</ul>
+            : <div className="flex items-center gap-2 text-sm text-muted py-6 justify-center"><CheckCircle2 size={18} className="text-success" />Nothing needs attention.</div>}
+        </Panel>
+      </div>
 
-      {/* E. Operational intelligence */}
-      <Section title={t("dash.ops")} icon={ClipboardCheck}>
-        <div className="grid gap-4 lg:grid-cols-3">
-          {I?.approvals && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><ClipboardCheck size={16} className="text-primary" />{t("dash.approvals")}</div>
-            <ul className="space-y-2.5 text-sm">{[["Tenants awaiting approval", I.approvals.tenants_pending, "/tenants"], ["Draft leases", I.approvals.leases_draft, "/leases"], ["Purchase orders to approve", I.approvals.orders_draft, "/procurement/orders"]].filter(([, n]) => n !== undefined).map(([l, n, to]: any) => (
-              <li key={l}><Link to={to} className="flex justify-between hover:text-primary transition"><span className="text-muted">{l}</span><b className={`num ${n ? "text-warning" : ""}`}>{n}</b></Link></li>))}</ul></Card>}
-          {I?.tasks && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><Wrench size={16} className="text-primary" />{t("dash.maint")}</div>
-            {I.tasks.length ? <ul className="space-y-2 text-sm">{I.tasks.map((x: any) => <li key={x.id} className="flex items-center gap-2"><Badge tone={x.priority === "urgent" ? "red" : x.priority === "high" ? "amber" : "gray"}>{pretty(x.priority)}</Badge><span className="truncate flex-1">{x.title}</span></li>)}</ul> : <p className="text-sm text-muted">No open work orders.</p>}
-            <Link to="/maintenance" className="inline-flex items-center gap-1 mt-3 text-sm text-primary hover:underline">All work orders <ArrowRight size={14} /></Link></Card>}
-          {I?.milestones && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><HardHat size={16} className="text-primary" />{t("dash.milestones")}</div>
-            {I.milestones.length ? <ul className="space-y-2 text-sm">{I.milestones.map((m: any) => <li key={m.id} className="flex items-center gap-2"><Badge tone={m.late ? "red" : "blue"}>{m.late ? "Overdue" : fmtDate(m.due)}</Badge><span className="truncate flex-1">{m.project} · {m.name}</span></li>)}</ul> : <p className="text-sm text-muted">No milestones due in the next 60 days.</p>}</Card>}
-          {C && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><HardHat size={16} className="text-primary" />Construction budget</div>
-            <div className="text-2xl font-semibold num">{C.active}<span className="text-sm text-muted font-normal"> active project(s)</span></div>
-            <div className="mt-3"><Meter label="Budget used" right={`${money(C.spent)} / ${money(C.budget)}`} value={Number(C.spent)} max={Number(C.budget) || 1} tone={Number(C.spent) > Number(C.budget) ? "var(--c-danger)" : "var(--c-primary)"} /></div></Card>}
-          {H && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><BedDouble size={16} className="text-primary" />Hotel</div>
-            <Meter label="Occupancy (month)" right={`${H.occupancy_mtd}%`} value={Number(H.occupancy_mtd)} tone="var(--c-cyan)" />
-            <div className="grid grid-cols-2 gap-3 mt-4 text-sm"><div><div className="text-muted text-xs">ADR / RevPAR</div><b className="num">{money(H.adr_mtd)} / {money(H.revpar_mtd)}</b></div><div><div className="text-muted text-xs">Arrivals / departures today</div><b className="num">{H.arrivals_today} / {H.departures_today}</b></div></div>
-            {I?.upcoming_reservations?.length > 0 && <ul className="mt-3 pt-3 border-t border-line text-xs space-y-1">{I.upcoming_reservations.slice(0, 4).map((r: any) => <li key={r.id} className="flex justify-between gap-2"><span className="truncate">{r.guest}</span><span className="num text-muted">{fmtDate(r.check_in)} · {r.nights}n</span></li>)}</ul>}</Card>}
-          {PR && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><Truck size={16} className="text-primary" />Procurement</div>
-            <ul className="space-y-2 text-sm"><li className="flex justify-between"><span className="text-muted">Payables</span><b className="num">{fm(Number(PR.payables))}</b></li>
-              <li className="flex justify-between"><span className="text-muted">Overdue</span><b className={`num ${Number(PR.payables_overdue) > 0 ? "text-warning" : ""}`}>{fm(Number(PR.payables_overdue))}</b></li>
-              <li className="flex justify-between"><span className="text-muted">Open orders · stock value</span><b className="num">{PR.orders_open} · {money(PR.stock_value)}</b></li></ul></Card>}
-          {M && <Card className="p-5 hover-lift"><div className="flex items-center gap-2 font-medium mb-3"><CalendarDays size={16} className="text-primary" />Work orders</div>
-            <div className="grid grid-cols-3 gap-2 text-center"><div><div className="text-2xl font-semibold num">{M.open}</div><div className="text-xs text-muted">open</div></div><div><div className={`text-2xl font-semibold num ${M.urgent ? "text-danger" : ""}`}>{M.urgent}</div><div className="text-xs text-muted">urgent</div></div><div><div className="text-2xl font-semibold num text-success">{M.completed_30d}</div><div className="text-xs text-muted">done / 30d</div></div></div></Card>}
-        </div>
-        {f && <Card className="p-5"><h3 className="font-medium mb-3">{t("dash.recent")}</h3>
-          {f.recent_journals.length ? <ul className="divide-y divide-line text-sm">{f.recent_journals.map((j: any) => (
-            <li key={j.id} className="py-2.5 flex items-center gap-3"><span className="num text-muted w-28 shrink-0">{j.number}</span><span className="flex-1 truncate">{j.memo}</span><span className="text-muted num hidden sm:block">{fmtDate(j.date)}</span>
-              <Badge tone={STATUS_TONE[j.status]}>{pretty(j.status)}</Badge></li>))}</ul> : <EmptyState title={t("common.none")} hint="Postings appear here as invoices, payments and bills are recorded." />}</Card>}
-      </Section>
+      {/* Finance */}
+      {(f || aging.data) && <div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        {f && <Panel title={`Revenue and expenses · ${f.year}`} icon={Landmark} to="/accounting/income-statement" right={I?.profit && <span className="text-xs text-muted">period net <b className={`num ${Number(I.profit.net) < 0 ? "text-danger" : "text-success"}`}>{fm(Number(I.profit.net))}</b></span>}>
+          <AreaChart labels={MONTHS} format={fm} height={220} series={[{ name: "Revenue", color: "var(--c-primary)", values: monthRev }, { name: "Expenses", color: "var(--champagne)", values: f.monthly.map((m: any) => Number(m.expenses)) }]} />
+        </Panel>}
+        {aging.data && agingTotals && <Panel title="Receivables aging" icon={Wallet} to="/receivables" right={<b className="num text-sm">{fm(Number(agingTotals.total))}</b>}>
+          <div className="flex h-5 rounded-lg overflow-hidden bg-surface2" role="img" aria-label="Receivables by age">{BUCKETS.map(([k, , c]) => Number(agingTotals[k]) > 0 && <div key={k} style={{ width: `${(Number(agingTotals[k]) / agingMax) * 100}%`, background: c }} title={`${fm(Number(agingTotals[k]))}`} />)}</div>
+          <ul className="mt-3 grid grid-cols-5 gap-1.5 text-[11px]">{BUCKETS.map(([k, l, c]) => <li key={k}><span className="flex items-center gap-1 text-muted"><i className="w-2 h-2 rounded-sm" style={{ background: c }} />{l}</span><b className="num text-[12px]">{money(agingTotals[k])}</b></li>)}</ul>
+          <div className="mt-3 pt-3 border-t border-line text-[11px] uppercase tracking-wider text-muted mb-1.5">Largest balances</div>
+          {aging.data.rows.length ? <ul className="space-y-1.5 text-[13px]">{aging.data.rows.slice(0, 5).map((r: any) => (
+            <li key={r.tenant_id} className="flex items-center gap-2"><Link to={`/tenants/${r.tenant_id}`} className="flex-1 truncate hover:text-primary">{r.tenant}</Link>
+              {Number(r.over_90) + Number(r["61_90"]) > 0 && <Badge tone="red">60+ days</Badge>}<b className="num">{money(r.total)}</b></li>))}</ul> : <p className="text-sm text-muted">No open invoices.</p>}
+        </Panel>}
+      </div>}
+
+      {/* Leases, construction, hotel */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {has("leasing") && <Panel title="Lease expirations" icon={CalendarClock} to="/leases">
+          {exp.length ? <ol className="relative space-y-3 pl-4 before:absolute before:left-[5px] before:top-1 before:bottom-1 before:w-px before:bg-line">{exp.slice(0, 6).map((l: any) => (
+            <li key={l.id} className="relative"><i className="absolute -left-4 top-1.5 w-[11px] h-[11px] rounded-full border-2 border-surface" style={{ background: l.days <= 30 ? "var(--c-danger)" : "var(--c-warning)" }} />
+              <div className="flex justify-between gap-2 text-[13px]"><span className="truncate font-medium">{l.tenant}</span><span className="num text-muted shrink-0">{fmtDate(l.end_date)}</span></div>
+              <div className="flex justify-between gap-2 text-[11px] text-muted"><span>{l.unit} · {money(l.monthly_rent)}/mo</span><b className={l.days <= 30 ? "text-danger" : "text-warning"}>{l.days} days</b></div></li>))}</ol>
+            : <p className="text-sm text-muted py-6 text-center">No leases end in the next 90 days.</p>}
+        </Panel>}
+        {has("construction") && <Panel title="Construction progress" icon={HardHat} to="/construction">
+          {projects.length ? <ul className="space-y-3.5">{projects.map((x: any) => {
+            const s = x.summary || {}, used = Number(s.percent_budget_used || 0), done = Number(s.percent_complete ?? x.percent_complete ?? 0);
+            return (<li key={x.id}><Link to={`/construction/${x.id}`} className="block group">
+              <div className="flex justify-between gap-2 text-[13px]"><span className="truncate font-medium group-hover:text-primary">{x.code} · {x.name}</span><Badge tone={STATUS_TONE[x.status]}>{pretty(x.status)}</Badge></div>
+              <div className="mt-1.5 space-y-1">
+                <div className="flex items-center gap-2 text-[11px] text-muted"><span className="w-16">Progress</span><div className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full bg-primary" style={{ width: `${Math.min(100, done)}%` }} /></div><b className="num text-fg w-10 text-right">{done}%</b></div>
+                <div className="flex items-center gap-2 text-[11px] text-muted"><span className="w-16">Budget used</span><div className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full" style={{ width: `${Math.min(100, used)}%`, background: used > 100 ? "var(--c-danger)" : used > done + 15 ? "var(--c-warning)" : "var(--c-accent)" }} /></div><b className="num text-fg w-10 text-right">{used}%</b></div>
+              </div></Link></li>);
+          })}</ul> : <p className="text-sm text-muted py-6 text-center">No active projects.</p>}
+        </Panel>}
+        {H && <Panel title="Hotel today" icon={BedDouble} to="/hotel/board">
+          <div className="grid grid-cols-3 gap-2 text-center">{[["Occupied", `${H.occupied}/${H.rooms}`], ["Arrivals", H.arrivals_today], ["Departures", H.departures_today]].map(([l, v]) => (
+            <div key={l as string} className="rounded-xl bg-surface2/60 py-2"><div className="text-xl font-semibold num">{v}</div><div className="text-[10.5px] uppercase tracking-wider text-muted">{l}</div></div>))}</div>
+          <div className="mt-3 space-y-2"><Meter label="Occupancy (month)" right={`${H.occupancy_mtd}%`} value={Number(H.occupancy_mtd)} tone="var(--c-cyan)" />
+            <div className="flex justify-between text-[12px]"><span className="text-muted">Room revenue (MTD)</span><b className="num">{fm(Number(H.room_revenue_mtd))}</b></div>
+            <div className="flex justify-between text-[12px]"><span className="text-muted">Rooms to clean</span><b className={`num ${H.dirty ? "text-warning" : ""}`}>{H.dirty}</b></div></div>
+          {I?.upcoming_reservations?.length > 0 && <ul className="mt-3 pt-3 border-t border-line text-[12px] space-y-1">{I.upcoming_reservations.slice(0, 4).map((r: any) => (
+            <li key={r.id} className="flex justify-between gap-2"><span className="truncate">{r.guest}</span><span className="num text-muted shrink-0">{fmtDate(r.check_in)}</span></li>))}</ul>}
+        </Panel>}
+      </div>
+
+      {/* Operations + activity */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        {(M || PR) && <Panel title="Operations" icon={Wrench}>
+          <div className="grid grid-cols-3 gap-2 text-center">{M && [["Open WOs", M.open, ""], ["Urgent", M.urgent, M.urgent ? "text-danger" : ""]].map(([l, v, c]) => (
+            <Link to="/maintenance" key={l as string} className="rounded-xl bg-surface2/60 py-2 hover:bg-surface2"><div className={`text-xl font-semibold num ${c}`}>{v}</div><div className="text-[10.5px] uppercase tracking-wider text-muted">{l}</div></Link>))}
+            {PR && <Link to="/procurement/orders" className="rounded-xl bg-surface2/60 py-2 hover:bg-surface2"><div className="text-xl font-semibold num">{PR.orders_open}</div><div className="text-[10.5px] uppercase tracking-wider text-muted">Open POs</div></Link>}</div>
+          {PR && <div className="mt-3 space-y-1.5 text-[12px]"><div className="flex justify-between"><span className="text-muted">Payables</span><b className="num">{fm(Number(PR.payables))}</b></div>
+            <div className="flex justify-between"><span className="text-muted">Overdue to suppliers</span><b className={`num ${Number(PR.payables_overdue) > 0 ? "text-warning" : ""}`}>{fm(Number(PR.payables_overdue))}</b></div>
+            <div className="flex justify-between"><span className="text-muted">Stock value</span><b className="num">{fm(Number(PR.stock_value))}</b></div></div>}
+          {I?.tasks?.length > 0 && <ul className="mt-3 pt-3 border-t border-line space-y-1.5 text-[12px]">{I.tasks.slice(0, 4).map((x: any) => <li key={x.id} className="flex items-center gap-2"><Badge tone={x.priority === "urgent" ? "red" : x.priority === "high" ? "amber" : "gray"}>{pretty(x.priority)}</Badge><span className="truncate">{x.title}</span></li>)}</ul>}
+        </Panel>}
+        {f && <Panel title="Recent activity" icon={ClipboardCheck} to="/accounting/journals" className="lg:col-span-2">
+          {f.recent_journals.length ? <ul className="divide-y divide-line text-[13px]">{f.recent_journals.map((j: any) => (
+            <li key={j.id} className="py-2 flex items-center gap-3"><span className="num text-muted w-28 shrink-0 text-xs">{j.number}</span><span className="flex-1 truncate">{j.memo}</span>
+              <span className="text-muted num hidden sm:block text-xs">{fmtDate(j.date)}</span><Badge tone={STATUS_TONE[j.status]}>{pretty(j.status)}</Badge></li>))}</ul>
+            : <EmptyState title="No postings yet" hint="Entries appear as invoices, payments and bills are recorded." />}
+        </Panel>}
+      </div>
     </div>
   );
 }

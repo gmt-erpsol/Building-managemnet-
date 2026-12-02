@@ -37,17 +37,22 @@ class POSerializer(serializers.ModelSerializer):
 
 
 class GRNSerializer(serializers.ModelSerializer):
+    po_number = serializers.CharField(source="po.number", read_only=True)
+    supplier_name = serializers.CharField(source="po.supplier.name", read_only=True)
+
     class Meta:
         model = GoodsReceipt
-        fields = ["id", "number", "po", "date", "value"]
+        fields = ["id", "number", "po", "po_number", "supplier_name", "date", "value"]
 
 
 class MovementSerializer(serializers.ModelSerializer):
     item_code = serializers.CharField(source="item.code", read_only=True)
+    item_name = serializers.CharField(source="item.name", read_only=True)
+    warehouse_name = serializers.CharField(source="warehouse.name", read_only=True, default="")
 
     class Meta:
         model = StockMovement
-        fields = ["id", "item", "item_code", "date", "kind", "qty", "value", "reference", "reason"]
+        fields = ["id", "item", "item_code", "item_name", "warehouse_name", "date", "kind", "qty", "value", "reference", "reason"]
 
 
 class BillSerializer(serializers.ModelSerializer):

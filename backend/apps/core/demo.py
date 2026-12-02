@@ -75,7 +75,10 @@ def clear(org, actor, confirm):
         with transaction.atomic():
             return _clear(org, actor, confirm)
     except (IntegrityError, ProtectedError) as e:
-        raise DomainError(f"Demo data could not be cleared (nothing was changed): {e}")
+        import re
+        m = re.search(r"table '([^']+)'.*?foreign key: ([\w.]+) contains a value '([^']*)' that does not have a corresponding value in ([\w.]+)", str(e), re.S)
+        why = f"{m.group(1)} -> {m.group(4)} (via {m.group(2)})" if m else str(e)
+        raise DomainError(f"Clear blocked at {why}. Nothing was changed. Detail: {e}")
 
 
 def _clear(org, actor, confirm):

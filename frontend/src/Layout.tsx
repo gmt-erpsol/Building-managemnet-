@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, BedDouble as Bed, Wrench as Wr, Hammer } from "lucide-react";
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer } from "lucide-react";
 import { FooterBar, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
 import { api, fetchAll } from "./api";
@@ -64,7 +64,7 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
 const SEV: Record<string, string> = { high: "text-danger", medium: "text-warning", low: "text-muted", info: "text-primary" };
 
 function Bell_({ nav }: { nav: (to: string) => void }) {
-  const { t } = useApp();
+  const { t, has } = useApp();
   const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
   const n = useLoad(() => api("/notifications/"), []);
   const [seen, setSeen] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem("tv_notif_seen") || "{}"); } catch { return {}; } });
@@ -81,6 +81,10 @@ function Bell_({ nav }: { nav: (to: string) => void }) {
       {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-80 glass rounded-xl card-shadow z-50 overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-line"><b className="text-sm">{t("shell.notifications")}</b>
           {unread.length > 0 && <button onClick={markAll} className="text-xs text-primary hover:underline">{t("shell.allread")}</button>}</div>
+        <div className="px-2 py-2 border-b border-line"><div className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">Routine work</div>
+          {([["/approvals", "Approvals", ShieldCheck, ""], ["/penalties", "Penalties", AlertTriangle, "billing"], ["/sms", "SMS messages", MessageSquare, "sms"], ["/portal-accounts", "Portal logins", KeyRound, "portals"]] as [string, string, any, string][])
+            .filter((r) => !r[3] || has(r[3])).map(([to, label, Ic]) => <button key={to} role="menuitem" onClick={() => { nav(to); setOpen(false); }}
+              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><Ic size={15} className="text-muted" />{label}</button>)}</div>
         <ul className="max-h-80 overflow-auto">{items.map((i) => (
           <li key={i.id}><button role="menuitem" onClick={() => { nav(i.to); setOpen(false); }} className="w-full text-left px-4 py-3 hover:bg-surface2 flex gap-3 items-start transition">
             <span className={`mt-1 w-2 h-2 rounded-full bg-current ${SEV[i.severity]} ${seen[i.id] === i.count ? "opacity-30" : ""}`} aria-hidden />
@@ -129,6 +133,8 @@ export default function Layout() {
   const menuRef = useRef<HTMLDivElement>(null);
   const loc = useLocation(); const navigate = useNavigate(); const { buildingId, setBuildingId } = useScope();
   const blds = useLoad(() => fetchAll("/buildings/"), []);
+  // a remembered building that no longer exists (new database, other company) must not silently hide every record
+  useEffect(() => { if (buildingId && blds.data && !blds.data.some((b: any) => String(b.id) === buildingId)) setBuildingId(""); }, [blds.data, buildingId]);  // eslint-disable-line
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPal(true); } };
@@ -146,6 +152,7 @@ export default function Layout() {
       { title: "", items: [{ to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, module: "" }] },
       { title: t("nav.company"), items: [
         ...(user?.role === "company_admin" ? [{ to: "/company", label: "Company profile", icon: Building, module: "" }] : []),
+        { to: "/portfolio", label: "Property portfolio", icon: Building2, module: "properties" },
         { to: "/structure", label: t("nav.structure"), icon: Network, module: "properties" },
         { to: "/buildings", label: t("nav.buildings"), icon: Layers, module: "properties" },
         { to: "/units", label: t("nav.units"), icon: DoorOpen, module: "properties" },
@@ -164,26 +171,27 @@ export default function Layout() {
         { to: "/hotel/rooms", label: t("nav.rooms"), icon: BedDouble, module: "hotel" },
         { to: "/hotel/housekeeping", label: t("nav.housekeeping"), icon: SprayCan, module: "hotel" },
         { to: "/hotel/guests", label: t("nav.guests"), icon: UserRound, module: "hotel" },
-        { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" }] },
+        { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" },
+        { to: "/hotel/setup", label: "Hotel setup", icon: Settings2, module: "hotel" }] },
       { title: t("nav.operations"), items: [
         { to: "/utilities", label: t("nav.utilities"), icon: Gauge, module: "utilities" },
         { to: "/maintenance", label: t("nav.workorders"), icon: Wrench, module: "maintenance" },
         { to: "/construction", label: t("nav.projects"), icon: HardHat, module: "construction" }] },
+      { title: "People & payroll", items: [
+        { to: "/hr", label: "Human resources", icon: Briefcase, module: "hr" }] },
       { title: t("nav.procurement"), items: [
         { to: "/procurement/suppliers", label: t("nav.suppliers"), icon: Truck, module: "procurement" },
-        { to: "/procurement/stores", label: t("nav.stores"), icon: Package, module: "procurement" },
         { to: "/procurement/orders", label: t("nav.orders"), icon: ShoppingCart, module: "procurement" },
         { to: "/procurement/bills", label: t("nav.bills"), icon: FileText, module: "procurement" }] },
-      { title: t("nav.communication"), items: [
-        { to: "/penalties", label: t("nav.penalties"), icon: AlertTriangle, module: "billing" },
-        { to: "/sms", label: t("nav.sms"), icon: MessageSquare, module: "sms" },
-        { to: "/portal-accounts", label: t("nav.portals"), icon: KeyRound, module: "portals" }] },
-      { title: t("nav.accounting"), items: [
-        { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "accounting" },
+      { title: "Stock & assets", items: [
+        { to: "/procurement/stores", label: "Items & units", icon: Package, module: "procurement" },
+        { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
+        { to: "/stock/entry", label: "Stock entry (GRN / GRIV)", icon: Plus, module: "procurement" },
         { to: "/stock-operations", label: t("nav.stockops"), icon: Package, module: "procurement" },
+        { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "accounting" }] },
+      { title: t("nav.accounting"), items: [
         { to: "/construction-costing", label: t("nav.costing"), icon: Hammer, module: "construction" },
         { to: "/accounting/cash", label: t("nav.cash"), icon: BookOpen, module: "accounting" },
-        { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
         { to: "/accounting/setup", label: t("nav.setup"), icon: Settings2, module: "accounting" },
         { to: "/accounting/chart", label: t("nav.chart"), icon: ListTree, module: "accounting" },
         { to: "/accounting/journals", label: t("nav.journals"), icon: BookOpen, module: "accounting" },
@@ -192,7 +200,6 @@ export default function Layout() {
         { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "accounting" }] },
       { title: t("nav.system"), items: [
         ...(user?.role === "company_admin" ? [{ to: "/admin", label: t("nav.admin"), icon: ShieldCheck, module: "" }, { to: "/users", label: t("nav.users"), icon: UserCog, module: "" }] : []),
-        ...(user?.role !== "company_admin" ? [{ to: "/approvals", label: t("nav.approvals"), icon: ShieldCheck, module: "" }] : []),
         { to: "/settings", label: t("nav.settings"), icon: Cog, module: "" }] },
     ];
     return g.map((x) => ({ ...x, items: x.items.filter((i) => !i.module || has(i.module)) })).filter((x) => x.items.length);
@@ -213,15 +220,15 @@ export default function Layout() {
           return (
             <div key={i}>
               {g.title && !collapsed && (
-                <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium uppercase tracking-[.1em] transition ${shut ? "text-muted hover:text-fg hover:bg-surface2" : "text-fg bg-surface2/60"}`}>
-                  {g.title}<ChevronRight size={13} className={`transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
+                <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium uppercase tracking-[.08em] text-left transition ${shut ? "text-muted hover:text-fg hover:bg-surface2" : "text-fg bg-surface2/60"}`}>
+                  <span className="text-left leading-tight">{g.title}</span><ChevronRight size={13} className={`shrink-0 transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
               {g.title && collapsed && <div className="mx-3 my-1 border-t border-line" />}
               {!shut && <div className="space-y-0.5 mt-0.5">
                 {g.items.map((it) => (
                   <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={it.label}
                     className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:bg-white/5 hover:text-white"}`}>
                     {({ isActive }) => (<>
-                      {isActive && <span className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r bg-[#8db6ff] shadow-[0_0_12px_#5b94ff]" />}
+                      {isActive && <span className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r bg-[#d9b56f] shadow-[0_0_12px_#c49a55]" />}
                       <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{it.label}</span>}
                       {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{it.label}</span>}
                     </>)}

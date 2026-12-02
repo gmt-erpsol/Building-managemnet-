@@ -27,6 +27,9 @@ DEFAULT_CHART = [
     ("2150", "Tenant advance rent received", L, "tenant_advances"),
     ("2200", "VAT payable", L, "vat_payable"),
     ("2210", "Withholding tax payable", L, "withholding_payable"),
+    ("2250", "Salaries payable", L, "salaries_payable"),
+    ("2260", "Employment income tax (PAYE) payable", L, "paye_payable"),
+    ("2270", "Pension contributions payable", L, "pension_payable"),
     ("2300", "Accrued expenses", L, "accrued_expenses"),
     ("2400", "Construction retention payable", L, "retention_payable"),
     ("2500", "Loans payable", L, "loans_payable"),
@@ -53,6 +56,8 @@ DEFAULT_CHART = [
     ("5400", "Construction expense (non-capital)", X, "construction_expense"),
     ("5500", "Hotel operating expenses", X, None),
     ("5600", "Employee expenses", X, None),
+    ("5650", "Salaries and wages", X, "salary_expense"),
+    ("5660", "Employer pension contribution", X, "pension_expense"),
     ("5700", "Food and beverage costs", X, None),
     ("5710", "Cost of goods sold", X, "cost_of_goods_sold"),
     ("5800", "Administrative expenses", X, None),
@@ -63,7 +68,8 @@ DEFAULT_CHART = [
 
 # accounts introduced after the first release; added to existing default charts when their code is free
 _LATE = {"withholding_receivable", "inventory_in_transit", "gain_on_disposal", "stock_adjustment_loss", "stock_damaged_expense",
-         "stock_expired_expense", "loss_on_disposal", "supplier_advances", "tenant_advances", "hotel_discounts", "cost_of_goods_sold"}
+         "stock_expired_expense", "loss_on_disposal", "supplier_advances", "tenant_advances", "hotel_discounts", "cost_of_goods_sold",
+         "salaries_payable", "paye_payable", "pension_payable", "salary_expense", "pension_expense"}
 
 
 def ensure_extra_accounts(org):
