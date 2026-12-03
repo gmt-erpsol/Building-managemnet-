@@ -1,9 +1,62 @@
 import { DocsBtn } from "../Attachments";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, ExportButtons, act, pretty, today, addDays, useLoad, Input, Select, fmtDate, useQuickNew } from "../ui";
+
+/** Pay a supplier bill. The withholding amount is suggested from the company's own WHT rates (Accounting Rules -> Tax rates); the user can still change it. */
+function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => void; onDone: () => void }) {
+  const rates = useLoad(() => fetchAll("/accounting/tax-rates/"), []);
+  const whtRates = (rates.data || []).filter((r: any) => r.is_withholding);
+  const [v, setV] = useState<any>({ amount: bill.balance, date: today(), method: "bank_transfer", reference: "", code: "", withholding: "0" });
+  const [edited, setEdited] = useState(false);       // true once the user types their own withholding: we then stop overwriting it
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const gross = Number(bill.amount) || 0;
+  const exVat = gross > 0 ? Number(v.amount || 0) * (gross - Number(bill.input_vat || 0)) / gross : 0;
+  const set = (k: string, x: any) => setV((o: any) => ({ ...o, [k]: x }));
+  useEffect(() => {
+    if (edited) return;
+    if (!v.code) { set("withholding", "0"); setNote(whtRates.length ? "Choose a withholding type to get a suggestion, or leave none." : "No withholding rates are set up (Accounting Rules → Tax rates). Enter an amount yourself if tax is withheld."); return; }
+    let live = true;
+    api(`/accounting/withholding-suggestion/?base=${exVat.toFixed(2)}&date=${v.date}&code=${encodeURIComponent(v.code)}`)
+      .then((r: any) => { if (!live) return; set("withholding", String(r.amount ?? 0)); setNote(Number(r.amount) > 0 ? `${r.rate_percent}% of ${money(exVat)} (the part of this payment before VAT).` : (r.note ? `No withholding: ${r.note}.` : "")); })
+      .catch(() => live && setNote("Could not get a suggestion; enter the amount yourself."));
+    return () => { live = false; };
+  }, [v.code, v.amount, v.date, edited, whtRates.length]);   // eslint-disable-line
+  const submit = async (e: any) => {
+    e.preventDefault(); setErr(""); setBusy(true);
+    try { await api(`/procurement/bills/${bill.id}/pay/`, { method: "POST", body: { amount: v.amount, date: v.date, withholding: v.withholding || 0, method: v.method, reference: v.reference } }); onDone(); onClose(); }
+    catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const net = Number(v.amount || 0) - Number(v.withholding || 0);
+  return (
+    <Modal title={`Pay ${bill.number} · balance ${money(bill.balance)}`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input label="Amount" type="number" step="0.01" required value={v.amount} onChange={(e: any) => set("amount", e.target.value)} />
+          <Input label="Date" type="date" value={v.date} onChange={(e: any) => set("date", e.target.value)} />
+          <div>
+            <Select label="Withholding type" value={v.code} onChange={(e: any) => { setEdited(false); set("code", e.target.value); }}>
+              <option value="">None</option>{whtRates.map((r: any) => <option key={r.id} value={r.code}>{r.name} · {Number(r.rate_percent)}%</option>)}</Select>
+            <div className="text-[11px] text-muted mt-0.5">Rates and thresholds come from Accounting Rules → Tax rates.</div>
+          </div>
+          <div>
+            <Input label="Tax you withhold from this payment" type="number" step="0.01" value={v.withholding} onChange={(e: any) => { setEdited(true); set("withholding", e.target.value); }} />
+            <div className="text-[11px] text-muted mt-0.5">{note} Check the rate and rules with your tax advisor.</div>
+          </div>
+          <Select label="Paid from" value={v.method} onChange={(e: any) => set("method", e.target.value)}>
+            <option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="cheque">Cheque</option></Select>
+          <Input label="Reference" value={v.reference} onChange={(e: any) => set("reference", e.target.value)} />
+        </div>
+        <div className="rounded-xl border border-line p-3 text-sm">Supplier receives <b>{money(net)}</b>{Number(v.withholding) > 0 && <> · you keep <b>{money(Number(v.withholding))}</b> to pay the tax authority</>}.</div>
+        <ErrorBox msg={err} />
+        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</Button></div>
+      </form>
+    </Modal>
+  );
+}
 
 export function Suppliers() {
   const { t } = useApp();
@@ -163,11 +216,7 @@ export function SupplierBills() {
         { k: "expense_key", label: "Expense type", type: "select", def: "maintenance_expense", options: [["maintenance_expense", "Maintenance & repairs"], ["utilities_expense", "Utilities"]] },
         { k: "memo", label: "Memo" }]}
         onSubmit={async (v) => { await api("/procurement/bills/", { method: "POST", body: { ...v, supplier: Number(v.supplier) } }); reload(); }} />}
-      {pay && <FormModal title={`Pay ${pay.number} · balance ${money(pay.balance)}`} onClose={() => setPay(null)} fields={[
-        { k: "amount", label: "Amount", type: "number", step: "0.01", required: true, def: pay.balance }, { k: "date", label: "Date", type: "date", def: today() },
-        { k: "withholding", label: "Tax you withhold from this payment", type: "number", step: "0.01", def: 0, hint: "Part of the amount above that you keep and owe to the tax authority. The supplier receives amount minus this. Check the rate and rules with your tax advisor." },
-        { k: "method", label: "Paid from", type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"]] }, { k: "reference", label: "Reference" }]}
-        onSubmit={async (v) => { await api(`/procurement/bills/${pay.id}/pay/`, { method: "POST", body: v }); reload(); }} />}
+      {pay && <PayBillModal bill={pay} onClose={() => setPay(null)} onDone={reload} />}
     </div>
   );
 }
