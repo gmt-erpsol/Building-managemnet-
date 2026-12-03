@@ -9,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .dashboard import _licensed
+from .dashboard import _licensed, readable_modules
 from .exceptions import DomainError
 from .permissions import OrgRolePermission
 
@@ -67,7 +67,7 @@ class InsightsView(APIView):
         pid = prop.id if prop else None
         bld = _building(request, org)
         bid = bld.id if bld else None
-        mods = _licensed(org)
+        mods = readable_modules(request.user, org)
         out = {"period": {"start": start, "end": end}, "property": pid, "building": bid, "currency": org.default_currency}
 
         if "properties" in mods:
@@ -184,7 +184,7 @@ class NotificationsView(APIView):
     def get(self, request):
         org = request.user.organization
         today = date.today()
-        mods = _licensed(org)
+        mods = readable_modules(request.user, org)
         n = []
 
         def add(kind, sev, title, count, to, detail=""):

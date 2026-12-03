@@ -138,7 +138,7 @@ export function Reservations() {
           <Td>{r.guest_name}</Td><Td>{r.room_number ? `${r.room_number} · ` : ""}{r.room_type_name}</Td><Td className="num whitespace-nowrap">{fmtDate(r.check_in)} → {r.check_out}</Td>
           <Td right>{r.nights}</Td><Td>{pretty(r.source)}</Td><Td><Badge tone={STATUS_TONE[r.status]}>{pretty(r.status)}</Badge></Td>
           <Td>{r.status === "reserved" && <div className="flex gap-1.5 justify-end">
-            <Button small variant="ghost" onClick={() => act(() => api(`/hotel/reservations/${r.id}/cancel/`, { method: "POST", body: {} }), list.reload)}>Cancel</Button></div>}<DocsBtn target="hotel.Reservation" id={r.id} /></Td></tr>))}
+            <Button small variant="ghost" onClick={() => act(async () => { try { await api(`/hotel/reservations/${r.id}/cancel/`, { method: "POST", body: {} }); } catch (e: any) { if (!String(e.message).includes("deposit of")) throw e; const forfeit = window.confirm(`${e.message}\n\nOK = keep the deposit (cancellation policy, booked as income)\nCancel = refund it to the guest in cash`); await api(`/hotel/reservations/${r.id}/cancel/`, { method: "POST", body: { deposit: forfeit ? "forfeit" : "refund" } }); } }, list.reload)}>Cancel</Button></div>}<DocsBtn target="hotel.Reservation" id={r.id} /></Td></tr>))}
       </Table></Card>
       {form && <FormModal title="New reservation" fields={fields} initial={form} wide onClose={() => setForm(null)} onSubmit={async (v) => {
         const body: any = { hotel: Number(id), room_type: Number(v.room_type), check_in: v.check_in, check_out: v.check_out, adults: Number(v.adults || 1), children: Number(v.children || 0), source: v.source || "direct", company: v.company || "", notes: v.notes || "" };

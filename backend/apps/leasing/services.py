@@ -30,8 +30,9 @@ def build_schedule(lease: Lease):
         elapsed = i * step
         idx = elapsed // lease.escalation_months if lease.escalation_months else 0
         rent = lease.monthly_rent * step * ((Decimal(1) + lease.escalation_percent / 100) ** idx) * frac
-        if elapsed < lease.rent_free_months:
-            rent = Decimal(0)
+        free_in_period = max(0, min(elapsed + step, lease.rent_free_months) - elapsed)       # months of this period that are rent-free
+        if free_in_period:
+            rent = rent * Decimal(step - free_in_period) / Decimal(step)
         items.append(RentScheduleItem(organization=lease.organization, lease=lease, period_start=ps, period_end=pe,
                                       due_date=ps, rent_amount=D(rent), service_amount=D(lease.service_charge * step * frac)))
         i += 1
@@ -88,10 +89,18 @@ def terminate_lease(lease: Lease, on, reason, user=None) -> Lease:
     if not reason or not reason.strip():
         raise DomainError("A termination reason is required.")
     lease.schedule.filter(invoice__isnull=True, period_start__gt=on).delete()  # unbilled future periods only
+    for it in lease.schedule.filter(invoice__isnull=True, period_start__lte=on, period_end__gt=on):   # the period the lease ends in: charge only the days used
+        days_all, days_used = (it.period_end - it.period_start).days + 1, (on - it.period_start).days + 1
+        f = Decimal(days_used) / Decimal(days_all)
+        it.rent_amount, it.service_amount, it.period_end = D(it.rent_amount * f), D(it.service_amount * f), on
+        it.save(update_fields=["rent_amount", "service_amount", "period_end"])
     lease.status, lease.terminated_at, lease.termination_reason = Lease.Status.TERMINATED, on, reason.strip()
     lease.save(update_fields=["status", "terminated_at", "termination_reason"])
-    _free_unit_if_unleased(lease)
-    record_audit(user, "lease.terminate", lease, reason=reason)
+    if on <= timezone.localdate():
+        _free_unit_if_unleased(lease)                          # a future termination date frees the unit on that day (see expire_leases)
+    held = lease.deposit_received - lease.deposit_settled
+    record_audit(user, "lease.terminate", lease, reason=reason, deposit_held=str(held))
+    lease.deposit_warning = f"A security deposit of {held} is still held for this lease. Settle it (refund, arrears, deductions)." if held > 0 else ""
     return lease
 
 
@@ -124,4 +133,6 @@ def expire_leases(org, as_of) -> int:
         lease.save(update_fields=["status"])
         _free_unit_if_unleased(lease)
         n += 1
+    for lease in Lease.objects.filter(organization=org, status=Lease.Status.TERMINATED, terminated_at__lte=as_of, unit__status=Unit.Status.OCCUPIED).select_related("unit"):
+        _free_unit_if_unleased(lease)                          # terminated with a future date: the unit is free once that day has come
     return n

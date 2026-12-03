@@ -39,6 +39,16 @@ def valuation(org):
     return rules.get_settings(org).inventory_valuation
 
 
+def check_expense_key(org, key):
+    """Stock may only be charged to an EXPENSE account of the company's own default accounts, never to a liability, equity or revenue account."""
+    from apps.accounting.models import AccountMapping, AccountType
+    m = AccountMapping.objects.filter(organization=org, key=key).select_related("account").first()
+    if m is None:
+        raise DomainError(f"Unknown expense account key '{key}'.")
+    if m.account.type != AccountType.EXPENSE:
+        raise DomainError(f"'{key}' is not an expense account; stock can only be charged to an expense account.")
+
+
 def check_valuation(org):
     if valuation(org) not in ("weighted_average", "fifo"):
         raise DomainError("Unknown stock valuation method. Choose weighted average or FIFO in Accounting rules -> Settings.")
@@ -72,6 +82,20 @@ def _sync_layers(lv):
             extra -= cut
 
 
+def _spread_on_layers(item, wh, value):
+    """Add `value` to the open FIFO layers of an item/warehouse in proportion to the quantity each still holds."""
+    layers = list(StockLayer.objects.select_for_update().filter(item=item, warehouse=wh, qty_left__gt=0).order_by("received_on", "id"))
+    q = sum((l.qty_left for l in layers), ZERO)
+    if not layers or q <= 0:
+        return
+    left = value
+    for i, l in enumerate(layers):
+        part = left if i == len(layers) - 1 else D(value * l.qty_left / q)
+        l.value_left += part
+        l.save(update_fields=["value_left"])
+        left -= part
+
+
 def heal(item):
     """Stock recorded before warehouses existed lives in the default warehouse. Call with the item locked."""
     if item.qty_on_hand > 0 and not item.levels.exists():
@@ -99,8 +123,9 @@ def add_stock(item, wh, qty, value):
     item.save(update_fields=["qty_on_hand", "stock_value"])
 
 
-def take_stock(item, wh, qty):
-    """Remove qty from a warehouse at its weighted-average cost; returns the value removed."""
+def take_stock(item, wh, qty, value_override=None):
+    """Remove qty from a warehouse at its weighted-average cost; returns the value removed.
+    `value_override` (weighted average only): remove exactly this value (a supplier return goes back at what the goods were received for)."""
     lv = level_for(item, wh, create=False)
     have = lv.qty if lv else ZERO
     if qty > have:
@@ -123,6 +148,8 @@ def take_stock(item, wh, qty):
             value = lv.value  # clears any rounding residue when the store empties
     else:
         value = lv.value if qty == lv.qty else D(lv.value * qty / lv.qty)
+        if value_override is not None and qty != lv.qty:
+            value = min(D(value_override), lv.value)
     lv.qty -= qty
     lv.value -= value
     lv.save(update_fields=["qty", "value"])
@@ -261,6 +288,12 @@ def return_stock(item, qty, warehouse, date, reason="", project=None, expense_ke
     qty = q3(qty)
     if qty <= 0:
         raise DomainError("Quantity must be greater than zero.")
+    check_expense_key(org, expense_key)
+    if project is not None:                                  # a return is tied to what was issued to that project
+        issued = sum((-m.qty for m in StockMovement.objects.filter(organization=org, item=item, project=project, kind="issue")), ZERO)
+        back = sum((m.qty for m in StockMovement.objects.filter(organization=org, item=item, project=project, kind="return")), ZERO)
+        if qty > issued - back:
+            raise DomainError(f"Only {issued - back} of {item.name} is out on {project.code}; a return cannot be more than was issued.")
     cost = Decimal(str(unit_cost)) if unit_cost not in (None, "") else avg_cost_at(item, warehouse)
     if cost is None:
         raise DomainError("Enter the unit cost of the returned material.")
@@ -299,7 +332,10 @@ def add_landed_cost(grn, amount, description, date, user=None):
         left -= share
         item = StockItem.objects.select_for_update().get(pk=m.item_id)
         heal(item)
-        add_stock(item, m.warehouse or default_warehouse(org), ZERO, share)
+        wh_ = m.warehouse or default_warehouse(org)
+        add_stock(item, wh_, ZERO, share)
+        if valuation(org) == "fifo":
+            _spread_on_layers(item, wh_, share)             # the layers must add up to the stock value, or later issues are costed wrongly
         _move(item, m.warehouse, date, "landed", ZERO, share, description, reference=grn.number, user=user)
     first = moves[0]
     ctx = stock_context(first.item, first.warehouse or default_warehouse(org))

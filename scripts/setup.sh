@@ -30,4 +30,5 @@ fi
 find "$ROOT/scripts" -name '*.sh' -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 echo
 echo "SETUP COMPLETE. Start the app with:  bash scripts/dev.sh   then open http://localhost:5173"
-echo "Login: admin / DemoPass-12345 (demo data is created by dev.sh)"
+echo "First login: Administrator / admin (the platform owner, created automatically). Create your companies there."
+echo "Want sample data? Start with:  bash scripts/dev.sh --demo"

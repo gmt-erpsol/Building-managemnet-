@@ -24,6 +24,35 @@ def tax_account(org, rate):
     return rate.payable_account if rate is not None and rate.payable_account_id else mapped_account(org, "vat_payable")
 
 
+def ensure_tax_ready(org, on_date):
+    """A company that has not said whether it charges VAT, and has no VAT rate, may not issue its FIRST invoice: otherwise it would silently
+    invoice without VAT. Once the company has stated its position (or already invoices), this never blocks."""
+    from django.apps import apps
+    from .rules import get_settings
+    st = get_settings(org)
+    if st.vat_mode == "not_registered" or tax_rate_for(org, on_date) is not None:
+        return
+    if st.vat_mode == "registered":
+        from apps.core.exceptions import DomainError
+        raise DomainError("This company is marked VAT-registered but has no VAT rate valid on %s. Add the VAT rate (Accounting → Tax rates)." % on_date)
+    if not (apps.get_model("billing", "Invoice").objects.filter(organization=org).exists() or apps.get_model("hotel", "FolioCharge").objects.filter(organization=org).exists()):
+        from apps.core.exceptions import DomainError
+        raise DomainError("Before the first invoice: add the VAT rate (Accounting → Tax rates), or set the company to 'Not VAT-registered' (Accounting → Settings → VAT).")
+
+
+def suggest_withholding(org, base, on_date, code=None):
+    """Suggested withholding on `base` (the amount EXCLUDING VAT). Uses the company's own withholding rate rows; returns 0 below the row's threshold.
+    No rate is built in: finance enters the rates and thresholds its tax adviser confirms."""
+    qs = TaxRate.objects.filter(organization=org, is_withholding=True, effective_from__lte=on_date).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date))
+    if code:
+        qs = qs.filter(code=code)
+    rate = qs.order_by("-effective_from").first()
+    base = D(base)
+    if rate is None or base < rate.threshold:
+        return {"amount": ZERO, "rate": rate, "reason": "no withholding rate set up" if rate is None else "below the threshold"}
+    return {"amount": D(base * rate.rate_percent / 100), "rate": rate, "reason": ""}
+
+
 def price_split(org, amount, on_date, inclusive=None, code="VAT", applicable=True):
     """Return (net, tax, rate) for an entered amount. Tax-exclusive: amount is net. Tax-inclusive: amount is gross and the tax is carved out of it.
     `inclusive=None` follows the company's setting (Accounting rules -> Settings -> prices include tax)."""
@@ -31,6 +60,8 @@ def price_split(org, amount, on_date, inclusive=None, code="VAT", applicable=Tru
     if inclusive is None:
         from .rules import get_settings
         inclusive = get_settings(org).prices_include_tax
+    if applicable and code == "VAT":
+        ensure_tax_ready(org, on_date)
     rate = tax_rate_for(org, on_date, code) if applicable else None
     if rate is None:
         return amount, ZERO, None

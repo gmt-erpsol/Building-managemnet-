@@ -177,6 +177,7 @@ class FolioPayment(OrgScopedModel):
         DEPOSIT = "deposit", "Deposit"
         PAYMENT = "payment", "Payment"
         REFUND = "refund", "Refund"
+        FORFEIT = "forfeit", "Forfeited"
 
     reservation = models.ForeignKey(Reservation, on_delete=models.PROTECT, related_name="payments")
     date = models.DateField()

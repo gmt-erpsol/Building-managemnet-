@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Check, Moon, RotateCcw, Sun } from "lucide-react";
+import { api } from "../api";
+import { useApp } from "../auth";
+import { COLOR_FIELDS, Colors, DEFAULTS, Mode, PRESETS, contrast, diff, full, isHex, onColor } from "../appearance";
+import { Badge, Button, Card, act, toast } from "../ui";
+
+/** A miniature of the application drawn with the colours being edited, so both themes can be judged side by side before saving. */
+function MiniApp({ c }: { c: Colors }) {
+  const head = c.head_bg || c.bg, foot = c.foot_bg || c.bg;
+  const line = `color-mix(in srgb, ${c.text} 14%, transparent)`;
+  const card: CSSProperties = { background: c.surface, border: `1px solid ${line}`, borderRadius: 8, padding: 7 };
+  const nav = ["Dashboard", "Portfolio", "Leasing", "Hotel", "Accounting"];
+  return (
+    <div aria-hidden style={{ background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9 }}>
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <div style={{ width: 96, padding: 8, color: c.side_text, background: `linear-gradient(180deg, ${c.side_bg}, color-mix(in srgb, ${c.side_bg} 84%, #000))`, borderRight: `1px solid color-mix(in srgb, ${c.side_text} 14%, transparent)` }}>
+          <div style={{ fontWeight: 700, letterSpacing: 1.2, marginBottom: 9, fontSize: 8.5 }}>TRIPLE VOX</div>
+          {nav.map((n, i) => (
+            <div key={n} style={{ display: "flex", alignItems: "center", gap: 5, padding: "4px 5px", borderRadius: 6, marginBottom: 2,
+              background: i === 0 ? `color-mix(in srgb, ${c.side_active} 16%, transparent)` : "transparent", boxShadow: i === 0 ? `inset 0 0 0 1px color-mix(in srgb, ${c.side_active} 30%, transparent)` : "none", fontWeight: i === 0 ? 700 : 400 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 3, background: i === 0 ? c.side_active : `color-mix(in srgb, ${c.side_text} 14%, transparent)` }} />{n}</div>))}
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <div style={{ background: head, borderBottom: c.head_bg ? `1px solid ${line}` : "none", padding: "7px 10px", display: "flex", alignItems: "center", gap: 6 }}>
+            <b style={{ flex: 1, fontSize: 10 }}>Dashboard</b>
+            <span style={{ ...card, padding: "2px 18px 2px 6px", color: c.muted }}>Search</span>
+            <span style={{ width: 15, height: 15, borderRadius: 99, background: c.primary, display: "grid", placeItems: "center", color: onColor(c.primary), fontWeight: 700 }}>A</span>
+          </div>
+          <div style={{ flex: 1, padding: 9, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gridTemplateRows: "auto 1fr", gap: 6, minHeight: 0 }}>
+            {[["Occupancy", "92%"], ["Collected", "1.2M"], ["Overdue", "84k"]].map(([a, b]) => (
+              <div key={a} style={card}><div style={{ color: c.muted }}>{a}</div><div style={{ fontSize: 14, fontWeight: 700 }}>{b}</div></div>))}
+            <div style={{ ...card, gridColumn: "span 2", display: "flex", alignItems: "flex-end", gap: 4 }}>
+              {[40, 62, 50, 78, 66, 90, 74].map((h, i) => <span key={i} style={{ flex: 1, height: `${h}%`, borderRadius: 3, background: i % 3 === 2 ? c.accent : c.primary }} />)}</div>
+            <div style={{ ...card, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              <span style={{ color: c.muted }}>Next step</span>
+              <span style={{ background: c.primary, color: onColor(c.primary), borderRadius: 6, padding: "4px 6px", textAlign: "center", fontWeight: 600 }}>Receive payment</span></div>
+          </div>
+        </div>
+      </div>
+      <div style={{ background: foot, color: c.foot_text, borderTop: c.foot_bg ? `1px solid ${line}` : "none", padding: "4px 10px", display: "flex", justifyContent: "space-between" }}>
+        <span>© {new Date().getFullYear()}, Powered by TRIPLEVOX ENGINEERING PLC</span><span>TripleVox Engineering PLC</span></div>
+    </div>);
+}
+
+function ColorRow({ f, value, std, set, bg }: { f: { k: string; label: string; hint?: string; optional?: boolean }; value: string; std: string; set: (v: string) => void; bg: string }) {
+  const same = f.optional && !value;
+  return (
+    <div className="flex items-center gap-2 py-1.5">
+      <input type="color" value={isHex(value) ? value : bg} disabled={same} aria-label={f.label} onChange={(e) => set(e.target.value)}
+        className="h-8 w-10 rounded-md border border-line bg-transparent cursor-pointer disabled:opacity-30 p-0.5" />
+      <div className="flex-1 min-w-0"><div className="text-sm leading-tight">{f.label}</div>{f.hint && <div className="text-[11px] text-muted leading-tight">{f.hint}</div>}</div>
+      {f.optional
+        ? <label className="flex items-center gap-1 text-[11px] text-muted whitespace-nowrap"><input type="checkbox" checked={!!same} onChange={(e) => set(e.target.checked ? "" : bg)} />same as page</label>
+        : <input value={value} onChange={(e) => set(e.target.value)} aria-label={`${f.label} code`} spellCheck={false} maxLength={7} className={`tv-input !w-24 !py-1 text-xs font-mono ${isHex(value) ? "" : "!border-danger"}`} />}
+      <button type="button" title="Back to the standard colour" aria-label={`Reset ${f.label}`} disabled={(value || "").toLowerCase() === (std || "").toLowerCase()} onClick={() => set(std)}
+        className="h-7 w-7 grid place-items-center rounded-md text-muted hover:text-fg hover:bg-surface2 disabled:opacity-25"><RotateCcw size={13} /></button>
+    </div>);
+}
+
+function Checks({ c }: { c: Colors }) {
+  const rows: [string, number][] = [["Text on page", contrast(c.text, c.bg)], ["Text on cards", contrast(c.text, c.surface)], ["Secondary text on page", contrast(c.muted, c.bg)],
+    ["Sidebar text", contrast(c.side_text, c.side_bg)], ["Active menu item on sidebar", contrast(c.side_active, c.side_bg)], ["Footer text", contrast(c.foot_text, c.foot_bg || c.bg)], ["Main colour on page", contrast(c.primary, c.bg)]];
+  const bad = rows.filter(([n, r]) => r < (n === "Active menu item on sidebar" || n === "Main colour on page" ? 3 : 4.5));
+  return bad.length
+    ? <div className="mt-2 text-xs text-warning" role="status">Hard to read: {bad.map(([n, r]) => `${n} (${r.toFixed(1)}:1)`).join(" · ")}. Aim for 4.5:1 for text.</div>
+    : <div className="mt-2 text-xs text-success flex items-center gap-1" role="status"><Check size={13} />Every text colour is easy to read.</div>;
+}
+
+export function AppearanceEditor() {
+  const { reloadAppearance } = useApp();
+  const [companies, setCompanies] = useState<any[]>([]);
+  const [scope, setScope] = useState<string>("all");                       // "all" or a company id
+  const [data, setData] = useState<any>(null);                             // what is stored: global_config and company_config
+  const [draft, setDraft] = useState<Record<Mode, Colors>>({ light: full("light"), dark: full("dark") });
+  const [preset, setPreset] = useState<string>("Platinum & Deep Teal");
+  const [busy, setBusy] = useState(false);
+  const loadCompanies = () => api("/platform/appearance/companies/").then(setCompanies).catch(() => {});
+  const load = async (sc: string) => {
+    const d = await api(`/platform/appearance/edit/${sc === "all" ? "" : `?company=${sc}`}`);
+    setData(d);
+  };
+  useEffect(() => { loadCompanies(); }, []);
+  useEffect(() => { load(scope); }, [scope]);  // eslint-disable-line
+  const isCompany = scope !== "all";
+  const common = data?.global_config || null;                              // the look of all companies
+  const baseOf = (m: Mode) => full(m, common?.[m]);                         // colours a company starts from
+  const own = isCompany ? data?.company_config : common;                   // what is stored for this scope
+  const shown = (m: Mode): Colors => full(m, isCompany ? { ...(common?.[m] || {}), ...(own?.[m] || {}) } : own?.[m]);
+  const start = () => ({ light: shown("light"), dark: shown("dark") });
+  const label = isCompany ? (companies.find((c) => String(c.id) === scope)?.name || "this company") : "all companies";
+  useEffect(() => { if (data) { setDraft(start()); setPreset(own?.preset || (own ? "Custom" : common?.preset || "Platinum & Deep Teal")); } }, [data]);  // eslint-disable-line
+  // what gets stored: for a company only the colours that differ from the common look; for all companies what differs from the standard
+  const store = (m: Mode, c: Colors): Colors => (isCompany ? Object.fromEntries(Object.entries(c).filter(([k, v]) => isHex(v) && v.toLowerCase() !== (baseOf(m)[k] || "").toLowerCase())) : diff(m, c));
+  const saved = useMemo(() => JSON.stringify({ l: store("light", shown("light")), d: store("dark", shown("dark")) }), [data, scope]);  // eslint-disable-line
+  const now = JSON.stringify({ l: store("light", draft.light), d: store("dark", draft.dark) });
+  const dirty = saved !== now;
+  const bad = (["light", "dark"] as Mode[]).some((m) => Object.entries(draft[m]).some(([k, v]) => v !== "" && !isHex(v)));
+  const edit = (m: Mode, k: string, v: string) => { setDraft((d) => ({ ...d, [m]: { ...d[m], [k]: v } })); setPreset("Custom"); };
+  const pick = (p: (typeof PRESETS)[number]) => { setDraft({ light: full("light", p.light), dark: full("dark", p.dark) }); setPreset(p.name); };
+  const refresh = async () => { await load(scope); await loadCompanies(); await reloadAppearance(); };
+  const save = async () => {
+    setBusy(true);
+    await act(async () => {
+      await api("/platform/appearance/save/", { method: "PUT", body: { company: isCompany ? Number(scope) : null, preset, light: store("light", draft.light), dark: store("dark", draft.dark) } });
+      await refresh(); toast(`Appearance saved for ${label}.`, "success");
+    });
+    setBusy(false);
+  };
+  const reset = async () => {
+    if (!window.confirm(isCompany ? `Remove the own look of ${label}? It will follow the look of all companies again.` : "Put the standard colours back for all companies?")) return;
+    setBusy(true);
+    await act(async () => { await api(`/platform/appearance/save/${isCompany ? `?company=${scope}` : ""}`, { method: "DELETE" }); await refresh(); toast(isCompany ? "This company follows the common look again." : "Standard colours restored.", "success"); });
+    setBusy(false);
+  };
+  const download = () => {
+    const blob = new Blob([JSON.stringify({ preset, light: store("light", draft.light), dark: store("dark", draft.dark) }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = isCompany ? `appearance-company-${scope}.json` : "appearance-all-companies.json"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const upload = (f?: File | null) => {
+    if (!f) return;
+    f.text().then((t) => { try { const j = JSON.parse(t); setDraft({ light: full("light", { ...(isCompany ? common?.light : {}), ...(j.light || {}) }), dark: full("dark", { ...(isCompany ? common?.dark : {}), ...(j.dark || {}) }) }); setPreset(j.preset || "Custom"); toast("File loaded. Check the preview, then save.", "success"); } catch { toast("This file is not a valid appearance file.", "error"); } });
+  };
+  return (
+    <div className="space-y-4">
+      <div className="text-sm text-muted max-w-3xl">Choose how the application looks. Pick <b>All companies</b> for the common look, or one company to give it its <b>own look</b> (only the colours you change are stored for it; everything else follows the common look). Light and dark are designed separately; each person still picks light or dark with the theme switch. Nothing changes until you press Save. Every saved look is also kept as a small file you can download and load again.</div>
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="text-sm font-semibold">Apply changes to</label>
+          <select value={scope} onChange={(e) => setScope(e.target.value)} className="rounded-lg bg-surface2 border border-line px-3 py-1.5 text-sm">
+            <option value="all">All companies (common look)</option>
+            {companies.map((c) => <option key={c.id} value={String(c.id)}>{c.name}{c.own_look ? " · has its own look" : ""}</option>)}</select>
+          {isCompany && <Badge tone={own ? "blue" : "gray"}>{own ? `Own look: ${own.preset || "Custom"}` : "Follows the common look"}</Badge>}
+          <div className="ml-auto flex gap-2"><Button variant="ghost" onClick={download}>Download as file</Button>
+            <label className="inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-sm cursor-pointer hover:border-primary">Load from file<input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label></div>
+        </div>
+      </Card>
+
+      <Card className="p-4">
+        <div className="text-sm font-semibold mb-2">Ready-made looks</div>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {PRESETS.map((p) => {
+            const l = full("light", p.light), d = full("dark", p.dark); const on = preset === p.name;
+            return (<button key={p.name} type="button" onClick={() => pick(p)} aria-pressed={on}
+              className={`text-left rounded-xl border p-2.5 transition hover:border-primary ${on ? "border-primary ring-2 ring-primary/30" : "border-line"}`}>
+              <div className="flex h-7 rounded-md overflow-hidden mb-2 border border-line">
+                {[l.side_bg, l.bg, l.primary, l.accent, d.bg, d.side_bg].map((x, i) => <span key={i} className="flex-1" style={{ background: x }} />)}</div>
+              <div className="text-sm font-medium flex items-center gap-1">{p.name}{on && <Check size={13} className="text-primary" />}</div>
+              <div className="text-[11px] text-muted">{p.note}</div></button>);
+          })}
+        </div>
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {(["light", "dark"] as Mode[]).map((m) => (
+          <Card key={m} className="p-4">
+            <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 font-semibold">{m === "light" ? <Sun size={16} /> : <Moon size={16} />}{m === "light" ? "Light theme" : "Dark theme"}</div>
+              <Badge tone="gray">{Object.keys(store(m, draft[m])).length} changed</Badge></div>
+            <MiniApp c={draft[m]} />
+            <Checks c={draft[m]} />
+            <div className="mt-3 grid gap-x-6 md:grid-cols-2">
+              {COLOR_FIELDS.map((g) => (
+                <div key={g.group} className="mb-2"><div className="section-title mb-1">{g.group}</div>
+                  {g.items.map((f) => <ColorRow key={f.k} f={f} value={draft[m][f.k] ?? ""} std={(isCompany ? baseOf(m) : DEFAULTS[m])[f.k]} bg={draft[m].bg} set={(v) => edit(m, f.k, v)} />)}</div>))}
+            </div>
+          </Card>))}
+      </div>
+
+      <div className="sticky bottom-0 -mx-1 px-1 py-3 flex flex-wrap items-center gap-2 bg-[color-mix(in_srgb,var(--c-bg)_92%,transparent)] backdrop-blur">
+        <Button onClick={save} disabled={busy || !dirty || bad}>Save for {isCompany ? label : "all companies"}</Button>
+        <Button variant="ghost" onClick={() => { setDraft(start()); setPreset(own?.preset || "Custom"); }} disabled={!dirty}>Discard changes</Button>
+        <Button variant="danger" onClick={reset} disabled={busy || !own}>{isCompany ? "Remove this company's own look" : "Restore standard colours"}</Button>
+        <span className="text-xs text-muted">{bad ? "A colour code is not valid (use six digits such as #1a2b3c)." : dirty ? "You have unsaved changes." : own ? `Saved look: ${own.preset || "Custom"}` : isCompany ? "This company follows the common look." : "Standard colours are in use."}</span>
+      </div>
+    </div>);
+}

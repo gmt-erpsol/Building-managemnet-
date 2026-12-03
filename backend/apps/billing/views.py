@@ -93,7 +93,7 @@ class BillingRunView(_Rep):
     write_roles = BILLERS
 
     def post(self, request):
-        invs = services.generate_invoices(request.user.organization, _d(request.data.get("as_of"), date.today()), request.user)
+        invs = services.generate_invoices(request.user.organization, _d(request.data.get("as_of"), date.today()), request.user, use_run_date=bool(request.data.get("use_run_date")))
         return Response({"created": len(invs), "invoices": [i.number for i in invs]}, status=201)
 
 

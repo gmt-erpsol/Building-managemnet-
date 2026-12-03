@@ -15,6 +15,8 @@ def make_org(name, slug):
         ModuleEntitlement.objects.create(organization=org, module=m, enabled=True)
     seed_default_chart(org)
     create_fiscal_year(org, date(2026, 1, 1), "FY2026")
+    from apps.accounting.models import AccountingSettings
+    AccountingSettings.objects.update_or_create(organization=org, defaults={"vat_mode": "not_registered"})   # tests state their position; the VAT guard has its own tests
     return org
 
 

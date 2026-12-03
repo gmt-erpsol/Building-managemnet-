@@ -15,10 +15,10 @@ SETTINGS = {
     "brand.primary_color": ("Look and feel", "Brand colour (optional)", "color", "", "Six-digit colour such as #0f9d58. Empty = standard theme colour.", True),
     "ui.sidebar_default": ("Look and feel", "Menu groups when someone opens the app", "choice:collapsed|expanded", "collapsed", "Collapsed = only the group names are shown until someone opens one.", True),
     "security.idle_timeout_minutes": ("Security", "Sign out after minutes of no activity", "int:0:1440", 0, "0 = never sign out automatically.", True),
+    "security.open_read_access": ("Security", "Let every staff role read everything", "bool", False, "Off (recommended): each role reads only the modules meant for it, and journals, statements and supplier bills only finance, management and audit. On: every staff login can read all data, as in the earliest versions.", False),
     "hr.pension_employee_percent": ("Payroll", "Employee pension contribution (% of basic salary)", "int:0:30", 7, "Deducted from the employee's pay. Check the current law with your accountant.", False),
     "hr.pension_employer_percent": ("Payroll", "Employer pension contribution (% of basic salary)", "int:0:30", 11, "Paid by the company on top of the salary.", False),
     "hr.pension_reduces_taxable": ("Payroll", "Employee pension reduces taxable income", "bool", False, "Switch on only if your tax adviser confirms it applies.", False),
-    "security.password_min_length": ("Security", "Minimum password length for new passwords", "int:8:64", 10, "Applies when staff logins are created or passwords reset.", False),
 }
 
 

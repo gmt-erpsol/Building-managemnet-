@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from .exceptions import DomainError
-from .permissions import ModuleLicensed, OrgRolePermission
+from .permissions import FINANCE_READ, PAYABLES_READ, ModuleLicensed, OrgRolePermission
 
 
 def _d(v, default=None):
@@ -192,6 +192,7 @@ class ExportView(APIView):
     def initial(self, request, *args, **kwargs):
         entry = REPORTS.get(kwargs.get("kind"))
         self.module_key = entry[1] if entry else "accounting"
+        self.read_roles = FINANCE_READ if self.module_key == "accounting" else PAYABLES_READ if (self.module_key == "procurement" and kwargs.get("kind") == "payables-aging") else None
         super().initial(request, *args, **kwargs)
 
     def get(self, request, kind):

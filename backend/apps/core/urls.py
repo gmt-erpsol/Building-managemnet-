@@ -1,14 +1,22 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .login import LoginView
 
 from .dashboard import DashboardSummary
 from .attachments import AttachmentDetail, AttachmentList
+from .platform import AppearanceCompanies, AppearanceEdit, AppearancePublic, AppearanceSave, ChangeOwnPassword
 from .views import MeView
 
 urlpatterns = [
-    path("auth/token/", TokenObtainPairView.as_view()),
+    path("auth/token/", LoginView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("me/", MeView.as_view()),
+    path("me/change-password/", ChangeOwnPassword.as_view()),
+    path("platform/appearance/", AppearancePublic.as_view()),
+    path("platform/appearance/save/", AppearanceSave.as_view()),
+    path("platform/appearance/edit/", AppearanceEdit.as_view()),
+    path("platform/appearance/companies/", AppearanceCompanies.as_view()),
     path("attachments/", AttachmentList.as_view()),
     path("attachments/<int:pk>/download/", AttachmentDetail.as_view()),
     path("attachments/<int:pk>/", AttachmentDetail.as_view()),

@@ -1,3 +1,4 @@
+import datetime
 from django.db import models
 from django.db.models import Q
 
@@ -119,10 +120,13 @@ class TaxBracket(OrgScopedModel):
     lower = models.DecimalField(max_digits=14, decimal_places=2)
     rate = models.DecimalField(max_digits=5, decimal_places=2, help_text="percent")
     deduction = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    effective_from = models.DateField(default=datetime.date(2000, 1, 1),
+                                      help_text="This table applies to payroll months that end on or after this date. A newer table never changes older payrolls.")
+    is_default = models.BooleanField(default=False, help_text="The built-in starting table, never edited by the company")
 
     class Meta:
-        ordering = ["lower"]
-        constraints = [models.UniqueConstraint(fields=["organization", "lower"], name="uniq_bracket_lower")]
+        ordering = ["effective_from", "lower"]
+        constraints = [models.UniqueConstraint(fields=["organization", "effective_from", "lower"], name="uniq_bracket_lower_v2")]
 
 
 class PayrollRun(OrgScopedModel):
@@ -148,6 +152,7 @@ class PayrollRun(OrgScopedModel):
     approved_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     remitted_at = models.DateTimeField(null=True, blank=True)
+    skipped = models.JSONField(default=list, blank=True, help_text="Employees left out of this run, with the reason")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -112,12 +112,23 @@ class StatementView(_P):
         return Response(billing.tenant_statement(a.organization, a.tenant))
 
 
+class _PortalLeaseSerializer(serializers.ModelSerializer):
+    """What a tenant may see of his own lease. Internal notes, deposit bookkeeping and renewal links stay with the landlord."""
+    unit_code = serializers.CharField(source="unit.code", read_only=True)
+
+    class Meta:
+        model = Lease
+        fields = ["id", "contract_no", "unit", "unit_code", "start_date", "end_date", "monthly_rent", "service_charge", "security_deposit",
+                  "payment_frequency", "status"]
+        read_only_fields = fields
+
+
 class LeasesView(_P):
     def get(self, request):
         a = self.acct
         if not a.tenant_id:
             return Response([])
-        return Response(LeaseSerializer(Lease.objects.filter(organization=a.organization, tenant=a.tenant).exclude(status="draft"), many=True).data)
+        return Response(_PortalLeaseSerializer(Lease.objects.filter(organization=a.organization, tenant=a.tenant).exclude(status="draft").select_related("unit"), many=True).data)
 
 
 class _WOSerializer(serializers.ModelSerializer):
@@ -131,8 +142,8 @@ class RequestsView(_P):
         a = self.acct
         if not a.tenant_id:
             return Response([])
-        units = Lease.objects.filter(organization=a.organization, tenant=a.tenant).values_list("unit_id", flat=True)
-        return Response(_WOSerializer(WorkOrder.objects.filter(organization=a.organization, channel="portal", unit_id__in=units), many=True).data)
+        # only the requests this login raised: never those of earlier or other tenants of the same unit
+        return Response(_WOSerializer(WorkOrder.objects.filter(organization=a.organization, channel="portal", requested_by=request.user), many=True).data)
 
     def post(self, request):
         a = self.acct

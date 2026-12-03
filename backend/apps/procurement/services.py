@@ -240,6 +240,10 @@ def pay_bill(bill, amount, method, date, reference="", user=None, withholding=0)
         raise DomainError("Withholding tax must be zero or more and less than the amount settled.")
     if amount > bill.balance:
         raise DomainError(f"Payment ({amount}) is more than the balance of this bill ({bill.balance}).")
+    if wht and bill.amount > 0:                              # withholding is taken on the price EXCLUDING VAT, never on the VAT part
+        ex_vat = D(amount * (bill.amount - bill.input_vat) / bill.amount)
+        if wht > ex_vat:
+            raise DomainError(f"Withholding ({wht}) cannot be more than the part of this payment that excludes VAT ({ex_vat}).")
     if reference and SupplierPayment.objects.filter(organization=org, method=method, reference=reference).exists():
         raise DomainError(f"Reference {reference} was already used for a {method} payment (duplicate).")
     number = next_number(org, SupplierPayment, "number", "SPAY", _year(date))
@@ -267,8 +271,7 @@ def issue_stock(item, qty, date, reason="", project=None, property=None, expense
     qty = q3(qty)
     if qty <= 0:
         raise DomainError("Quantity must be greater than zero.")
-    if not AccountMapping.objects.filter(organization=org, key=expense_key).exists():
-        raise DomainError(f"Unknown expense account key '{expense_key}'.")
+    inv.check_expense_key(org, expense_key)
     wh = warehouse or inv.pick_warehouse(item, qty)
     value = inv.take_stock(item, wh, qty)
     purpose = purpose or ("construction" if project else "maintenance")
@@ -362,12 +365,17 @@ BUCKETS = ["current", "1_30", "31_60", "61_90", "over_90"]
 
 def payables_aging(org, as_of):
     per = {}
-    for b in SupplierBill.objects.filter(organization=org, status="open").select_related("supplier"):
+    for b in SupplierBill.objects.filter(organization=org, date__lte=as_of).select_related("supplier").prefetch_related("payments"):
+        pays = list(b.payments.all())
+        other = b.amount_paid - sum((p.amount for p in pays), ZERO)             # settled by advances (no separate date)
+        bal = b.amount - sum((p.amount for p in pays if p.date <= as_of), ZERO) - max(other, ZERO)
+        if bal <= 0:
+            continue
         days = (as_of - b.due_date).days
         k = "current" if days <= 0 else "1_30" if days <= 30 else "31_60" if days <= 60 else "61_90" if days <= 90 else "over_90"
         row = per.setdefault(b.supplier_id, {"supplier_id": b.supplier_id, "supplier": b.supplier.name, **{x: ZERO for x in BUCKETS}, "total": ZERO})
-        row[k] += b.balance
-        row["total"] += b.balance
+        row[k] += bal
+        row["total"] += bal
     totals = {k: sum((r[k] for r in per.values()), ZERO) for k in BUCKETS + ["total"]}
     return {"as_of": as_of, "rows": sorted(per.values(), key=lambda r: -r["total"]), "totals": totals}
 
@@ -447,7 +455,7 @@ def return_goods(po, lines, date, reason="", user=None, warehouse=None):
         if pl.item_id:
             it = StockItem.objects.select_for_update().get(pk=pl.item_id)
             inv.heal(it)
-            v = inv.take_stock(it, wh, qty)
+            v = inv.take_stock(it, wh, qty, value_override=D(qty * pl.unit_price))   # back at the price they were received for
             stock_cr += v
         else:
             v = D(qty * pl.unit_price)

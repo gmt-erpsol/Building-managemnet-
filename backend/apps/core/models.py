@@ -66,6 +66,7 @@ class Organization(models.Model):
     website = models.CharField(max_length=160, blank=True)
     # True while the company holds generated DEMO data (System Administration -> Demo data). Only then may it be cleared in the app.
     is_demo = models.BooleanField(default=False)
+    logo = models.TextField(blank=True, default="")      # the company logo as a small image data URL (png / jpeg / webp / gif); shown beside the company name
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -96,7 +97,34 @@ class User(AbstractUser):
     # optional company-defined role: the built-in `role` stays as its base; permissions of the custom role override it
     custom_role = models.ForeignKey("core.CustomRole", null=True, blank=True, on_delete=models.SET_NULL, related_name="users")
     # head-office login that may create and manage the other companies of the group (System Administration -> Companies)
-    can_manage_companies = models.BooleanField(default=False)
+    can_manage_companies = models.BooleanField(default=False)   # legacy flag: no longer grants anything, only the platform owner (is_superuser) manages companies
+
+    # --- platform owner "acting inside a company" -------------------------------------------------------------
+    # The platform owner (is_superuser, no company of its own) may open any company by sending the X-Company header
+    # (see auth.PlatformJWTAuthentication). For that request only, the in-memory user carries that company and the
+    # administrator role. save() always writes the real values back, so this can never be stored on the user.
+    def act_in(self, org):
+        self._real = (self.organization_id, self.role)
+        self.organization = org
+        self.role = Role.COMPANY_ADMIN
+        self.acting_company = True
+
+    acting_company = False
+    _real = None
+
+    @property
+    def is_platform_owner(self):
+        return bool(self.is_superuser and self.is_active)
+
+    def save(self, *args, **kwargs):
+        if self._real is None:
+            return super().save(*args, **kwargs)
+        shown = (self.organization_id, self.role)
+        self.organization_id, self.role = self._real
+        try:
+            return super().save(*args, **kwargs)
+        finally:
+            self.organization_id, self.role = shown
 
 
 class OrgScopedModel(models.Model):
@@ -213,6 +241,14 @@ class SystemSetting(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["organization", "key"], name="uniq_org_setting")]
+
+
+class PlatformSetting(models.Model):
+    """Platform-wide configuration owned by the platform owner (not by any company), e.g. the look of the whole application."""
+    key = models.CharField(max_length=60, unique=True)
+    value = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
 
 def _attachment_path(instance, filename):

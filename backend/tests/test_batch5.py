@@ -46,7 +46,7 @@ def test_only_company_admin_manages_users_and_orgs_are_isolated(api, api2, org, 
 
 def test_user_validation_rules(api, org):
     base = {"username": "bob", "password": "Str0ng-Pass-9371", "role": "cashier"}
-    assert post(api, "/api/v1/users/", {**base, "password": "123"}).status_code == 400  # weak password
+    assert post(api, "/api/v1/users/", {**base, "password": ""}).status_code == 400  # a password must be entered (no other rule)
     assert post(api, "/api/v1/users/", {**base, "role": "tenant"}).status_code == 400  # portal role not allowed here
     assert post(api, "/api/v1/users/", {**base, "role": "nonsense"}).status_code == 400
     assert post(api, "/api/v1/users/", base).status_code == 201
@@ -68,7 +68,7 @@ def test_deactivate_reset_password_and_update(api, org):
     assert api.patch(f"/api/v1/users/{u.id}/", {"is_active": False, "first_name": "Tem"}, format="json").data["is_active"] is False
     u.refresh_from_db()
     assert not u.is_active and u.first_name == "Tem"
-    assert post(api, f"/api/v1/users/{u.id}/set-password/", {"password": "abc"}).status_code == 400
+    assert post(api, f"/api/v1/users/{u.id}/set-password/", {"password": ""}).status_code == 400
     assert post(api, f"/api/v1/users/{u.id}/set-password/", {"password": "Another-Str0ng-5512"}).status_code == 200
     u.refresh_from_db()
     assert u.check_password("Another-Str0ng-5512")

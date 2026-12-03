@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { api, clearTokens, getToken, login as loginRequest } from "./api";
 import { translate } from "./i18n";
+import { AppearanceConfig, applyAppearance, fetchAppearance } from "./appearance";
+
+const cachedAppearance = (): AppearanceConfig | null => { try { return JSON.parse(localStorage.getItem("tv_appearance") || "null"); } catch { return null; } };
+applyAppearance(cachedAppearance());       // no flash of the standard colours while the saved look loads
 
 type Ctx = any;
 const C = createContext<Ctx>(null);
@@ -16,6 +20,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [lang, setLangState] = useState(localStorage.getItem("tv_lang") || "en");
   const [theme, setThemeState] = useState(localStorage.getItem("tv_theme") || "system");
+  const [appearance, setAppearance] = useState<AppearanceConfig | null>(cachedAppearance());
+  const reloadAppearance = async (company?: string | number | null) => {
+    const c = await fetchAppearance(company === undefined ? (user?.organization || localStorage.getItem("tv_company")) : company);
+    setAppearance(c); applyAppearance(c);
+    try { c ? localStorage.setItem("tv_appearance", JSON.stringify(c)) : localStorage.removeItem("tv_appearance"); } catch { /* private mode */ }
+  };
+  useEffect(() => { reloadAppearance(); }, [user?.organization, user?.acting_company]);  // eslint-disable-line   (each company gets its own look)
 
   useEffect(() => {
     const apply = () => (document.documentElement.dataset.theme = resolveTheme(theme));
@@ -67,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) api("/me/", { method: "PATCH", body: { theme: th } }).catch(() => {});
   };
   const t = (key: string) => translate(lang, key);
-  const has = (m: string) => !!user?.modules?.includes(m) && user?.access?.[m] !== "none";
+  const has = (m: string) => !!user?.modules?.includes(m) && user?.access?.[m] !== "none" && !user?.no_read?.includes(m);
 
-  return <C.Provider value={{ user, ready, lang, theme, login, logout, setLang, setTheme, t, has }}>{children}</C.Provider>;
+  return <C.Provider value={{ user, ready, lang, theme, login, logout, setLang, setTheme, t, has, appearance, reloadAppearance }}>{children}</C.Provider>;
 }

@@ -155,7 +155,12 @@ class TaxBracketView(APIView):
     write_roles = PAY
 
     def get(self, request):
-        return Response(s.BracketSerializer(services.ensure_brackets(request.user.organization), many=True).data)
+        org = request.user.organization
+        on = request.query_params.get("on")
+        if request.query_params.get("all"):
+            services.ensure_brackets(org)
+            return Response(s.BracketSerializer(TaxBracket.objects.filter(organization=org), many=True).data)
+        return Response(s.BracketSerializer(services.ensure_brackets(org, date.fromisoformat(on) if on else None), many=True).data)
 
     def put(self, request):
         if request.user.role not in (Role.COMPANY_ADMIN, *PAY) and not request.user.is_superuser:
@@ -176,9 +181,17 @@ class TaxBracketView(APIView):
         if 0 not in seen:
             raise DomainError("The first bracket must start at 0.")
         org = request.user.organization
-        TaxBracket.objects.filter(organization=org).delete()
-        TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=a, rate=b, deduction=c) for a, b, c in clean])
-        record_audit(request.user, "payroll.tax_table", None, organization=org, brackets=len(clean))
+        ef = request.data.get("effective_from")
+        try:
+            eff = date.fromisoformat(ef) if ef else None
+        except ValueError:
+            raise DomainError("The effective date is not a valid date.")
+        current = services.ensure_brackets(org)
+        if eff is None:
+            eff = current[0].effective_from                   # no date given: edit the table in force today in place
+        TaxBracket.objects.filter(organization=org, effective_from=eff).delete()
+        TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=a, rate=b, deduction=c, effective_from=eff, is_default=False) for a, b, c in clean])
+        record_audit(request.user, "payroll.tax_table", None, organization=org, brackets=len(clean), effective_from=str(eff))
         return Response(s.BracketSerializer(services.ensure_brackets(org), many=True).data)
 
 

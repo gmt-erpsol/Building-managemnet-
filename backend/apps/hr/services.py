@@ -23,16 +23,32 @@ DEFAULT_BRACKETS = [("0", "0", "0"), ("600", "10", "60"), ("1650", "15", "142.50
                     ("5250", "25", "565"), ("7800", "30", "955"), ("10900", "35", "1500")]
 
 
-def ensure_brackets(org):
+def ensure_brackets(org, on=None):
+    """The tax table in force on `on` (default today). Payroll ALWAYS reads this live table: whatever finance last saved is what is used."""
     if not TaxBracket.objects.filter(organization=org).exists():
-        TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=D(a), rate=D(b), deduction=D(c)) for a, b, c in DEFAULT_BRACKETS])
-    return list(TaxBracket.objects.filter(organization=org).order_by("lower"))
+        TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=D(a), rate=D(b), deduction=D(c), is_default=True) for a, b, c in DEFAULT_BRACKETS])
+    on = on or date.today()
+    versions = TaxBracket.objects.filter(organization=org).values_list("effective_from", flat=True).distinct().order_by("effective_from")
+    versions = list(versions)
+    use = max((v for v in versions if v <= on), default=versions[0])      # a month before the first table: the oldest table we have
+    return list(TaxBracket.objects.filter(organization=org, effective_from=use).order_by("lower"))
 
 
-def tax_for(org, taxable) -> Decimal:
+def table_warnings(org, on):
+    """Plain-language warnings about the tax table a payroll month would use."""
+    rows = ensure_brackets(org, on)
+    out = []
+    if all(r.is_default for r in rows):
+        out.append("The income-tax table is still the built-in starting table. Have it confirmed against the current law (HR → Tax & pension) before paying real salaries.")
+    if rows and (on - rows[0].effective_from).days > 730:
+        out.append(f"The income-tax table in use took effect on {rows[0].effective_from:%d %b %Y}. If the law changed since, add the new table with its effective date.")
+    return out
+
+
+def tax_for(org, taxable, on=None) -> Decimal:
     taxable = D(taxable)
     chosen = None
-    for b in ensure_brackets(org):
+    for b in ensure_brackets(org, on):
         if taxable >= b.lower:
             chosen = b
     if chosen is None:
@@ -46,10 +62,20 @@ def next_employee_no(org):
     return f"EMP-{(max(nums) if nums else 0) + 1:04d}"
 
 
-def calc(org, emp, overtime=0, other_deduction=0) -> dict:
+def month_factor(emp, year, month):
+    """Share of the month the employee was employed (hired or left part-way through the month = pay for the days worked)."""
+    n = calendar.monthrange(year, month)[1]
+    first, last = date(year, month, 1), date(year, month, n)
+    a = max(first, emp.hire_date)
+    b = min(last, emp.end_date) if emp.end_date else last
+    return D((b - a).days + 1) / D(n) if b >= a else D(0)
+
+
+def calc(org, emp, overtime=0, other_deduction=0, on=None, factor=1) -> dict:
     """Pay figures for one employee for one month."""
     ee_pct, er_pct = D(get_setting(org, "hr.pension_employee_percent")), D(get_setting(org, "hr.pension_employer_percent"))
-    basic, tax_all, free_all = D(emp.basic_salary), D(emp.allowance_taxable), D(emp.allowance_nontaxable)
+    factor = D(factor)
+    basic, tax_all, free_all = q2(D(emp.basic_salary) * factor), q2(D(emp.allowance_taxable) * factor), q2(D(emp.allowance_nontaxable) * factor)
     overtime, other_deduction = q2(overtime or 0), q2(other_deduction or 0)
     if overtime < 0 or other_deduction < 0:
         raise DomainError("Overtime and other deductions cannot be negative.")
@@ -59,7 +85,7 @@ def calc(org, emp, overtime=0, other_deduction=0) -> dict:
     taxable = basic + tax_all + overtime
     if get_setting(org, "hr.pension_reduces_taxable"):
         taxable -= ee
-    tax = tax_for(org, taxable)
+    tax = tax_for(org, taxable, on)
     net = gross - tax - ee - other_deduction
     if net < 0:
         raise DomainError(f"{emp.full_name}: deductions are larger than the pay.")
@@ -91,8 +117,18 @@ def create_run(org, year, month, user):
     if not emps:
         raise DomainError("There are no active employees to pay for this month.")
     run = PayrollRun.objects.create(organization=org, number=f"PAY-{year}-{month:02d}", year=year, month=month, created_by=user)
+    skipped = []
     for e in emps:
-        PayrollLine.objects.create(organization=org, run=run, employee=e, employee_no=e.employee_no, employee_name=e.full_name, **calc(org, e))
+        try:
+            figures = calc(org, e, on=last, factor=month_factor(e, year, month))
+        except DomainError as err:                       # one person with a problem must not block everybody else's salary
+            skipped.append({"employee_no": e.employee_no, "name": e.full_name, "reason": str(err)})
+            continue
+        PayrollLine.objects.create(organization=org, run=run, employee=e, employee_no=e.employee_no, employee_name=e.full_name, **figures)
+    if not run.lines.exists():
+        raise DomainError("No employee could be paid: " + "; ".join(x["reason"] for x in skipped))
+    run.skipped = skipped
+    run.save(update_fields=["skipped"])
     _totals(run)
     record_audit(user, "payroll.create", run, month=f"{year}-{month:02d}", employees=len(emps))
     return run
@@ -103,7 +139,7 @@ def update_line(line, overtime, other_deduction, user):
     run = PayrollRun.objects.select_for_update().get(pk=line.run_id)
     if run.status != "draft":
         raise DomainError("Only a draft payroll can be changed.")
-    for k, v in calc(run.organization, line.employee, overtime, other_deduction).items():
+    for k, v in calc(run.organization, line.employee, overtime, other_deduction, on=_last_day(run), factor=month_factor(line.employee, run.year, run.month)).items():
         setattr(line, k, v)
     line.save()
     _totals(run)
@@ -129,6 +165,13 @@ def approve_run(run, user):
         raise DomainError("This payroll is already approved.")
     if not run.lines.exists():
         raise DomainError("The payroll has no employees.")
+    # Re-read the live pay settings and tax table, so a table edited after this draft was made is what gets posted.
+    for line in run.lines.select_related("employee"):
+        for k, v in calc(run.organization, line.employee, line.overtime, line.other_deduction, on=_last_day(run), factor=month_factor(line.employee, run.year, run.month)).items():
+            setattr(line, k, v)
+        line.save()
+    _totals(run)
+    run.refresh_from_db()
     gross_pay = run.gross
     je = rules.post_event(run.organization, "payroll.approve", _last_day(run),
                           [{"role": "salary", "amount": gross_pay}, {"role": "employer_pension", "amount": run.employer_pension},

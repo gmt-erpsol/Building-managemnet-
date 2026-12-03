@@ -1,5 +1,5 @@
 """Accounting engine: the only code that creates, posts and reverses journals."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
 from django.db.models import Sum
@@ -15,7 +15,7 @@ ZERO = Decimal("0.00")
 
 
 def D(value) -> Decimal:
-    return Decimal(str(value or 0)).quantize(TWO)
+    return Decimal(str(value or 0)).quantize(TWO, rounding=ROUND_HALF_UP)   # one rounding rule everywhere: half up (as payroll and invoices)
 
 
 def _account(org, ref) -> Account:

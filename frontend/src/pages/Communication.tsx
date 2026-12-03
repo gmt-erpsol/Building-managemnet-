@@ -75,7 +75,7 @@ export function PortalAccounts() {
       {form && <FormModal title="New portal login" onClose={() => setForm(false)} fields={[
         { k: "tenant", label: "Tenant (for a tenant login)", type: "select", options: tenants.data?.map((x: any) => [String(x.id), x.trade_name || x.legal_name]) },
         { k: "guest", label: "Hotel guest (for a guest login)", type: "select", options: guests.data?.map((x: any) => [String(x.id), x.full_name]) },
-        { k: "username", label: "Username", required: true }, { k: "password", label: "Temporary password (min 10 chars)", required: true }]}
+        { k: "username", label: "Username", required: true }, { k: "password", label: "Temporary password", required: true }]}
         onSubmit={async (v) => { await api("/portals/accounts/create/", { method: "POST", body: { ...v, tenant: v.tenant ? Number(v.tenant) : null, guest: v.guest ? Number(v.guest) : null } }); list.reload(); }} />}
     </div>
   );

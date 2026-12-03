@@ -2,6 +2,7 @@ from datetime import date
 
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,7 +12,7 @@ from apps.accounting.models import CostCenter
 from apps.core.api import OrgScopedViewSet
 from apps.core.exceptions import DomainError
 from apps.core.models import Role
-from apps.core.permissions import ModuleLicensed, OrgRolePermission
+from apps.core.permissions import PAYABLES_READ, ModuleLicensed, OrgRolePermission
 from apps.properties.models import Property
 
 from . import inventory
@@ -101,6 +102,7 @@ class StockItemViewSet(_M, OrgScopedViewSet):
     @action(detail=True, methods=["post"])
     def adjust(self, request, pk=None):
         d = request.data
+        self._finance_only_cost(d)
         r = inventory.adjust_stock(self.get_object(), self._wh(d), d.get("counted_qty", -1), _d(d.get("date"), date.today()), d.get("reason", ""), d.get("unit_cost"), request.user)
         return Response({"item": self.get_serializer(r["item"]).data, "difference": r["difference"], "value": r["value"]}, status=201)
 
@@ -114,6 +116,7 @@ class StockItemViewSet(_M, OrgScopedViewSet):
     def return_stock(self, request, pk=None):
         d = request.data
         project = self._org(Project, d.get("project")) if d.get("project") else None
+        self._finance_only_cost(d)
         r = inventory.return_stock(self.get_object(), d.get("qty", 0), self._wh(d), _d(d.get("date"), date.today()), d.get("reason", ""), project,
                                    d.get("expense_key", "maintenance_expense"), d.get("unit_cost"), request.user)
         return Response({"item": self.get_serializer(r["item"]).data, "value": r["value"]}, status=201)
@@ -122,6 +125,7 @@ class StockItemViewSet(_M, OrgScopedViewSet):
     def stock_in(self, request, pk=None):
         d = request.data
         kind = d.get("kind", "opening")
+        self._finance_only_cost(d)
         if kind == "opening" and request.user.role not in FIN + (Role.COMPANY_ADMIN,):
             raise DomainError("Opening stock affects the opening balances and must be entered by finance.")
         it = services.stock_in(self.get_object(), d.get("qty", 0), d.get("unit_cost"), _d(d.get("date"), date.today()), kind,
@@ -134,6 +138,12 @@ class StockItemViewSet(_M, OrgScopedViewSet):
         if o is None:
             raise DomainError("Invalid reference.")
         return o
+
+    def _finance_only_cost(self, d):
+        """A free-typed unit cost creates value from nothing; only finance (or the administrator) may type one. Stores use the recorded average cost."""
+        u = self.request.user
+        if d.get("unit_cost") not in (None, "") and u.role not in FIN + (Role.COMPANY_ADMIN,) and not u.is_superuser:
+            raise DomainError("Only finance can enter a unit cost by hand. Leave it empty to use the recorded average cost.")
 
 
 class POViewSet(_ReadCreate, mixins.CreateModelMixin):
@@ -197,6 +207,7 @@ class POViewSet(_ReadCreate, mixins.CreateModelMixin):
 class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
     queryset = SupplierBill.objects.select_related("supplier", "po")
     serializer_class = s.BillSerializer
+    read_roles = PAYABLES_READ
     write_roles = FIN
     action_roles = {"pay": FIN}
     filterset_fields = ["status", "supplier"]
@@ -227,6 +238,7 @@ class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
 class AdvanceViewSet(_ReadCreate, mixins.CreateModelMixin):
     queryset = SupplierAdvance.objects.select_related("supplier")
     serializer_class = s.SupplierAdvanceSerializer
+    read_roles = PAYABLES_READ
     write_roles = FIN
     action_roles = {"apply": FIN}
     filterset_fields = ["supplier"]
@@ -261,6 +273,7 @@ class GRNViewSet(_ReadCreate):
 class WithholdingViewSet(_ReadCreate, mixins.CreateModelMixin):
     queryset = WithholdingRemittance.objects.all()
     serializer_class = s.RemittanceSerializer
+    read_roles = PAYABLES_READ
     write_roles = FIN
 
     def create(self, request, *a, **k):
@@ -276,6 +289,10 @@ class ReportView(APIView):
 
     def get(self, request, kind):
         org = request.user.organization
+        if kind in ("payables-aging", "tax"):       # what the company owes and its tax: finance, buyers, management and audit only
+            from apps.core.permissions import can_read
+            if not can_read(request.user, "procurement", PAYABLES_READ):
+                raise PermissionDenied("Only finance, purchasing, management and audit can read this report.")
         if kind == "payables-aging":
             return Response(services.payables_aging(org, _d(request.query_params.get("as_of"), date.today())))
         if kind == "stock":

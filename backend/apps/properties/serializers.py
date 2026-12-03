@@ -47,6 +47,19 @@ class UnitSerializer(OrgModelSerializer):
         fields = "__all__"
         read_only_fields = ("organization",)
 
+    def validate(self, attrs):
+        """Occupied / available follow the leases. A person may block or release a unit (maintenance, renovation, closed...) but may not mark it
+        occupied by hand, nor change the status of a unit that has an active lease."""
+        new = attrs.get("status")
+        if new is not None and (self.instance is None or new != self.instance.status):
+            if new == Unit.Status.OCCUPIED:
+                raise serializers.ValidationError({"status": "A unit becomes occupied when a lease is activated. Create and activate the lease instead."})
+            if self.instance is not None:
+                from apps.leasing.models import Lease
+                if Lease.objects.filter(unit=self.instance, status="active").exists():
+                    raise serializers.ValidationError({"status": "This unit has an active lease. Terminate the lease to free the unit."})
+        return super().validate(attrs)
+
 
 class FloorReclassificationSerializer(serializers.ModelSerializer):
     class Meta:

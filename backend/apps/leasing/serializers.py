@@ -47,6 +47,24 @@ class LeaseSerializer(OrgModelSerializer):
         s, e = attrs.get("start_date"), attrs.get("end_date")
         if s and e and e <= s:
             raise serializers.ValidationError({"end_date": "End date must be after the start date."})
+        g = lambda k, d=None: attrs.get(k, getattr(self.instance, k, d) if self.instance is not None else d)
+        errs = {}
+        if g("monthly_rent") is not None and g("monthly_rent") <= 0:
+            errs["monthly_rent"] = "Rent must be greater than zero."
+        for k, label in (("service_charge", "Service charge"), ("security_deposit", "Security deposit")):
+            if g(k) is not None and g(k) < 0:
+                errs[k] = f"{label} cannot be negative."
+        if g("escalation_percent") is not None and not (0 <= g("escalation_percent") <= 100):
+            errs["escalation_percent"] = "Escalation must be between 0 and 100 %."
+        if g("escalation_months") is not None and g("escalation_months") > 120:
+            errs["escalation_months"] = "Escalation interval is too long (max 120 months)."
+        if g("grace_days") is not None and g("grace_days") > 365:
+            errs["grace_days"] = "Grace days cannot be more than 365."
+        sd, ed = g("start_date"), g("end_date")
+        if g("rent_free_months") is not None and sd and ed and g("rent_free_months") * 30 > (ed - sd).days + 30:
+            errs["rent_free_months"] = "Rent-free months cannot be longer than the lease."
+        if errs:
+            raise serializers.ValidationError(errs)
         return super().validate(attrs)
 
     def create(self, validated):

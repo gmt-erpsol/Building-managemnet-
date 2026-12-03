@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Plus, ShieldCheck, Users as UsersIcon, Workflow, ClipboardCheck, SlidersHorizontal, ScrollText, LayoutDashboard, Lock } from "lucide-react";
+import { Plus, ShieldCheck, Users as UsersIcon, Workflow, ClipboardCheck, SlidersHorizontal, ScrollText, LayoutDashboard, Lock, Building } from "lucide-react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FooterBar, FormModal, PageHeader, Select, Stat, Table, Tabs, Td, act, pretty, toast, useLoad } from "../ui";
 import UsersPage from "./Users";
+import { AppearanceEditor } from "./Appearance";
+import { setCompany } from "../api";
 
-const TABS: [string, string][] = [["overview", "Overview"], ["company", "Company"], ["companies", "Companies"], ["users", "Users"], ["roles", "Roles & permissions"], ["workflows", "Workflows"], ["approvals", "Approvals"], ["settings", "Settings"], ["audit", "Audit trail"], ["demo", "Demo data"]];
+const TABS: [string, string][] = [["overview", "Overview"], ["company", "Company"], ["companies", "Companies"], ["appearance", "Appearance"], ["users", "Users"], ["roles", "Roles & permissions"], ["workflows", "Workflows"], ["approvals", "Approvals"], ["settings", "Settings"], ["audit", "Audit trail"], ["demo", "Demo data"]];
 const when = (s: any) => (s ? String(s).slice(0, 16).replace("T", " ") : "—");
 
 /* ------------------------------------------------------------------ overview */
@@ -195,6 +197,41 @@ function Demo() {
 }
 
 /* ------------------------------------------------------------------ company profile */
+/** Shrinks the chosen picture to at most 256 px (PNG) in the browser, so even a large photo becomes a small logo before it is sent. */
+function shrinkImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 256 / Math.max(img.width, img.height)); const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); resolve(c.toDataURL("image/png"));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("This file is not a picture.")); };
+    img.src = url;
+  });
+}
+
+function CompanyLogo({ logo, reload }: { logo?: string; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (f?: File | null) => {
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) { toast("Choose a PNG, JPEG, WebP or GIF picture.", "error"); return; }
+    setBusy(true);
+    try { const data = await shrinkImage(f); await act(() => api("/sysadmin/company/logo/", { method: "PUT", body: { logo: data } }), () => { toast("Logo saved. Reload (F5) to see it in the corner of every page.", "success"); reload(); }); }
+    catch (e: any) { toast(e.message || "Could not read the picture.", "error"); }
+    setBusy(false);
+  };
+  const remove = async () => { setBusy(true); await act(() => api("/sysadmin/company/logo/", { method: "DELETE" }), () => { toast("Logo removed.", "success"); reload(); }); setBusy(false); };
+  return (<Card className="p-5"><h3 className="font-medium mb-3">Logo</h3>
+    <div className="flex flex-wrap items-center gap-4">
+      <div className="h-16 w-16 rounded-2xl border border-line bg-white grid place-items-center overflow-hidden">{logo ? <img src={logo} alt="Company logo" className="max-h-full max-w-full object-contain" /> : <Building size={24} className="text-muted" />}</div>
+      <div className="text-sm text-muted max-w-md">Shown in the badge at the bottom right of every page. A square picture works best (PNG, JPEG, WebP or GIF). Large pictures are shrunk automatically.</div>
+      <div className="flex gap-2"><label className={`inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-sm cursor-pointer hover:border-primary ${busy ? "opacity-50 pointer-events-none" : ""}`}>{logo ? "Replace logo" : "Upload logo"}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} /></label>
+        {logo && <Button variant="ghost" onClick={remove} disabled={busy}>Remove</Button>}</div>
+    </div></Card>);
+}
+
 export function CompanyProfile() {
   const c = useLoad(() => api("/sysadmin/company/"), []);
   const [v, setV] = useState<Record<string, any>>({}); const [busy, setBusy] = useState(false);
@@ -213,6 +250,7 @@ export function CompanyProfile() {
     <Card className="p-5"><h3 className="font-medium mb-3">Identity</h3>
       <div className="grid gap-4 md:grid-cols-2">{F("name", "Company name (shown in the app)")}{F("legal_name", "Registered legal name")}
         {F("tin", "TIN")}{F("vat_number", "VAT registration no.")}{F("registration_no", "Trade licence / registration no.")}</div></Card>
+    <CompanyLogo logo={c.data.logo} reload={c.reload} />
     <Card className="p-5"><h3 className="font-medium mb-3">Contact & address</h3>
       <div className="grid gap-4 md:grid-cols-2">{F("address", "Address", true)}{F("city", "City")}{F("country", "Country")}{F("phone", "Phone")}{F("email", "Email")}{F("website", "Website", true)}</div></Card>
     <Card className="p-5"><h3 className="font-medium mb-3">Defaults</h3>
@@ -247,26 +285,34 @@ function Audit() {
   </div>);
 }
 
-/* ------------------------------------------------------------------ companies (head office only) */
+/* ------------------------------------------------------------------ companies (platform owner only) */
 const MODS: [string, string][] = [["properties", "Properties"], ["leasing", "Leasing"], ["billing", "Billing"], ["accounting", "Accounting"], ["construction", "Construction"], ["hotel", "Hotel"], ["utilities", "Utilities"], ["maintenance", "Maintenance"], ["procurement", "Procurement"], ["sms", "SMS"], ["portals", "Portals"], ["hr", "Human resources"]];
-function Companies() {
+export function Companies() {
   const list = useLoad(() => api("/sysadmin/companies/"), []);
-  const [form, setForm] = useState<any>(null); const [mods, setMods] = useState<any>(null);
+  const [form, setForm] = useState<any>(null); const [mods, setMods] = useState<any>(null); const [adm, setAdm] = useState<any>(null);
+  const open = (c: any) => { setCompany(c.id); window.location.href = "/"; };
   return (<div>
-    <div className="flex items-start justify-between gap-3 mb-3"><div className="text-sm text-muted max-w-3xl">Each company is completely separate: its own users, properties, buildings, books and documents. Everything else (properties, buildings, floors, units…) lives <b>under</b> a company. A user belongs to one company and sees only that company’s data. Only head-office administrators see this tab.</div>
+    <div className="flex items-start justify-between gap-3 mb-3"><div className="text-sm text-muted max-w-3xl">You are the platform owner: you create every company, choose which modules it may use and create its administrators. Each company is completely separate (its own users, properties, books and documents). <b>Open</b> lets you work inside a company; the company administrators run their company day to day.</div>
       <Button onClick={() => setForm({})}><Plus size={15} />New company</Button></div>
     <ErrorBox msg={list.error} />
-    <Card><Table head={["Company", "Code", "Currency", "Users", "Modules", "Status", ""]} empty={!list.loading && !list.data?.length ? "None" : ""}>
-      {list.data?.map((c: any) => <tr key={c.id}><Td className="font-medium">{c.name}{c.is_demo && <Badge tone="amber">demo</Badge>}</Td><Td>{c.slug}</Td><Td>{c.default_currency}</Td><Td className="num">{c.users}</Td>
+    <Card><Table head={["Company", "Code", "Currency", "Administrators", "Users", "Modules", "Status", ""]} empty={!list.loading && !list.data?.length ? "No company yet. Create the first one." : ""}>
+      {list.data?.map((c: any) => <tr key={c.id}><Td className="font-medium">{c.name}{c.is_demo && <Badge tone="amber">demo</Badge>}</Td><Td>{c.slug}</Td><Td>{c.default_currency}</Td>
+        <Td className="text-xs">{c.admins?.length ? c.admins.join(", ") : <span className="text-danger">none</span>}</Td><Td className="num">{c.users}</Td>
         <Td className="text-xs">{c.modules.length} of {MODS.length}</Td><Td><Badge tone={c.is_active ? "green" : "gray"}>{c.is_active ? "Active" : "Switched off"}</Badge></Td>
-        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setMods(c)}>Modules</Button>
+        <Td><div className="flex gap-1.5 justify-end whitespace-nowrap"><Button small onClick={() => open(c)} disabled={!c.is_active}>Open</Button>
+          <Button small variant="ghost" onClick={() => setAdm(c)}>Add administrator</Button>
+          <Button small variant="ghost" onClick={() => setMods(c)}>Modules</Button>
           <Button small variant="ghost" onClick={() => act(() => api(`/sysadmin/companies/${c.id}/`, { method: "PATCH", body: { is_active: !c.is_active } }), list.reload)}>{c.is_active ? "Switch off" : "Switch on"}</Button></div></Td></tr>)}</Table></Card>
     {form && <FormModal title="New company" wide onClose={() => setForm(null)} fields={[
       { k: "name", label: "Company name", required: true }, { k: "slug", label: "Company code (letters, numbers, dashes)", hint: "Empty = made from the name." },
       { k: "default_currency", label: "Currency (3 letters)", def: "ETB" }, { k: "default_language", label: "Language", type: "select", options: [["en", "English"], ["am", "አማርኛ"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]], def: "en" },
-      { k: "admin_username", label: "Administrator username", required: true }, { k: "admin_password", label: "Administrator temporary password", required: true },
+      { k: "admin_username", label: "First administrator username", required: true }, { k: "admin_password", label: "Administrator temporary password", required: true },
       { k: "fy_start", label: "First fiscal year (e.g. 2026)", def: String(new Date().getFullYear()) }]}
       onSubmit={async (v) => { await api("/sysadmin/companies/", { method: "POST", body: { ...v, fy_start: v.fy_start ? `${v.fy_start}-01-01` : undefined } }); list.reload(); }} />}
+    {adm && <FormModal title={`New administrator for ${adm.name}`} onClose={() => setAdm(null)} fields={[
+      { k: "username", label: "Username", required: true }, { k: "password", label: "Temporary password", required: true },
+      { k: "first_name", label: "First name" }, { k: "last_name", label: "Last name" }, { k: "email", label: "Email", type: "email" }]}
+      onSubmit={async (v) => { await api("/users/", { method: "POST", body: { ...v, role: "company_admin", company: adm.id } }); list.reload(); }} />}
     {mods && <FormModal title={`Modules for ${mods.name}`} onClose={() => setMods(null)} initial={Object.fromEntries(MODS.map(([k]) => [k, mods.modules.includes(k)]))}
       fields={MODS.map(([k, l]) => ({ k, label: l, type: "checkbox" as const }))}
       onSubmit={async (v) => { await api(`/sysadmin/companies/${mods.id}/`, { method: "PATCH", body: { modules: MODS.map(([k]) => k).filter((k) => v[k]) } }); list.reload(); }} />}
@@ -278,7 +324,7 @@ export default function SystemAdmin() {
   const { user } = useApp();
   const [tab, setTab] = useState(() => new URLSearchParams(location.search).get("tab") || "overview");
   if (user?.role !== "company_admin") return <ErrorBox msg="Only the company administrator can open System Administration." />;
-  const tabs = TABS.filter(([k]) => k !== "companies" || user?.can_manage_companies);
+  const tabs = TABS.filter(([k]) => (k !== "companies" && k !== "appearance") || user?.is_platform_owner);
   return (<div>
     <PageHeader title="System Administration" />
     <Tabs tabs={tabs} value={tab} onChange={setTab} />
@@ -289,7 +335,8 @@ export default function SystemAdmin() {
     {tab === "approvals" && <ApprovalsList />}
     {tab === "settings" && <Settings />}
     {tab === "company" && <CompanyProfile />}
-    {tab === "companies" && user?.can_manage_companies && <Companies />}
+    {tab === "companies" && user?.is_platform_owner && <Companies />}
+    {tab === "appearance" && user?.is_platform_owner && <AppearanceEditor />}
     {tab === "audit" && <Audit />}
     {tab === "demo" && <Demo />}
   </div>);

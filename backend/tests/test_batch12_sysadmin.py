@@ -114,14 +114,12 @@ def test_settings_footer_and_security(org, api, cashier):
     assert s["ui.sidebar_default"]["value"] == "collapsed" and "{year}" in s["brand.footer_left"]["value"]
     assert api.patch(BASE + "/settings/", {"values": {"brand.footer_right": "Alpha Malls PLC", "security.idle_timeout_minutes": 15, "brand.primary_color": "#0f9d58"}}, format="json").status_code == 200
     me = client_for(cashier).get("/api/v1/me/").data["settings"]
-    assert me["brand.footer_right"] == "Alpha Malls PLC" and me["security.idle_timeout_minutes"] == 15 and "security.password_min_length" not in me
+    assert me["brand.footer_right"] == "Alpha Malls PLC" and me["security.idle_timeout_minutes"] == 15
     for bad in ({"brand.primary_color": "green"}, {"security.idle_timeout_minutes": 99999}, {"ui.sidebar_default": "half"}, {"nope": 1}, {"brand.footer_enabled": "yes"}):
         assert api.patch(BASE + "/settings/", {"values": bad}, format="json").status_code == 400, bad
-    # password length is a company setting
-    api.patch(BASE + "/settings/", {"values": {"security.password_min_length": 14}}, format="json")
-    r = api.post("/api/v1/users/", {"username": "pw1", "password": "Str0ng-Pass-9", "role": "auditor"}, format="json")
-    assert r.status_code == 400 and "14" in str(r.data)
-    assert api.post("/api/v1/users/", {"username": "pw1", "password": "Str0ng-Pass-99177", "role": "auditor"}, format="json").status_code == 201
+    # passwords have no length or character rules, for any user
+    assert api.post("/api/v1/users/", {"username": "pw1", "password": "1", "role": "auditor"}, format="json").status_code == 201
+    assert api.post("/api/v1/users/", {"username": "pw2", "password": "abc", "role": "auditor"}, format="json").status_code == 201
     assert AuditLog.objects.filter(organization=org, action="settings.update").exists()
 
 

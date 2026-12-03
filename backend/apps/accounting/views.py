@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.core.exceptions import ValidationError
+from apps.core.exceptions import DomainError
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -9,7 +10,7 @@ from rest_framework.views import APIView
 
 from apps.core.api import OrgScopedViewSet
 from apps.core.models import Role
-from apps.core.permissions import ModuleLicensed, OrgRolePermission
+from apps.core.permissions import FINANCE_READ, ModuleLicensed, OrgRolePermission
 
 from . import rules
 from . import serializers as s
@@ -58,6 +59,7 @@ class FiscalYearViewSet(_Logged):
     kind = "fiscal_year"
     queryset = FiscalYear.objects.all()
     serializer_class = s.FiscalYearSerializer
+    action_roles = {"update": (Role.FINANCE_MANAGER,), "partial_update": (Role.FINANCE_MANAGER,), "destroy": (Role.FINANCE_MANAGER,)}
 
     def perform_create(self, serializer):
         super().perform_create(serializer)
@@ -92,6 +94,7 @@ class AccountMappingViewSet(_Fin):
     """Default accounts (e.g. 'tenant_receivable'). Changes affect future postings only and are written to the configuration history."""
     queryset = AccountMapping.objects.select_related("account")
     serializer_class = s.AccountMappingSerializer
+    read_roles = FINANCE_READ
 
     def perform_create(self, serializer):
         d = serializer.validated_data
@@ -132,6 +135,7 @@ class PostingRuleViewSet(viewsets.ModelViewSet):
     serializer_class = s.PostingRuleSerializer
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "accounting"
+    read_roles = FINANCE_READ
     write_roles = rules.AUTHORS
     action_roles = {"approve": rules.APPROVERS, "reject": rules.APPROVERS, "retire": rules.APPROVERS}
     filterset_fields = ["event", "status"]
@@ -156,7 +160,12 @@ class PostingRuleViewSet(viewsets.ModelViewSet):
         return Response(s.PostingRuleSerializer(r).data, status=201)
 
     def update(self, request, *a, **k):
-        r = rules.update_rule(self.get_object(), request.user, **self._payload(request.data))
+        d = request.data
+        kw = self._payload(d)
+        for k in ("effective_from", "effective_to"):
+            if k not in d:
+                kw.pop(k)                                   # not sent: keep the stored date
+        r = rules.update_rule(self.get_object(), request.user, **kw)
         return Response(s.PostingRuleSerializer(r).data)
 
     partial_update = update
@@ -205,6 +214,7 @@ class PostingRuleViewSet(viewsets.ModelViewSet):
 class _OrgAPI(APIView):
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "accounting"
+    read_roles = FINANCE_READ
     write_roles = FIN
 
 
@@ -232,6 +242,14 @@ class AccountingSettingsView(_OrgAPI):
         before = s.AccountingSettingsSerializer(st).data
         ser = s.AccountingSettingsSerializer(st, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
+        vd = ser.validated_data
+        org = st.organization
+        if "prices_include_tax" in vd and vd["prices_include_tax"] != st.prices_include_tax:
+            from apps.billing.models import Invoice
+            if Invoice.objects.filter(organization=org).exists() or JournalEntry.objects.filter(organization=org, status="posted").exists():
+                raise AccountingError("'Prices include tax' cannot be changed after invoices or journals have been posted: old and new documents would be calculated differently.")
+        if vd.get("require_rule_approval") is False and st.require_rule_approval and request.user.role != Role.COMPANY_ADMIN and not request.user.is_superuser:
+            raise AccountingError("Only the company administrator can switch off the approval of posting-rule changes.")
         new_method = ser.validated_data.get("inventory_valuation")
         ser.save()
         if new_method == "fifo" and before["inventory_valuation"] != "fifo":
@@ -239,6 +257,18 @@ class AccountingSettingsView(_OrgAPI):
             reseed_layers(st.organization)  # existing stock becomes opening FIFO layers; only future movements are layered by receipt
         rules.log_change(st.organization, request.user, "settings", "Accounting settings", "update", dict(before), dict(ser.data))
         return Response(ser.data)
+
+
+class WithholdingSuggestionView(_OrgAPI):
+    """Suggested withholding for an amount (excluding VAT), from the company's own withholding rates and thresholds."""
+    def get(self, request):
+        from .tax import suggest_withholding
+        try:
+            base, on = services.D(request.query_params.get("base", "0")), _date(request.query_params.get("date"))
+        except Exception:
+            raise AccountingError("Give a base amount and a date (YYYY-MM-DD).")
+        r = suggest_withholding(request.user.organization, base, on, request.query_params.get("code") or None)
+        return Response({"amount": r["amount"], "rate_percent": r["rate"].rate_percent if r["rate"] else None, "code": r["rate"].code if r["rate"] else None, "note": r["reason"]})
 
 
 class SetupStatusView(_OrgAPI):
@@ -261,6 +291,7 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
     serializer_class = s.JournalEntrySerializer
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "accounting"
+    read_roles = FINANCE_READ
     write_roles = FIN
     filterset_fields = ["status", "source_type"]
     search_fields = ["number", "memo"]
@@ -272,13 +303,26 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
 
     @action(detail=True, methods=["post"], url_path="post")
     def post_journal(self, request, pk=None):
-        entry = services.post_entry(self.get_object(), request.user)
+        from apps.core.approvals import gate
+        entry = self.get_object()
+        if entry.source_type in ("", "manual"):                          # a hand-written journal obeys the same approval limit as a cash payment
+            from django.db.models import Sum
+            total = entry.lines.aggregate(s=Sum("debit"))["s"] or 0
+            blocked = gate(request, "general.payment", f"journal:{entry.pk}", total, f"Manual journal {entry.memo or entry.pk}".strip())
+            if blocked:
+                return blocked
+        entry = services.post_entry(entry, request.user)
         return Response(s.JournalEntrySerializer(entry, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
     def reverse(self, request, pk=None):
         d = request.data.get("date")
-        rev = services.reverse_entry(self.get_object(), request.user, date=date.fromisoformat(d) if d else None,
+        entry = self.get_object()
+        # Journals created by a document (invoice, receipt, bill, payroll, asset...) are corrected through that document
+        # (credit note, return, cancellation); reversing only the journal would leave the document showing a balance that no longer exists.
+        if entry.source_type not in ("", "manual", "opening", "year_end", "import"):
+            raise DomainError("This journal was created by a document (%s). Correct it from that document (credit note, return, cancellation); reversing only the journal would leave the document out of step with the ledger." % entry.source_type)
+        rev = services.reverse_entry(entry, request.user, date=date.fromisoformat(d) if d else None,
                                      memo=request.data.get("memo", ""))
         return Response(s.JournalEntrySerializer(rev, context={"request": request}).data, status=201)
 
@@ -286,6 +330,7 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
 class _Report(APIView):
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "accounting"
+    read_roles = FINANCE_READ
 
     def _org(self, request):
         if not request.user.organization_id:
@@ -325,7 +370,7 @@ class GeneralTransactionView(_OrgAPI):
         from apps.properties.models import Building, Floor
         from apps.core.approvals import gate
         d, org = request.data, request.user.organization
-        if d.get("kind") in ("payment", "expense"):
+        if d.get("kind") in ("payment", "expense", "transfer"):          # money leaving or moving: the same approval limit applies to every route
             blocked = gate(request, "general.payment", f"cash:{d.get('kind')}:{d.get('reference') or d.get('memo', '')}", d.get("amount", 0), f"{d.get('kind', '').title()}: {d.get('memo', '')}".strip(": "))
             if blocked:
                 return blocked

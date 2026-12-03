@@ -120,7 +120,7 @@ def test_statement_and_aging(org, vat, tenant, active_lease):
     assert [r["type"] for r in st["rows"]] == ["Invoice", "Payment"] and st["closing_balance"] == D("7075.00")
     ag = bill.aging(org, date(2026, 2, 20))  # due 6 Jan -> 45 days past due
     assert ag["rows"][0]["31_60"] == D("7075.00") and ag["totals"]["total"] == D("7075.00")
-    assert bill.aging(org, date(2026, 1, 3))["rows"][0]["current"] == D("7075.00")
+    assert bill.aging(org, date(2026, 1, 3))["rows"][0]["current"] == D("12075.00")  # as of 3 Jan the 10 Jan payment has not happened yet
 
 
 def test_billing_invoice_blocked_in_closed_period(org, vat, active_lease):

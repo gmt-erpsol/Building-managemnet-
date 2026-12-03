@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounting import rules
 from apps.accounting import services as acc
 from apps.accounting.services import D, ZERO
-from apps.accounting.tax import calc_tax, tax_account
+from apps.accounting.tax import calc_tax, price_split, tax_account
 from apps.core.exceptions import DomainError
 from apps.core.models import record_audit
 from apps.core.numbering import next_number
@@ -67,10 +67,17 @@ def create_reservation(*, hotel, guest, room_type, check_in, check_out, rate=Non
 
 
 @transaction.atomic
-def cancel_reservation(res: Reservation, user=None, no_show=False) -> Reservation:
+def cancel_reservation(res: Reservation, user=None, no_show=False, deposit=None, method="cash", on=None) -> Reservation:
+    """Cancel a reservation that has not checked in. A deposit held must be dealt with: `deposit="refund"` gives it back (by `method`),
+    `deposit="forfeit"` keeps it as income according to the hotel's cancellation policy."""
     res = Reservation.objects.get(pk=res.pk)
     if res.status != Reservation.Status.RESERVED:
         raise DomainError("Only reservations that have not checked in can be cancelled.")
+    held = folio(res)["deposit_balance"]
+    if held > 0:
+        if deposit not in ("refund", "forfeit"):
+            raise DomainError(f"A deposit of {held} is held for this reservation. Choose what happens to it: refund it to the guest or forfeit it (cancellation policy).")
+        take_payment(res, held, method, on or Date.today(), kind=deposit, user=user)
     res.status = Reservation.Status.NO_SHOW if no_show else Reservation.Status.CANCELLED
     res.save(update_fields=["status"])
     record_audit(user, "reservation.no_show" if no_show else "reservation.cancel", res)
@@ -93,10 +100,9 @@ def add_charge(res: Reservation, kind, description, amount, date, user=None) -> 
     org = res.organization
     if res.status not in (Reservation.Status.CHECKED_IN, Reservation.Status.RESERVED):
         raise DomainError("Charges can only be posted to open reservations.")
-    net = D(amount)
-    if net <= 0:
+    if D(amount) <= 0:
         raise DomainError("Charge amount must be greater than zero.")
-    tax, rate = calc_tax(org, net, date)
+    net, tax, rate = price_split(org, amount, date)       # the same tax rules as rent invoices: honours "prices include tax"
     ch = FolioCharge.objects.create(organization=org, reservation=res, date=date, kind=kind, description=description,
                                     amount=net, tax_amount=tax)
     comps = [{"role": "receivable", "amount": net + tax, "description": res.number},
@@ -117,12 +123,11 @@ def give_discount(res: Reservation, amount, reason, date, user=None):
     """Reduce a guest's bill. `amount` is net of tax; the tax on it is reversed too. Cannot exceed what is still owed."""
     from .models import FolioDiscount
     org = res.organization
-    net = D(amount)
-    if net <= 0:
+    if D(amount) <= 0:
         raise DomainError("Discount must be greater than zero.")
     if not (reason or "").strip():
         raise DomainError("A reason is required for a discount.")
-    tax, rate = calc_tax(org, net, date)
+    net, tax, rate = price_split(org, amount, date)
     if net + tax > folio(res)["balance_due"]:
         raise DomainError("The discount is more than the balance still due on this folio.")
     d = FolioDiscount.objects.create(organization=org, reservation=res, date=date, reason=reason.strip(), amount=net, tax_amount=tax)
@@ -150,6 +155,10 @@ def take_payment(res: Reservation, amount, method, date, kind="payment", referen
         if amount > folio(res)["deposit_balance"]:
             raise DomainError("Refund exceeds the deposit held.")
         event, comps = "hotel.refund", [{"role": "deposit", "amount": amount}, {"role": "settlement", "amount": amount, "account": pay_acct}]
+    elif kind == "forfeit":
+        if amount > folio(res)["deposit_balance"]:
+            raise DomainError("Forfeit exceeds the deposit held.")
+        event, comps = "hotel.deposit.forfeit", [{"role": "deposit", "amount": amount}, {"role": "income", "amount": amount}]
     elif kind == "deposit":
         event, comps = "hotel.deposit", [{"role": "settlement", "amount": amount, "account": pay_acct}, {"role": "deposit", "amount": amount}]
     else:
@@ -170,7 +179,7 @@ def folio(res: Reservation):
     charges = sum((c.amount + c.tax_amount for c in ch), ZERO) - sum((d.amount + d.tax_amount for d in res.discounts.all()), ZERO)
     paid = sum((p.amount for p in pays if p.kind == "payment"), ZERO)
     dep = sum((p.amount for p in pays if p.kind == "deposit"), ZERO)
-    refunds = sum((p.amount for p in pays if p.kind == "refund"), ZERO)
+    refunds = sum((p.amount for p in pays if p.kind in ("refund", "forfeit")), ZERO)
     deposit_balance = dep - refunds - res.deposit_applied
     return {"charges_total": charges, "paid": paid, "deposits": dep, "refunds": refunds,
             "deposit_applied": res.deposit_applied, "deposit_balance": deposit_balance,
@@ -335,14 +344,13 @@ def record_outlet_sale(outlet: Outlet, amount, method, date, description="", use
     """Cash / bank sale at a cafe, restaurant or service outlet. Posted through the 'outlet.sale' rule (default: Dr cash or bank / Cr the
     outlet's revenue account / Cr tax payable). The outlet's building, floor and cost centre become ledger dimensions."""
     org = outlet.organization
-    net = D(amount)
-    if net <= 0:
+    if D(amount) <= 0:
         raise DomainError("Sale amount must be greater than zero.")
     if method not in ("cash", "bank_transfer", "cheque", "card"):
         raise DomainError("Payment method must be cash, bank_transfer, cheque or card.")
     if not outlet.is_active:
         raise DomainError("This outlet is not active.")
-    tax, rate = calc_tax(org, net, date, applicable=vat)
+    net, tax, rate = price_split(org, amount, date, applicable=vat)
     number = next_number(org, OutletSale, "number", "OSL", date.year)
     sale = OutletSale.objects.create(organization=org, number=number, outlet=outlet, date=date, description=description, amount=net, tax_amount=tax, method=method,
                                      created_by=user if getattr(user, "pk", None) else None)

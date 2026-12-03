@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer } from "lucide-react";
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown } from "lucide-react";
 import { FooterBar, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
-import { api, fetchAll } from "./api";
+import { api, fetchAll, setCompany } from "./api";
 import { useScope } from "./scope";
 import { useApp } from "./auth";
 import { LANGS } from "./i18n";
@@ -132,7 +132,9 @@ export default function Layout() {
   const [pal, setPal] = useState(false); const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const loc = useLocation(); const navigate = useNavigate(); const { buildingId, setBuildingId } = useScope();
-  const blds = useLoad(() => fetchAll("/buildings/"), []);
+  // the platform owner with no company open sees only the platform console (companies, administrators, appearance)
+  const platformMode = !!user?.is_platform_owner && !user?.acting_company;
+  const blds = useLoad(() => (platformMode ? Promise.resolve([]) : fetchAll("/buildings/")), [platformMode]);
   // a remembered building that no longer exists (new database, other company) must not silently hide every record
   useEffect(() => { if (buildingId && blds.data && !blds.data.some((b: any) => String(b.id) === buildingId)) setBuildingId(""); }, [blds.data, buildingId]);  // eslint-disable-line
 
@@ -148,6 +150,13 @@ export default function Layout() {
   const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem("tv_nav_collapsed", c ? "0" : "1"); return !c; });
 
   const groups = useMemo(() => {
+    const platform: { title: string; items: Item[] } = { title: "Platform", items: [
+      { to: platformMode ? "/" : "/platform", label: "Platform home", icon: Crown, module: "" },
+      { to: "/companies", label: "Companies", icon: Building2, module: "" },
+      { to: "/users", label: "Company administrators", icon: UserCog, module: "" },
+      { to: "/appearance", label: "Appearance", icon: PaletteIcon, module: "" },
+      { to: "/account", label: "My account", icon: KeyRound, module: "" }] };
+    if (platformMode) return [platform];
     const g: { title: string; items: Item[] }[] = [
       { title: "", items: [{ to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, module: "" }] },
       { title: t("nav.company"), items: [
@@ -188,22 +197,24 @@ export default function Layout() {
         { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
         { to: "/stock/entry", label: "Stock entry (GRN / GRIV)", icon: Plus, module: "procurement" },
         { to: "/stock-operations", label: t("nav.stockops"), icon: Package, module: "procurement" },
-        { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "accounting" }] },
+        { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "finance" },
+        { to: "/accounting/depreciation-setup", label: "Depreciation setup", icon: Landmark, module: "finance" }] },
       { title: t("nav.accounting"), items: [
         { to: "/construction-costing", label: t("nav.costing"), icon: Hammer, module: "construction" },
         { to: "/accounting/cash", label: t("nav.cash"), icon: BookOpen, module: "accounting" },
-        { to: "/accounting/setup", label: t("nav.setup"), icon: Settings2, module: "accounting" },
+        { to: "/accounting/setup", label: t("nav.setup"), icon: Settings2, module: "finance" },
         { to: "/accounting/chart", label: t("nav.chart"), icon: ListTree, module: "accounting" },
-        { to: "/accounting/journals", label: t("nav.journals"), icon: BookOpen, module: "accounting" },
-        { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "accounting" },
-        { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "accounting" },
-        { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "accounting" }] },
+        { to: "/accounting/journals", label: t("nav.journals"), icon: BookOpen, module: "finance" },
+        { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "finance" },
+        { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "finance" },
+        { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "finance" }] },
       { title: t("nav.system"), items: [
         ...(user?.role === "company_admin" ? [{ to: "/admin", label: t("nav.admin"), icon: ShieldCheck, module: "" }, { to: "/users", label: t("nav.users"), icon: UserCog, module: "" }] : []),
         { to: "/settings", label: t("nav.settings"), icon: Cog, module: "" }] },
     ];
-    return g.map((x) => ({ ...x, items: x.items.filter((i) => !i.module || has(i.module)) })).filter((x) => x.items.length);
-  }, [t, has, user]);
+    if (user?.is_platform_owner) g.push({ ...platform, items: platform.items.filter((i) => i.to !== "/platform" && i.to !== "/users") });
+    return g.map((x) => ({ ...x, items: x.items.filter((i) => !i.module || (i.module === "finance" ? has("accounting") && user?.finance_read !== false : has(i.module))) })).filter((x) => x.items.length);
+  }, [t, has, user, platformMode]);
 
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })));
   const here = flat.find((i) => (i.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(i.to)));
@@ -226,9 +237,9 @@ export default function Layout() {
               {!shut && <div className="space-y-0.5 mt-0.5">
                 {g.items.map((it) => (
                   <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={it.label}
-                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:bg-white/5 hover:text-white"}`}>
+                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
                     {({ isActive }) => (<>
-                      {isActive && <span className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r bg-[#d9b56f] shadow-[0_0_12px_#c49a55]" />}
+                      {isActive && <span className="nav-bar absolute -left-2 top-2 bottom-2 w-[3px] rounded-r" />}
                       <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{it.label}</span>}
                       {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{it.label}</span>}
                     </>)}
@@ -250,20 +261,26 @@ export default function Layout() {
       {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in">{sidebar}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 shrink-0 flex items-center gap-2 px-3 md:px-6 relative z-30">
+        {user?.default_password && <button onClick={() => navigate("/account")} className="shrink-0 bg-danger text-white text-xs font-medium px-3 py-1.5 text-center hover:brightness-110">
+          This account still uses the installation password (“admin”). Click here to change it now.</button>}
+        <header className="shell-head h-16 shrink-0 flex items-center gap-2 px-3 md:px-6 relative z-30">
           <button className="md:hidden p-2 rounded-xl hover:bg-surface2" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={20} /></button>
           <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">
-            <span className="hidden 2xl:inline truncate max-w-[12rem]">{user?.organization_name}</span>
+            <span className="hidden 2xl:inline truncate max-w-[12rem]">{platformMode ? "Platform" : user?.organization_name}</span>
             {here?.group && <><ChevronRight size={13} className="hidden 2xl:inline shrink-0" /><span className="hidden xl:inline truncate max-w-[10rem]">{here.group}</span></>}
             {here && <><ChevronRight size={13} className="hidden xl:inline shrink-0" /><span className="text-fg font-semibold text-base truncate" aria-current="page">{here.label}</span></>}
           </nav>
           <div className="shrink-0 flex items-center gap-1.5">
+            {user?.is_platform_owner && (user?.acting_company
+              ? <button onClick={() => { setCompany(null); window.location.href = "/"; }} title="Leave this company and return to the platform console" className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm text-primary font-medium">
+                  <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">Working in {user.organization_name}</span><span className="md:hidden">Platform</span></button>
+              : <span className="pill rounded-xl h-9 px-2.5 hidden md:flex items-center gap-1.5 text-sm text-muted"><Crown size={14} className="text-primary" />Platform owner</span>)}
             <button onClick={() => setPal(true)} aria-label="Search pages" title="Search (Ctrl K)" className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
               <Search size={16} /><span className="hidden 2xl:inline flex-1 text-left truncate">{t("nav.search")}</span><kbd className="hidden 2xl:inline text-[10px] border border-line rounded px-1">Ctrl K</kbd></button>
             {has("properties") && (blds.data?.length || 0) > 1 && <label className="hidden xl:flex items-center gap-1.5 text-sm pill rounded-xl h-9 px-2.5"><Building size={15} className="text-muted shrink-0" />
               <select aria-label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
                 <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{p.name}</option>)}</select></label>}
-            <QuickCreate has={has} nav={navigate} /><Bell_ nav={navigate} />
+            <QuickCreate has={has} nav={navigate} />{!platformMode && <Bell_ nav={navigate} />}
             <LangMenu lang={lang} setLang={setLang} label={t("common.language")} />
             <div className="hidden lg:block"><ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
             <button className="lg:hidden pill rounded-xl h-9 w-9 grid place-items-center" aria-label={t("common.theme")}
@@ -273,12 +290,25 @@ export default function Layout() {
                 <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-primary text-white grid place-items-center text-sm font-semibold">{(user?.username || "?")[0].toUpperCase()}</span>
                 <ChevronDown size={14} className="text-muted hidden xl:block mr-1" /></button>
               {menu && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">
-                <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{user?.username}</div><div className="text-xs text-muted capitalize">{(user?.role || "").replace(/_/g, " ")}</div></div>
+                <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{user?.username}</div><div className="text-xs text-muted capitalize">{user?.is_platform_owner ? "Platform owner" : (user?.role || "").replace(/_/g, " ")}</div></div>
+                <button role="menuitem" onClick={() => { navigate("/account"); setMenu(false); }} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><KeyRound size={15} />Change password</button>
                 <button role="menuitem" onClick={logout} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><LogOut size={15} />{t("common.logout")}</button></div>}
             </div>
           </div>
         </header>
-        <main id="main" className="flex-1 overflow-auto p-4 md:p-6"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <main id="main" className="flex-1 overflow-auto p-4 pb-16 md:p-6 md:pb-16"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
+          {/* which company this screen belongs to: bottom right, above the footer */}
+          {!platformMode && user?.organization_name && (
+            <div className="pointer-events-none absolute bottom-3 right-4 z-20 print:hidden" aria-label="Company">
+              <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface/95 backdrop-blur px-3 py-2 shadow-lg max-w-[16rem]">
+                {user.organization_logo
+                  ? <img src={user.organization_logo} alt="" className="h-7 w-7 shrink-0 rounded-full object-contain bg-white" />
+                  : <span className="h-7 w-7 shrink-0 grid place-items-center rounded-full bg-primary/15 text-primary"><Building size={15} /></span>}
+                <span className="truncate text-sm font-semibold text-primary" title={user.organization_name}>{user.organization_name}</span>
+              </div>
+            </div>)}
+        </div>
         <FooterBar s={user?.settings || {}} />
       </div>
       {pal && <Palette items={flat} onClose={() => setPal(false)} />}

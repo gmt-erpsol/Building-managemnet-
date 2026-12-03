@@ -43,10 +43,15 @@ def _guard(request, target, object_id, write):
         ent = ModuleEntitlement.objects.filter(organization_id=u.organization_id, module=module, enabled=True).first()
         if not ent or (ent.valid_until and ent.valid_until < date.today()):
             raise DomainError("This module is not licensed for your company.")
-        from .permissions import role_levels
+        from .permissions import FINANCE_READ, PAYABLES_READ, can_read, role_levels
         lvl = role_levels(u).get(module) if u.role != Role.COMPANY_ADMIN else None
         if lvl == "none" or (write and lvl == "read"):
             raise DomainError("You do not have permission for this module.")
+        narrow = FINANCE_READ if module == "accounting" else PAYABLES_READ if target in ("procurement.SupplierBill",) else None
+        if not can_read(u, module, narrow):                   # the same read rules as the screens: no document access the screen would refuse
+            raise DomainError("You do not have permission for this module.")
+        if write and u.role == Role.AUDITOR:
+            raise DomainError("Auditors can read documents but not add or remove them.")
     if target == "hr.Employee" and not u.is_superuser:       # personnel files are private to HR, finance, management and audit
         from apps.hr.views import HrReaders
         if not HrReaders().has_permission(request, None):
@@ -118,7 +123,9 @@ class AttachmentDetail(APIView):
 
     def delete(self, request, pk):
         a = self._get(request, pk)
-        _guard(request, a.target, a.object_id, write=True)
+        obj = _guard(request, a.target, a.object_id, write=True)
+        if a.target in ("accounting.JournalEntry", "billing.Invoice", "billing.Payment", "procurement.SupplierBill") and getattr(obj, "status", "draft") != "draft":
+            raise DomainError("Documents attached to posted accounting records are evidence and cannot be removed.")
         record_audit(request.user, "attachment.delete", a, target=a.target, object_id=a.object_id, name=a.original_name)
         a.file.delete(save=False)
         a.delete()

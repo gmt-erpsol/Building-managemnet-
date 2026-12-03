@@ -91,6 +91,7 @@ class TaxRate(OrgScopedModel):
     is_withholding = models.BooleanField(default=False)
     category = models.CharField(max_length=40, blank=True, help_text="Tax category, e.g. standard, exempt, zero_rated")
     is_inclusive = models.BooleanField(default=False, help_text="Prices entered include this tax")
+    threshold = models.DecimalField(max_digits=16, decimal_places=2, default=0, help_text="Withholding only: applies when the base (excluding VAT) is at least this amount")
     reporting_class = models.CharField(max_length=60, blank=True, help_text="Statutory report line this tax feeds")
 
     class Meta:
@@ -194,6 +195,8 @@ class AccountingSettings(OrgScopedModel):
     base_currency = models.CharField(max_length=3, default="ETB")
     tin = models.CharField("Company TIN", max_length=30, blank=True)
     prices_include_tax = models.BooleanField(default=False)
+    vat_mode = models.CharField(max_length=20, default="unset", choices=[("unset", "Not decided yet"), ("registered", "VAT-registered"), ("not_registered", "Not VAT-registered")],
+                                help_text="Invoicing is blocked until the company states whether it charges VAT (and, if so, a VAT rate exists)")
     seeded_events = models.JSONField(default=list, blank=True)
     setup_completed = models.BooleanField(default=False)
 

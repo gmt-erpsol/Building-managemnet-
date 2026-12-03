@@ -46,6 +46,7 @@ DEFAULT_CHART = [
     ("4700", "Penalty income", R, "penalty_income"),
     ("4900", "Other operating revenue", R, "other_revenue"),
     ("4950", "Gain on disposal of assets", R, "gain_on_disposal"),
+    ("4960", "Inventory gain (stock count surplus)", R, "stock_gain"),
     ("5000", "Utilities expense", X, "utilities_expense"),
     ("5100", "Security expense", X, None),
     ("5200", "Cleaning expense", X, None),
@@ -67,7 +68,7 @@ DEFAULT_CHART = [
 ]
 
 # accounts introduced after the first release; added to existing default charts when their code is free
-_LATE = {"withholding_receivable", "inventory_in_transit", "gain_on_disposal", "stock_adjustment_loss", "stock_damaged_expense",
+_LATE = {"stock_gain", "withholding_receivable", "inventory_in_transit", "gain_on_disposal", "stock_adjustment_loss", "stock_damaged_expense",
          "stock_expired_expense", "loss_on_disposal", "supplier_advances", "tenant_advances", "hotel_discounts", "cost_of_goods_sold",
          "salaries_payable", "paye_payable", "pension_payable", "salary_expense", "pension_expense"}
 

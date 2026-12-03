@@ -166,7 +166,7 @@ class ReservationViewSet(_Hotel):
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        r = services.cancel_reservation(self.get_object(), request.user, no_show=bool(request.data.get("no_show")))
+        r = services.cancel_reservation(self.get_object(), request.user, no_show=bool(request.data.get("no_show")), deposit=request.data.get("deposit"), method=request.data.get("method", "cash"))
         return Response(s.ReservationSerializer(r, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])

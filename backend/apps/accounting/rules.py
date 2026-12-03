@@ -68,6 +68,9 @@ EVENTS = {
     "hotel.refund": dict(module="hotel", label="Guest deposit refund",
         roles={"deposit": _r("Deposit released"), "settlement": _r("Cash or bank paid", True, "bank")},
         sample={"settlement": "400", "deposit": "400"}, required=["deposit"]),
+    "hotel.deposit.forfeit": dict(module="hotel", label="Guest deposit forfeited (cancellation / no-show)",
+        roles={"deposit": _r("Deposit released"), "income": _r("Forfeited deposit income")},
+        sample={"deposit": "400", "income": "400"}, required=["deposit"]),
     "hotel.deposit.apply": dict(module="hotel", label="Guest deposit applied to the folio",
         roles={"deposit": _r("Deposit used"), "receivable": _r("Folio settled")},
         sample={"deposit": "500", "receivable": "500"}, required=["deposit"]),
@@ -182,6 +185,7 @@ _DEFAULTS = [
     ("hotel.payment", "Hotel guest payment", {}, [(DR, "settlement", ""), (CR, "receivable", "guest_receivable")]),
     ("hotel.deposit", "Guest deposit received", {}, [(DR, "settlement", ""), (CR, "deposit", "guest_deposits")]),
     ("hotel.refund", "Guest deposit refund", {}, [(DR, "deposit", "guest_deposits"), (CR, "settlement", "")]),
+    ("hotel.deposit.forfeit", "Guest deposit forfeited", {}, [(DR, "deposit", "guest_deposits"), (CR, "income", "other_revenue")]),
     ("hotel.deposit.apply", "Guest deposit applied", {}, [(DR, "deposit", "guest_deposits"), (CR, "receivable", "guest_receivable")]),
     ("outlet.sale", "Outlet sale", {}, [(DR, "settlement", ""), (CR, "revenue", ""), (CR, "tax", "")]),
     ("purchase.receipt", "Goods received", {}, [(DR, "stock", "inventory"), (DR, "other", ""), (CR, "total", "accrued_expenses")]),
@@ -212,7 +216,7 @@ _DEFAULTS = [
     ("stock.return", "Material return from a construction project", {"purpose": "construction"}, [(DR, "value", "inventory"), (CR, "value", "construction_wip")]),
     ("stock.transfer.out", "Transfer out (to in-transit)", {}, [(DR, "value", "inventory_in_transit"), (CR, "value", "inventory")]),
     ("stock.transfer.in", "Transfer in (from in-transit)", {}, [(DR, "value", "inventory"), (CR, "value", "inventory_in_transit")]),
-    ("stock.adjust.gain", "Stock surplus", {}, [(DR, "value", "inventory"), (CR, "value", "maintenance_expense")]),
+    ("stock.adjust.gain", "Stock surplus", {}, [(DR, "value", "inventory"), (CR, "value", "stock_gain")]),
     ("stock.adjust.loss", "Stock shortage", {}, [(DR, "value", "stock_adjustment_loss"), (CR, "value", "inventory")]),
     ("stock.writeoff.damaged", "Damaged stock", {}, [(DR, "value", "stock_damaged_expense"), (CR, "value", "inventory")]),
     ("stock.writeoff.expired", "Expired stock", {}, [(DR, "value", "stock_expired_expense"), (CR, "value", "inventory")]),
@@ -579,8 +583,11 @@ def create_rule(org, user, *, event, name, lines, conditions=None, priority=0, e
     return r
 
 
+_UNSET = object()
+
+
 @transaction.atomic
-def update_rule(rule, user, *, name=None, lines=None, conditions=None, priority=None, effective_from=None, effective_to=None, description=None):
+def update_rule(rule, user, *, name=None, lines=None, conditions=None, priority=None, effective_from=_UNSET, effective_to=_UNSET, description=None):
     _need_role(user, AUTHORS, "change posting rules")
     rule = PostingRule.objects.select_for_update().get(pk=rule.pk)
     if rule.status not in ("draft", "rejected"):
@@ -594,7 +601,10 @@ def update_rule(rule, user, *, name=None, lines=None, conditions=None, priority=
         rule.conditions = _clean_conditions(rule.organization, conditions)
     if priority is not None:
         rule.priority = int(priority)
-    rule.effective_from, rule.effective_to = effective_from, effective_to
+    if effective_from is not _UNSET:                      # only change the dates when the request actually sent them
+        rule.effective_from = effective_from
+    if effective_to is not _UNSET:
+        rule.effective_to = effective_to
     rule.status = "draft"
     rule.save()
     if lines is not None:
@@ -738,5 +748,6 @@ def setup_status(org):
             "open_periods": AccountingPeriod.objects.filter(organization=org, is_closed=False).count(),
             "missing_default_accounts": missing, "active_rules": PostingRule.objects.filter(organization=org, status="active").count(),
             "pending_rules": PostingRule.objects.filter(organization=org, status="pending").count(), "invalid_rules": bad_rules,
+            "vat_mode": s.vat_mode, "vat_rate_set": TaxRate.objects.filter(organization=org, is_withholding=False).exists(),
             "settings": {"inventory_valuation": s.inventory_valuation, "require_rule_approval": s.require_rule_approval,
                          "require_capitalization_review": s.require_capitalization_review, "tin": s.tin, "setup_completed": s.setup_completed}}

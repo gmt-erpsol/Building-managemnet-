@@ -20,7 +20,8 @@ DEMO_STAFF = ["finance", "buyer", "tech", "store", "leasing", "reception"]
 # the company's own configuration survives a clear
 KEEP = {Organization, ModuleEntitlement, User, CustomRole, RolePermission, ApprovalPolicy, SystemSetting, AuditLog}
 WATCH = [("properties", "Building"), ("leasing", "Tenant"), ("leasing", "Lease"), ("billing", "Invoice"), ("hotel", "Hotel"), ("procurement", "Supplier"),
-         ("construction", "Project"), ("accounting", "JournalEntry"), ("assets", "FixedAsset")]
+         ("construction", "Project"), ("accounting", "JournalEntry"), ("assets", "FixedAsset"),
+         ("billing", "Payment"), ("hr", "Employee"), ("procurement", "StockItem"), ("procurement", "PurchaseOrder"), ("maintenance", "WorkOrder")]
 
 
 def counts(org):
@@ -87,15 +88,24 @@ def _clear(org, actor, confirm):
     if (confirm or "").strip() != CONFIRM:
         raise DomainError(f"Type {CONFIRM} exactly to confirm.")
     using = connection.alias
+    # Rows that reach the company only through a parent (invoice lines, journal lines...) are listed FIRST, while the parents still exist;
+    # otherwise deleting the parent first would leave them orphaned and the final constraint check would fail.
+    joined, direct = [], []
     for model in apps.get_models():
         if model in KEEP or model._meta.proxy or not model._meta.managed:
             continue
         path = _org_path(model)
-        if path:
-            qs = model.objects.filter(**{path: org.id})
-            if "__" in path:                                              # joined lookup: delete by primary key, not through the join
-                qs = model.objects.filter(pk__in=qs.values("pk"))
-            qs._raw_delete(using)
+        if not path:
+            continue
+        if "__" in path:
+            joined.append((model, list(model.objects.filter(**{path: org.id}).values_list("pk", flat=True))))
+        else:
+            direct.append((model, path))
+    for model, pks in joined:
+        for i in range(0, len(pks), 500):
+            model.objects.filter(pk__in=pks[i:i + 500])._raw_delete(using)
+    for model, path in direct:
+        model.objects.filter(**{path: org.id})._raw_delete(using)
     # demo logins: the sample staff and every portal login (never the person doing this, never a company administrator)
     names = [n for n in DEMO_STAFF] + [f"{n}.{org.slug}" for n in DEMO_STAFF]
     doomed = User.objects.filter(organization=org).exclude(pk=actor.pk).exclude(role=Role.COMPANY_ADMIN)

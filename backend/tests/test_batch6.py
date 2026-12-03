@@ -131,7 +131,7 @@ def test_tax_over_api_and_roles(api, org, supplier):
 
 # ---------------- depreciation ----------------
 def mk(org, **kw):
-    base = dict(code="A1", name="Generator", cost="120000", life_months=12, in_service_date=date(2026, 1, 15))
+    base = dict(code="A1", name="Generator", cost="120000", life_months=12, in_service_date=date(2026, 1, 15), in_ledger=True)
     base.update(kw)
     return asv.register_asset(org, base.pop("code"), base.pop("name"), base.pop("cost"), base.pop("life_months"), base.pop("in_service_date"), **base)
 
@@ -204,7 +204,7 @@ def test_asset_from_capitalized_project_limits_to_capitalized_cost(org, mall):
 
 
 def test_assets_over_api(api, org, mall):
-    r = post(api, "/api/v1/assets/create/", {"code": "G1", "name": "Generator", "cost": "120000", "life_months": 12, "in_service_date": "2026-01-01",
+    r = post(api, "/api/v1/assets/create/", {"code": "G1", "name": "Generator", "cost": "120000", "life_months": 12, "in_service_date": "2026-01-01", "in_ledger": True,
                                                "property": mall.property.id})
     assert r.status_code == 201, r.data
     run = post(api, "/api/v1/assets/run/", {"as_of": "2026-02-28"})
@@ -212,6 +212,6 @@ def test_assets_over_api(api, org, mall):
     assert len(api.get(f"/api/v1/assets/{r.data['id']}/entries/").data) == 2
     reg = api.get("/api/v1/assets/register/").data
     assert D(str(reg["total_accumulated"])) == D("20000") and D(str(reg["total_nbv"])) == D("100000")
-    assert post(api, "/api/v1/assets/create/", {"code": "G1", "name": "dup", "cost": "1", "life_months": 1, "in_service_date": "2026-01-01"}).status_code == 400
+    assert post(api, "/api/v1/assets/create/", {"code": "G1", "name": "dup", "cost": "1", "life_months": 1, "in_service_date": "2026-01-01", "in_ledger": True}).status_code == 400
     cashier = client_for(make_user(org, Role.CASHIER, "cash7"))
     assert post(cashier, "/api/v1/assets/run/", {}).status_code == 403

@@ -279,6 +279,7 @@ class CompanyView(Admin):
         from .models import Language
         d = {k: getattr(org, k) for k in COMPANY_FIELDS}
         d["slug"] = org.slug
+        d["logo"] = org.logo
         d["languages"] = [[c, l] for c, l in Language.choices]
         return d
 
@@ -305,6 +306,44 @@ class CompanyView(Admin):
         if changes:
             record_audit(request.user, "company.update", None, organization=org, changes=changes)
         return Response(self._out(org))
+
+
+LOGO_MAX_BYTES = 300 * 1024
+_LOGO_MAGIC = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/gif": b"GIF8", "image/webp": b"RIFF"}
+
+
+class CompanyLogoView(Admin):
+    """Upload (PUT {logo: data URL}) or remove (DELETE) the company logo. Only small raster images: PNG, JPEG, WebP or GIF, up to 300 KB
+    (SVG is refused because it can carry scripts)."""
+
+    def put(self, request):
+        import base64
+        import binascii
+        data = request.data.get("logo") or ""
+        head, _, body = data.partition(",")
+        mime = head[5:].split(";")[0] if head.startswith("data:") and ";base64" in head else ""
+        if mime not in _LOGO_MAGIC:
+            raise DomainError("The logo must be a PNG, JPEG, WebP or GIF picture.")
+        try:
+            raw = base64.b64decode(body, validate=True)
+        except (binascii.Error, ValueError):
+            raise DomainError("The logo file could not be read.")
+        if len(raw) > LOGO_MAX_BYTES:
+            raise DomainError("The logo is too large (%d KB). Use a picture of at most 300 KB." % (len(raw) // 1024))
+        if not raw.startswith(_LOGO_MAGIC[mime]) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+            raise DomainError("The file is not really a %s picture." % mime.split("/")[1].upper())
+        org = _org(request)
+        org.logo = data
+        org.save(update_fields=["logo"])
+        record_audit(request.user, "company.logo", None, organization=org, size=len(raw))
+        return Response({"logo": org.logo})
+
+    def delete(self, request):
+        org = _org(request)
+        org.logo = ""
+        org.save(update_fields=["logo"])
+        record_audit(request.user, "company.logo.remove", None, organization=org)
+        return Response({"logo": ""})
 
 
 class SettingsView(Admin):

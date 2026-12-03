@@ -65,7 +65,7 @@ class AttendanceSerializer(OrgModelSerializer):
 class BracketSerializer(serializers.ModelSerializer):
     class Meta:
         model = TaxBracket
-        fields = ["lower", "rate", "deduction"]
+        fields = ["lower", "rate", "deduction", "effective_from", "is_default"]
 
 
 class LineSerializer(serializers.ModelSerializer):
@@ -76,6 +76,7 @@ class LineSerializer(serializers.ModelSerializer):
 
 class RunSerializer(serializers.ModelSerializer):
     employees = serializers.SerializerMethodField()
+    warnings = serializers.SerializerMethodField()
 
     class Meta:
         model = PayrollRun
@@ -83,3 +84,12 @@ class RunSerializer(serializers.ModelSerializer):
 
     def get_employees(self, r):
         return r.lines.count()
+
+    def get_warnings(self, r):
+        from calendar import monthrange
+        from datetime import date
+        from .services import table_warnings
+        out = [f"{x['employee_no']} {x['name']} was left out: {x['reason']}" for x in (r.skipped or [])]
+        if r.status == "draft":
+            out += table_warnings(r.organization, date(r.year, r.month, monthrange(r.year, r.month)[1]))
+        return out

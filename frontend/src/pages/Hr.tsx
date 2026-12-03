@@ -138,6 +138,7 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
   return (<Modal title={r ? `Payroll ${MONTHS[r.month - 1]} ${r.year} · ${r.status}` : "Payroll"} onClose={onClose} wide>
     <ErrorBox msg={d.error} />
     {r && <div className="space-y-3">
+      {(r.warnings || []).map((w: string, i: number) => <div key={i} className="text-sm rounded-lg bg-warning/10 text-warning px-3 py-2 border border-warning/30">{w}</div>)}
       <div className="overflow-x-auto"><Table head={["Employee", "Basic", "Allowances", "Overtime", "Gross", "Income tax", "Pension", "Other ded.", "Net pay", ""]}>
         {r.lines.map((l: any) => <tr key={l.id}><Td className="font-medium">{l.employee_no} · {l.employee_name}</Td><Td className="num">{money(l.basic)}</Td>
           <Td className="num">{money(Number(l.allowance_taxable) + Number(l.allowance_nontaxable))}</Td><Td className="num">{money(l.overtime)}</Td><Td className="num">{money(l.gross)}</Td>
@@ -161,15 +162,17 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
 
 function TaxTable() {
   const d = useLoad(() => api("/hr/tax-brackets/"), []);
-  const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState("");
+  const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(""); const [eff, setEff] = useState("");
   const cur = rows || d.data || [];
   const set = (i: number, k: string, v: string) => setRows(cur.map((r: any, j: number) => (j === i ? { ...r, [k]: v } : r)));
   return (<div className="max-w-3xl"><div className="text-sm text-muted mb-3">Monthly income-tax table: tax = taxable pay × rate − deduction, using the highest bracket whose lower limit the pay reaches. The values shown are a starting point only: <b>have your accountant confirm them against the current law before running a real payroll.</b> Pension percentages are under System Administration → Settings → Payroll.</div>
     <ErrorBox msg={err || d.error} />
+    <div className="text-sm mb-2">Table in force today: effective from <b>{d.data?.[0]?.effective_from || "—"}</b>{d.data?.[0]?.is_default && <span className="ml-2 text-warning">· built-in starting table, not yet confirmed</span>}. Payroll always reads the table saved here: a draft payroll is recalculated from it when approved, and an older month keeps the table that applied to it.</div>
     <Card><Table head={["Pay from", "Rate %", "Deduction"]}>{cur.map((r: any, i: number) => <tr key={i}>
       <Td><input className="tv-input w-32" value={r.lower} onChange={(e) => set(i, "lower", e.target.value)} /></Td><Td><input className="tv-input w-24" value={r.rate} onChange={(e) => set(i, "rate", e.target.value)} /></Td>
       <Td><input className="tv-input w-32" value={r.deduction} onChange={(e) => set(i, "deduction", e.target.value)} /></Td></tr>)}</Table></Card>
-    <div className="flex gap-2 justify-end mt-3"><Button variant="ghost" onClick={() => setRows([...cur, { lower: "", rate: "", deduction: "0" }])}>Add bracket</Button>
+    <div className="flex gap-2 justify-end items-center mt-3"><label className="text-xs text-muted">New table effective from (empty = edit the table in force)</label><input type="date" className="tv-input w-40" value={eff} onChange={(e) => setEff(e.target.value)} />
+      <Button variant="ghost" onClick={() => setRows([...cur, { lower: "", rate: "", deduction: "0" }])}>Add bracket</Button>
       {rows && <Button variant="ghost" onClick={() => setRows(null)}>Undo</Button>}
-      <Button disabled={!rows} onClick={async () => { setErr(""); try { const n = await api("/hr/tax-brackets/", { method: "PUT", body: { brackets: cur } }); setRows(null); d.reload(); void n; } catch (e: any) { setErr(e.message); } }}>Save table</Button></div></div>);
+      <Button disabled={!rows} onClick={async () => { setErr(""); try { const n = await api("/hr/tax-brackets/", { method: "PUT", body: { brackets: cur.map((r: any) => ({ lower: r.lower, rate: r.rate, deduction: r.deduction })), effective_from: eff || undefined } }); setRows(null); d.reload(); void n; } catch (e: any) { setErr(e.message); } }}>Save table</Button></div></div>);
 }

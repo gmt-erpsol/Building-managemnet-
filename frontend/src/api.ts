@@ -2,13 +2,18 @@ const BASE = "/api/v1";
 let access = localStorage.getItem("tv_access");
 let refresh = localStorage.getItem("tv_refresh");
 
+/** The platform owner can open any company: the chosen company id is sent with every request (X-Company). */
+export const getCompany = () => localStorage.getItem("tv_company") || "";
+export function setCompany(id: string | number | null) { if (id) localStorage.setItem("tv_company", String(id)); else localStorage.removeItem("tv_company"); }
+const companyHeader = (): Record<string, string> => { const c = getCompany(); return c ? { "X-Company": c } : {}; };
+
 export const getToken = () => access;
 export function setTokens(a: string, r?: string) {
   access = a; localStorage.setItem("tv_access", a);
   if (r) { refresh = r; localStorage.setItem("tv_refresh", r); }
 }
 export function clearTokens() {
-  access = refresh = null; localStorage.removeItem("tv_access"); localStorage.removeItem("tv_refresh");
+  access = refresh = null; localStorage.removeItem("tv_access"); localStorage.removeItem("tv_refresh"); localStorage.removeItem("tv_company");
 }
 
 export class ApiError extends Error {
@@ -29,7 +34,7 @@ export function formatError(d: any): string {
 async function raw(path: string, opts: any) {
   return fetch(BASE + path, {
     method: opts.method || "GET",
-    headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+    headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader() },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
 }
@@ -72,10 +77,10 @@ export const money = (v: any) =>
 
 /** Download a file from an authenticated endpoint (exports). */
 export async function downloadFile(path: string, fallbackName: string) {
-  let res = await fetch(BASE + path, { headers: access ? { Authorization: `Bearer ${access}` } : {} });
+  let res = await fetch(BASE + path, { headers: { ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader() } });
   if (res.status === 401 && refresh) {
     const r = await fetch(BASE + "/auth/refresh/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }) });
-    if (r.ok) { setTokens((await r.json()).access); res = await fetch(BASE + path, { headers: { Authorization: `Bearer ${access}` } }); }
+    if (r.ok) { setTokens((await r.json()).access); res = await fetch(BASE + path, { headers: { Authorization: `Bearer ${access}`, ...companyHeader() } }); }
   }
   if (!res.ok) {
     let d: any = null; try { d = await res.json(); } catch { /* not json */ }
@@ -90,14 +95,14 @@ export async function downloadFile(path: string, fallbackName: string) {
 
 /** Multipart upload (the browser sets the boundary itself, so no JSON content type). */
 export async function upload(path: string, form: FormData): Promise<any> {
-  const res = await fetch(BASE + path, { method: "POST", headers: access ? { Authorization: `Bearer ${access}` } : {}, body: form });
+  const res = await fetch(BASE + path, { method: "POST", headers: { ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader() }, body: form });
   const text = await res.text(); const data = text ? JSON.parse(text) : null;
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
 /** Authenticated download: files are never served from a public URL. */
 export async function download(path: string, name: string) {
-  const res = await fetch(BASE + path.replace(/^\/api\/v1/, ""), { headers: access ? { Authorization: `Bearer ${access}` } : {} });
+  const res = await fetch(BASE + path.replace(/^\/api\/v1/, ""), { headers: { ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader() } });
   if (!res.ok) { let d: any = null; try { d = await res.json(); } catch { /* not json */ } throw new ApiError(res.status, d); }
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);

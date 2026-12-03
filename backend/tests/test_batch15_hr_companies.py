@@ -82,9 +82,12 @@ def test_personnel_data_is_private(org, api):
     assert hr.post(f"/api/v1/hr/payroll/{org.id and 1}/approve/", {}, format="json").status_code in (403, 404)   # HR prepares, finance approves
 
 
-def test_companies_are_isolated_and_managed_by_head_office(org, org2, admin, api):
-    assert api.get("/api/v1/sysadmin/companies/").status_code == 403                  # not head office yet
-    admin.can_manage_companies = True
+def test_companies_are_isolated_and_managed_by_platform_owner(org, org2, admin, api):
+    assert api.get("/api/v1/sysadmin/companies/").status_code == 403                  # a company administrator is not the platform owner
+    admin.can_manage_companies = True                                                   # the old head-office flag grants nothing any more
+    admin.save()
+    assert api.get("/api/v1/sysadmin/companies/").status_code == 403
+    admin.is_superuser = True                                                           # only the platform owner (super admin) may
     admin.save()
     r = api.post("/api/v1/sysadmin/companies/", {"name": "Beta Hotels PLC", "admin_username": "beta_admin", "admin_password": "Str0ng-Pass-77", "default_currency": "usd"}, format="json")
     assert r.status_code == 201, r.data
@@ -103,6 +106,7 @@ def test_companies_are_isolated_and_managed_by_head_office(org, org2, admin, api
     assert other.post("/api/v1/users/", {"username": "sneaky", "password": "Str0ng-Pass-77", "role": "accountant", "company": org.id}, format="json").status_code == 400
     # switching a company off blocks its licensed modules
     assert api.patch(f"/api/v1/sysadmin/companies/{beta.id}/", {"is_active": False}, format="json").status_code == 200
+    other = client_for(User.objects.get(username="beta_admin"))                          # force_authenticate keeps the object it was given: use a fresh user, as a real request does
     assert other.get("/api/v1/hr/employees/").status_code == 403
 
 

@@ -414,7 +414,7 @@ def test_stock_count_adjustments_writeoffs_returns_and_landed_cost(org, store, p
     assert lines_of(loss.journal) == L(("D", "5310", "62.50"), ("C", "1200", "62.50")) and applied_rule(loss.journal)[0] == "Stock shortage"
     inv.adjust_stock(store.item, store.w1, 96, ON, "recount", user=buyer)                     # 1 surplus at the average cost
     gain = StockMovement.objects.get(item=store.item, kind="gain")
-    assert lines_of(gain.journal) == L(("D", "1200", "12.50"), ("C", "5300", "12.50"))
+    assert lines_of(gain.journal) == L(("D", "1200", "12.50"), ("C", "4960", "12.50"))
     inv.write_off_stock(store.item, 2, "damaged", store.w1, ON, "rain damage", user=buyer)
     inv.write_off_stock(store.item, 3, "expired", store.w1, ON, "past shelf life", user=buyer)
     assert lines_of(StockMovement.objects.get(kind="damaged").journal) == L(("D", "5320", "25"), ("C", "1200", "25"))

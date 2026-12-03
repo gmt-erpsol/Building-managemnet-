@@ -1,5 +1,5 @@
 """Multi-company: the head-office administrator creates and manages the companies of the group.
-Every company is a separate tenant: its own users, properties, buildings, books and documents. Nothing is shared between companies."""
+The platform owner (Administrator) creates every company. Every company is a separate tenant: its own users, properties, buildings, books and documents. Nothing is shared between companies."""
 from datetime import date
 
 from django.db import transaction
@@ -13,11 +13,12 @@ from .models import MODULE_KEYS, Language, ModuleEntitlement, Organization, Role
 
 
 def is_platform_admin(u) -> bool:
-    return bool(u.is_authenticated and (u.is_superuser or (u.can_manage_companies and u.role == Role.COMPANY_ADMIN and u.is_active)))
+    """Only the platform owner (the installation's super admin) creates and configures companies."""
+    return bool(u.is_authenticated and u.is_superuser and u.is_active)
 
 
 class IsPlatformAdmin(BasePermission):
-    message = "Only the head-office administrator can manage companies."
+    message = "Only the platform owner can manage companies."
 
     def has_permission(self, request, view):
         return is_platform_admin(request.user)
@@ -27,7 +28,9 @@ def _out(o: Organization):
     ents = {e.module: e.enabled for e in o.entitlements.all()}
     return {"id": o.id, "name": o.name, "slug": o.slug, "default_currency": o.default_currency, "default_language": o.default_language,
             "is_active": o.is_active, "is_demo": o.is_demo, "legal_name": o.legal_name, "tin": o.tin, "city": o.city, "phone": o.phone,
-            "users": o.users.exclude(role__in=("tenant", "hotel_guest")).count(), "modules": [m for m in MODULE_KEYS if ents.get(m)]}
+            "users": o.users.exclude(role__in=("tenant", "hotel_guest")).count(),
+            "admins": [u.username for u in o.users.filter(role=Role.COMPANY_ADMIN, is_active=True).order_by("username")],
+            "modules": [m for m in MODULE_KEYS if ents.get(m)]}
 
 
 @transaction.atomic
@@ -46,7 +49,7 @@ def create_company(actor, name, slug, admin_username, admin_password, currency="
     if not admin_username:
         raise DomainError("Enter a username for the company administrator.")
     if User.objects.filter(username__iexact=admin_username).exists():
-        raise DomainError(f"Username '{admin_username}' is already taken.")
+        raise DomainError(f"Username '{admin_username}' is already used by another login (usernames are unique across all companies, capitals ignored). Try '{admin_username}.{slug}' or another name.")
     currency = (currency or "ETB").upper()
     if len(currency) != 3 or not currency.isalpha():
         raise DomainError("Currency must be a 3-letter code such as ETB or USD.")
@@ -63,7 +66,7 @@ def create_company(actor, name, slug, admin_username, admin_password, currency="
     seed_default_chart(org)
     y = int(fy_start[:4]) if fy_start else date.today().year
     create_fiscal_year(org, date(y, 1, 1), f"FY{y}")
-    record_audit(actor, "company.create", None, organization=actor.organization, company=name, slug=slug)
+    record_audit(actor, "company.create", None, organization=org, company=name, slug=slug)
     return org
 
 
@@ -105,5 +108,5 @@ class CompanyDetailView(APIView):
                     raise DomainError("modules must be a list.")
                 for m in MODULE_KEYS:
                     ModuleEntitlement.objects.update_or_create(organization=org, module=m, defaults={"enabled": m in d["modules"]})
-            record_audit(request.user, "company.update", None, organization=request.user.organization, company=org.name, active=org.is_active)
+            record_audit(request.user, "company.update", None, organization=org, company=org.name, active=org.is_active)
         return Response(_out(Organization.objects.prefetch_related("entitlements").get(pk=org.pk)))

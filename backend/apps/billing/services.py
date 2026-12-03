@@ -8,7 +8,7 @@ from django.db.models import F, Sum
 from apps.accounting import rules
 from apps.accounting import services as acc
 from apps.accounting.services import D, ZERO
-from apps.accounting.tax import calc_tax, price_split, tax_account
+from apps.accounting.tax import calc_tax, ensure_tax_ready, price_split, tax_account, tax_rate_for
 from apps.accounting.models import AccountType
 from apps.core.exceptions import DomainError
 from apps.core.ledger_util import ensure_mapped_account
@@ -30,6 +30,8 @@ def create_invoice(*, org, tenant, issue_date, due_date, lines, lease=None, memo
     lines = [l for l in lines if D(l["amount"]) > 0]
     if not lines:
         raise DomainError("An invoice needs at least one line with an amount.")
+    if vat:
+        ensure_tax_ready(org, issue_date)          # BEFORE the invoice row exists, or the "first invoice" check would see itself
     number = next_number(org, Invoice, "number", "INV", issue_date.year)
     inv = Invoice.objects.create(organization=org, number=number, tenant=tenant, lease=lease, issue_date=issue_date,
                                  due_date=due_date, subtotal=0, total=0, memo=memo)
@@ -66,15 +68,15 @@ def _open_invoices(org, tenant):
                                                       status=Invoice.Status.OPEN).order_by("due_date", "id")
 
 
-def _apply(invoice, amount, **src):
-    Allocation.objects.create(invoice=invoice, amount=amount, **src)
+def _apply(invoice, amount, on=None, **src):
+    Allocation.objects.create(invoice=invoice, amount=amount, date=on, **src)
     invoice.amount_paid += amount
     if invoice.amount_paid >= invoice.total:
         invoice.status = Invoice.Status.PAID
     invoice.save(update_fields=["amount_paid", "status"])
 
 
-def _allocate_payment(payment, invoice=None):
+def _allocate_payment(payment, invoice=None, on=None):
     left = payment.amount - payment.allocated
     targets = [invoice] if invoice else list(_open_invoices(payment.organization, payment.tenant))
     for inv in targets:
@@ -82,7 +84,7 @@ def _allocate_payment(payment, invoice=None):
             break
         take = min(left, inv.total - inv.amount_paid)
         if take > 0:
-            _apply(inv, take, payment=payment)
+            _apply(inv, take, on=on or payment.date, payment=payment)
             payment.allocated += take
             left -= take
     payment.save(update_fields=["allocated"])
@@ -143,7 +145,7 @@ def apply_advances(org, tenant, on=None, user=None) -> Decimal:
         if left <= 0:
             continue
         before = p.allocated
-        _allocate_payment(p)
+        _allocate_payment(p, on=on or p.date)
         applied = p.allocated - before
         if applied > 0:
             ctx, dims = rules.unit_context(p.lease.unit if p.lease_id else None)
@@ -154,23 +156,36 @@ def apply_advances(org, tenant, on=None, user=None) -> Decimal:
 
 
 @transaction.atomic
-def apply_unallocated_credit(org, tenant) -> Decimal:
+def apply_unallocated_credit(org, tenant, on=None) -> Decimal:
     """Apply any unallocated rent payments to open invoices (e.g. after a new invoice is generated)."""
     used = ZERO
     for p in Payment.objects.select_for_update().filter(organization=org, tenant=tenant, purpose="rent").order_by("date", "id"):
         if p.amount > p.allocated:
             before = p.allocated
-            _allocate_payment(p)
+            _allocate_payment(p, on=on)
             used += p.allocated - before
     return used
 
 
+def _invoice_day(org, period_start, as_of, use_run_date):
+    """Each period is invoiced on its own start date (so VAT uses that day's rate and the month's report is right), unless the books for
+    that day are closed, or the caller asks for the run date."""
+    if use_run_date:
+        return as_of
+    from apps.accounting.models import AccountingPeriod
+    if AccountingPeriod.objects.filter(organization=org, start_date__lte=period_start, end_date__gte=period_start, is_closed=True).exists():
+        return as_of
+    if not AccountingPeriod.objects.filter(organization=org, start_date__lte=period_start, end_date__gte=period_start).exists():
+        return as_of
+    return period_start
+
+
 @transaction.atomic
-def generate_invoices(org, as_of: date, user=None):
-    """Monthly billing run. Idempotent: each schedule period is invoiced exactly once."""
+def generate_invoices(org, as_of: date, user=None, use_run_date=False):
+    """Billing run. Idempotent: each schedule period is invoiced exactly once. Periods of leases that have since ended are still billed."""
     created = []
     items = (RentScheduleItem.objects.select_for_update().filter(organization=org, invoice__isnull=True,
-             lease__status=Lease.Status.ACTIVE, period_start__lte=as_of)
+             lease__status__in=[Lease.Status.ACTIVE, Lease.Status.EXPIRED, Lease.Status.TERMINATED], period_start__lte=as_of)
              .select_related("lease__tenant", "lease__unit__floor__building__property").order_by("period_start", "id"))
     for it in items:
         lease = it.lease
@@ -179,14 +194,14 @@ def generate_invoices(org, as_of: date, user=None):
                  {"description": f"Service charge {label}", "amount": it.service_amount, "account_key": "service_charge_income"}]
         if D(it.rent_amount) + D(it.service_amount) <= 0:
             continue
-        inv = create_invoice(org=org, tenant=lease.tenant, lease=lease, issue_date=as_of if as_of >= it.period_start else it.period_start,
+        inv = create_invoice(org=org, tenant=lease.tenant, lease=lease, issue_date=_invoice_day(org, it.period_start, as_of, use_run_date),
                              due_date=it.due_date + timedelta(days=lease.grace_days), lines=lines, user=user,
                              memo=f"Lease {lease.contract_no}", vat=lease.vat_applicable)
         it.invoice = inv
         it.save(update_fields=["invoice"])
         created.append(inv)
     for t in {i.tenant for i in created}:
-        apply_unallocated_credit(org, t)
+        apply_unallocated_credit(org, t, as_of)
         apply_advances(org, t, as_of, user)
     return created
 
@@ -209,6 +224,8 @@ def create_credit_note(invoice: Invoice, amount, reason, date, user=None) -> Inv
                                 subtotal=0, total=0, memo=reason, status=Invoice.Status.PAID)
     comps, sub, tax_total = [], ZERO, ZERO
     lines = list(invoice.lines.all())
+    # the tax goes back to the account the invoice used (its rate's account), not a fixed one
+    credit_tax_acct = tax_account(org, tax_rate_for(org, invoice.issue_date))
     for idx, l in enumerate(lines):
         net, tax = D(l.amount * ratio), D(l.tax_amount * ratio)
         if idx == len(lines) - 1:  # last line absorbs rounding so the note equals the requested amount
@@ -219,7 +236,7 @@ def create_credit_note(invoice: Invoice, amount, reason, date, user=None) -> Inv
         if net:
             comps.append({"role": "revenue", "amount": net, "account": l.account_key, "description": number})
         if tax:
-            comps.append({"role": "tax", "amount": tax, "account": "vat_payable", "description": number})
+            comps.append({"role": "tax", "amount": tax, "account": credit_tax_acct, "description": number})
     total = sub + tax_total
     comps.append({"role": "receivable", "amount": total})
     ctx, dims = rules.unit_context(invoice.lease.unit if invoice.lease_id else None)
@@ -227,7 +244,7 @@ def create_credit_note(invoice: Invoice, amount, reason, date, user=None) -> Inv
                           source_type="credit_note", source_id=cn.pk, idempotency_key=f"credit-note-{cn.pk}")
     Invoice.objects.filter(pk=cn.pk).update(subtotal=sub, tax_amount=tax_total, total=total, journal=je)
     cn.refresh_from_db()
-    _apply(invoice, total, credit_note=cn)
+    _apply(invoice, total, on=date, credit_note=cn)
     record_audit(user, "credit_note.create", cn, number=number, against=invoice.number)
     return cn
 
@@ -242,13 +259,18 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
     held = lease.deposit_received - lease.deposit_settled
     if held <= 0:
         raise DomainError("No security deposit is held for this lease.")
+    if min(refund, arrears, ded) < 0:
+        raise DomainError("Refund, arrears and deductions cannot be negative.")
     if refund + arrears + ded != held:
         raise DomainError(f"Refund + arrears + deductions must equal the held deposit ({held}).")
+    open_balance = D(sum((i.total - i.amount_paid for i in _open_invoices(org, lease.tenant)), ZERO))
+    if arrears > open_balance:
+        raise DomainError(f"Only {open_balance} is owed by this tenant; the amount applied to arrears cannot be higher. Refund the rest or record it as a deduction.")
     ctx, dims = rules.unit_context(lease.unit)
     rules.post_event(org, "tenant.deposit.settlement", date,
                      [{"role": "held", "amount": held}, {"role": "refund", "amount": refund}, {"role": "arrears", "amount": arrears}, {"role": "deduction", "amount": ded}],
                      ctx=ctx, dims=dims, memo=f"Deposit settlement {lease.contract_no}", user=user, source_type="deposit_settlement", source_id=lease.pk,
-                     idempotency_key=f"deposit-settle-{lease.pk}")
+                     idempotency_key=f"deposit-settle-{lease.pk}-{lease.deposit_received}-{lease.deposit_settled}")
     lease.deposit_settled += held
     lease.save(update_fields=["deposit_settled"])
     if arrears:  # apply to oldest open invoices
@@ -256,7 +278,7 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
         for inv in _open_invoices(org, lease.tenant):
             take = min(left, inv.total - inv.amount_paid)
             if take > 0:
-                _apply(inv, take)
+                _apply(inv, take, on=date)
                 left -= take
             if left <= 0:
                 break
@@ -265,6 +287,8 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
 
 
 def tenant_statement(org, tenant, start=None, end=None):
+    """The tenant's account, equal to his balance in the receivable ledger: invoices (debit); credit notes, rent receipts, advances applied and
+    deposits applied to arrears (credit)."""
     rows = []
     for i in Invoice.objects.filter(organization=org, tenant=tenant):
         credit = i.kind == Invoice.Kind.CREDIT_NOTE
@@ -273,6 +297,13 @@ def tenant_statement(org, tenant, start=None, end=None):
     for p in Payment.objects.filter(organization=org, tenant=tenant, purpose="rent"):
         rows.append({"date": p.date, "type": "Payment", "ref": p.number, "debit": ZERO, "credit": p.amount,
                      "memo": f"{p.get_method_display()} {p.reference}".strip()})
+    allocs = Allocation.objects.filter(invoice__organization=org, invoice__tenant=tenant, credit_note__isnull=True).select_related("payment", "invoice")
+    for al in allocs:
+        if al.payment_id and al.payment.purpose == "rent":
+            continue                                            # already shown as the receipt itself
+        kind = "Advance applied" if al.payment_id else "Deposit applied to arrears"
+        rows.append({"date": al.date or al.invoice.issue_date, "type": kind, "ref": al.payment.number if al.payment_id else al.invoice.number,
+                     "debit": ZERO, "credit": al.amount, "memo": f"to {al.invoice.number}"})
     rows.sort(key=lambda r: (r["date"], r["ref"]))
     bal, opening, out = ZERO, ZERO, []
     for r in rows:
@@ -291,10 +322,14 @@ BUCKETS = ["current", "1_30", "31_60", "61_90", "over_90"]
 
 
 def aging(org, as_of: date):
-    """Receivable aging by tenant (days past due date). Unapplied payments shown as credit."""
+    """Receivable aging by tenant (days past due date), AS OF the given date: only invoices issued by then, less what was settled by then."""
     per = {}
-    for i in Invoice.objects.filter(organization=org, kind="invoice", status="open").select_related("tenant"):
-        bal = i.total - i.amount_paid
+    invoices = Invoice.objects.filter(organization=org, kind="invoice", issue_date__lte=as_of).select_related("tenant").prefetch_related("allocations")
+    for i in invoices:
+        settled = sum((al.amount for al in i.allocations.all() if al.date is None or al.date <= as_of), ZERO)
+        bal = i.total - settled
+        if bal <= 0:
+            continue
         days = (as_of - i.due_date).days
         b = "current" if days <= 0 else "1_30" if days <= 30 else "31_60" if days <= 60 else "61_90" if days <= 90 else "over_90"
         row = per.setdefault(i.tenant_id, {"tenant_id": i.tenant_id, "tenant": str(i.tenant), **{k: ZERO for k in BUCKETS}, "total": ZERO})
@@ -352,7 +387,11 @@ def assess_penalties(org, as_of, user=None):
             per_tenant[inv.tenant_id].append((inv, k, amt))
     made = []
     count = 0
-    for tenant_id, items in per_tenant.items():
+    by_lease = defaultdict(list)
+    for tenant_id, items in per_tenant.items():                   # one penalty invoice per tenant AND lease, so unit / building reports stay right
+        for it in items:
+            by_lease[(tenant_id, it[0].lease_id)].append(it)
+    for (tenant_id, _lease_id), items in by_lease.items():
         tenant = items[0][0].tenant
         lease = items[0][0].lease
         lines = [{"description": f"Late payment penalty on {inv.number} (period {k})", "amount": amt, "account_key": "penalty_income"}
@@ -361,7 +400,7 @@ def assess_penalties(org, as_of, user=None):
                               vat=policy.vat_applicable, memo="Late payment penalties", user=user)
         tax_by_desc = {l.description: l.tax_amount for l in pinv.lines.all()}
         for (inv, k, amt), line in zip(items, pinv.lines.order_by("id")):
-            Penalty.objects.create(organization=org, invoice=inv, period_index=k, amount=amt, tax_amount=line.tax_amount, penalty_invoice=pinv)
+            Penalty.objects.create(organization=org, invoice=inv, period_index=k, amount=line.amount, tax_amount=line.tax_amount, penalty_invoice=pinv)   # net + tax = what the invoice line really is, also when prices include tax
             count += 1
         made.append(pinv.number)
     return {"policy": policy.name, "invoices": made, "penalties": count}
@@ -375,6 +414,9 @@ def waive_penalty(penalty, reason, user=None, on=None):
         raise DomainError("This penalty is already waived.")
     if not (reason or "").strip():
         raise DomainError("A reason is required to waive a penalty.")
+    pi = penalty.penalty_invoice
+    if pi.total - pi.amount_paid < penalty.amount + penalty.tax_amount:
+        raise DomainError("This penalty has already been paid (fully or partly) and cannot be waived. Refund or credit it through the tenant's account instead.")
     create_credit_note(penalty.penalty_invoice, penalty.amount + penalty.tax_amount, f"Penalty waived: {reason.strip()}",
                        on or date.today(), user)
     penalty.waived, penalty.waive_reason = True, reason.strip()

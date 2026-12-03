@@ -18,6 +18,7 @@ urlpatterns = router.urls + [
     path("accounting/transactions/", views.GeneralTransactionView.as_view()),
     path("accounting/simulate/", views.SimulateView.as_view()),
     path("accounting/settings/", views.AccountingSettingsView.as_view()),
+    path("accounting/withholding-suggestion/", views.WithholdingSuggestionView.as_view()),
     path("accounting/setup-status/", views.SetupStatusView.as_view()),
     path("accounting/config-history/", views.ConfigHistoryView.as_view()),
     path("accounting/reports/trial-balance/", views.TrialBalanceView.as_view()),

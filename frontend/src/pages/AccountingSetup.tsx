@@ -167,11 +167,13 @@ function Settings() {
     <div>{t("setup.assetLife")}: <b>{data.default_asset_life_months}</b></div>
     <div>TIN: <b>{data.tin || "—"}</b></div>
     <div>{t("setup.pricesIncl")}: <b>{data.prices_include_tax ? "Yes" : "No"}</b></div>
+    <div>VAT: <b className={data.vat_mode === "unset" ? "text-warning" : ""}>{data.vat_mode === "registered" ? "VAT-registered" : data.vat_mode === "not_registered" ? "Not VAT-registered" : "Not decided yet — the first invoice is blocked until you choose"}</b></div>
     <Button small onClick={() => setEdit(true)}>{t("common.edit")}</Button></div></Card>
     {edit && <FormModal title={t("setup.settings")} initial={data} onClose={() => setEdit(false)}
       fields={[{ k: "inventory_valuation", label: t("setup.valuation"), type: "select", options: [["weighted_average", "Weighted average"], ["fifo", "FIFO (first in, first out)"]] },
         { k: "require_rule_approval", label: t("setup.reqApproval"), type: "checkbox" }, { k: "require_capitalization_review", label: t("setup.reqReview"), type: "checkbox" },
-        { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: "TIN" }, { k: "prices_include_tax", label: t("setup.pricesIncl"), type: "checkbox" }]}
+        { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: "TIN" }, { k: "prices_include_tax", label: t("setup.pricesIncl") + " (cannot be changed after the first invoice)", type: "checkbox" },
+        { k: "vat_mode", label: "VAT", type: "select", options: [["registered", "VAT-registered (a VAT rate must exist)"], ["not_registered", "Not VAT-registered"], ["unset", "Not decided yet"]] }]}
       onSubmit={async (v) => { await api("/accounting/settings/", { method: "PATCH", body: v }); reload(); }} />}
   </div>);
 }

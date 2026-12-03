@@ -17,10 +17,8 @@ def create_account(org, username, password, tenant=None, guest=None, staff=None)
         raise DomainError("Invalid tenant or guest.")
     if not username or User.objects.filter(username=username).exists():
         raise DomainError("That username is not available.")
-    try:
-        validate_password(password)
-    except ValidationError as e:
-        raise DomainError(" ".join(e.messages))
+    if not isinstance(password, str) or password == "":
+        raise DomainError("Enter a password.")
     u = User.objects.create_user(username=username, password=password, organization=org,
                                  role=Role.TENANT if tenant else Role.HOTEL_GUEST)
     acct = PortalAccount.objects.create(organization=org, user=u, tenant=tenant, guest=guest)

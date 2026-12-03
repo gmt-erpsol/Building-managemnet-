@@ -29,9 +29,12 @@ import PortalApp from "./pages/PortalApp";
 import Structure from "./pages/Structure";
 import Users from "./pages/Users";
 import Assets from "./pages/Assets";
+import DepreciationSetup from "./pages/DepreciationSetup";
 import Stacking from "./pages/Stacking";
 import TenantDetail from "./pages/TenantDetail";
-import SystemAdmin, { ApprovalsList, CompanyProfile } from "./pages/SystemAdmin";
+import SystemAdmin, { ApprovalsList, CompanyProfile, Companies } from "./pages/SystemAdmin";
+import { PlatformHome, OwnAccount } from "./pages/Platform";
+import { AppearanceEditor } from "./pages/Appearance";
 import { PageHeader } from "./ui";
 import HotelBoard from "./pages/HotelBoard";
 
@@ -40,10 +43,24 @@ export default function App() {
   if (!ready) return <div className="h-full grid place-items-center text-muted">{t("common.loading")}</div>;
   if (!user) return <Routes><Route path="*" element={<Login />} /></Routes>;
   if (user.role === "tenant" || user.role === "hotel_guest") return <PortalApp />;
+  if (user.is_platform_owner && !user.acting_company) return (          // platform owner, no company open: the platform console
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<PlatformHome />} />
+        <Route path="companies" element={<><PageHeader title="Companies" /><Companies /></>} />
+        <Route path="users" element={<Users />} />
+        <Route path="appearance" element={<><PageHeader title="Appearance" /><AppearanceEditor /></>} />
+        <Route path="account" element={<OwnAccount />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>);
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
+        <Route path="account" element={<OwnAccount />} />
+        {user.is_platform_owner && <Route path="companies" element={<><PageHeader title="Companies" /><Companies /></>} />}
+        {user.is_platform_owner && <Route path="appearance" element={<><PageHeader title="Appearance" /><AppearanceEditor /></>} />}
         <Route path="structure" element={<Structure />} />
         <Route path="users" element={<Users />} />
         <Route path="admin" element={<SystemAdmin />} />
@@ -82,6 +99,7 @@ export default function App() {
         <Route path="portal-accounts" element={<PortalAccounts />} />
         <Route path="settings" element={<Settings />} />
         <Route path="accounting/assets" element={<Assets />} />
+        <Route path="accounting/depreciation-setup" element={<DepreciationSetup />} />
         <Route path="stock/entry" element={<StockEntry />} />
         <Route path="stock-operations" element={<StockOps />} />
         <Route path="construction-costing" element={<ProjectCosting />} />

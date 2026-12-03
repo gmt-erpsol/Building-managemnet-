@@ -1,7 +1,5 @@
 """User administration for the company administrator: create staff logins, assign roles, activate/deactivate, reset passwords.
 Portal logins (tenants / hotel guests) are managed under Portal Logins, never here."""
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from rest_framework import mixins, serializers, viewsets
 from rest_framework.decorators import action
@@ -26,16 +24,19 @@ class IsCompanyAdmin(BasePermission):
         return bool(u.is_authenticated and u.organization_id and u.role == Role.COMPANY_ADMIN)
 
 
+class IsCompanyAdminOrOwner(BasePermission):
+    """User administration: a company administrator (own company) or the platform owner (every company)."""
+    message = "Only the company administrator or the platform owner can manage users."
+
+    def has_permission(self, request, view):
+        u = request.user
+        return bool(u.is_authenticated and (is_platform_admin(u) or (u.organization_id and u.role == Role.COMPANY_ADMIN)))
+
+
 def _check_password(pw, user=None, org=None):
-    org = org or getattr(user, "organization", None)
-    if org is not None:
-        need = get_setting(org, "security.password_min_length")
-        if len(pw or "") < need:
-            raise DomainError(f"The password must be at least {need} characters long.")
-    try:
-        validate_password(pw, user)
-    except ValidationError as e:
-        raise DomainError(" ".join(e.messages))
+    """Passwords have no length or character rules: the only requirement is that one is entered."""
+    if not isinstance(pw, str) or pw == "":
+        raise DomainError("Enter a password.")
 
 
 def _admins_left(org, excluding=None):
@@ -61,7 +62,7 @@ def create_user(org, actor, username, password, role, first_name="", last_name="
     if role not in STAFF_VALUES:
         raise DomainError("Choose a staff role. Tenant and guest logins are created under Portal Logins.")
     if User.objects.filter(username__iexact=username).exists():
-        raise DomainError(f"Username '{username}' is already taken.")
+        raise DomainError(f"Username '{username}' is already used by another login (usernames are unique across all companies, capitals ignored). Try '{username}.{org.slug}' or another name.")
     if language and language not in Language.values:
         raise DomainError("Unknown language.")
     _check_password(password, org=org)
@@ -133,14 +134,14 @@ class UserSerializer(serializers.ModelSerializer):
 class UserAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
-    permission_classes = [IsAuthenticated, IsCompanyAdmin]
+    permission_classes = [IsAuthenticated, IsCompanyAdminOrOwner]
     search_fields = ["username", "first_name", "last_name", "email"]
     filterset_fields = ["role", "is_active"]
 
     def get_queryset(self):
         u = self.request.user
-        qs = User.objects.exclude(role__in=PORTAL_ROLES).select_related("organization", "custom_role").order_by("organization__name", "username")
-        if is_platform_admin(u):                                 # head office sees every company, or one chosen with ?company=
+        qs = User.objects.exclude(role__in=PORTAL_ROLES).exclude(is_superuser=True).select_related("organization", "custom_role").order_by("organization__name", "username")
+        if is_platform_admin(u):                                 # the platform owner sees every company, or one chosen with ?company=
             cid = self.request.query_params.get("company")
             return qs.filter(organization_id=cid) if cid and cid.isdigit() else qs
         return qs.filter(organization_id=u.organization_id)
@@ -148,6 +149,8 @@ class UserAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     def create(self, request):
         d = request.data
         org = request.user.organization
+        if org is None and d.get("company") in (None, ""):
+            raise DomainError("Choose the company this user belongs to.")
         if d.get("company") not in (None, "", request.user.organization_id):
             if not is_platform_admin(request.user):
                 raise DomainError("You can only create users for your own company.")

@@ -99,6 +99,7 @@ class Allocation(models.Model):
     credit_note = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="credit_allocations")
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="allocations")
     amount = models.DecimalField(max_digits=16, decimal_places=2)
+    date = models.DateField(null=True, blank=True, help_text="The day this settlement took effect (for statements and 'as of' reports)")
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="allocation_positive")]

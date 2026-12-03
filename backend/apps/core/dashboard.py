@@ -5,7 +5,10 @@ from django.db.models import Count
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_framework.permissions import IsAuthenticated
+
 from .models import ModuleEntitlement
+from .permissions import FINANCE_READ, ModuleLicensed, OrgRolePermission, can_read, role_levels
 
 
 def _licensed(org):
@@ -14,14 +17,21 @@ def _licensed(org):
             if e.valid_until is None or e.valid_until >= today}
 
 
+def readable_modules(user, org):
+    """Licensed modules this user may read. Finance figures (income, cash, journals) need a finance/management/audit role."""
+    levels = role_levels(user)
+    return {m for m in _licensed(org) if can_read(user, m, FINANCE_READ if m == "accounting" else None, levels)}
+
+
 class DashboardSummary(APIView):
-    """Executive summary. Every figure is computed from live database records."""
+    """Executive summary. Every figure is computed from live database records and shown only to roles allowed to read it."""
+    permission_classes = [IsAuthenticated, OrgRolePermission]      # portal logins (tenants, guests) are refused
 
     def get(self, request):
         org = request.user.organization
         if org is None:
             return Response({"modules": []})
-        mods = _licensed(org)
+        mods = readable_modules(request.user, org)
         out = {"modules": sorted(mods), "organization": org.name, "currency": org.default_currency}
         today = date.today()
         if "properties" in mods:

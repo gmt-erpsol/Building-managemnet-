@@ -36,8 +36,52 @@ class AccountSerializer(OrgModelSerializer):
         return attrs
 
 
-FiscalYearSerializer = _plain(FiscalYear)
-AccountingPeriodSerializer = _plain(AccountingPeriod)
+class FiscalYearSerializer(OrgModelSerializer):
+    class Meta:
+        model = FiscalYear
+        fields = "__all__"
+        read_only_fields = ("organization",)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        g = lambda k: attrs.get(k, getattr(self.instance, k, None))
+        start, end = g("start_date"), g("end_date")
+        if start and end:
+            if end <= start:
+                raise serializers.ValidationError({"end_date": "The year must end after it starts."})
+            org = self.context["request"].user.organization
+            clash = FiscalYear.objects.filter(organization=org, start_date__lte=end, end_date__gte=start)
+            if self.instance is not None:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise serializers.ValidationError("This fiscal year overlaps another one (%s)." % clash.first().name)
+        return attrs
+
+
+class AccountingPeriodSerializer(OrgModelSerializer):
+    class Meta:
+        model = AccountingPeriod
+        fields = "__all__"
+        read_only_fields = ("organization",)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        g = lambda k: attrs.get(k, getattr(self.instance, k, None))
+        start, end, fy = g("start_date"), g("end_date"), g("fiscal_year")
+        if start and end:
+            if end < start:
+                raise serializers.ValidationError({"end_date": "The period must end on or after its start."})
+            if fy is not None and (start < fy.start_date or end > fy.end_date):
+                raise serializers.ValidationError("The period must lie inside its fiscal year (%s to %s)." % (fy.start_date, fy.end_date))
+            org = self.context["request"].user.organization
+            clash = AccountingPeriod.objects.filter(organization=org, start_date__lte=end, end_date__gte=start)
+            if self.instance is not None:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise serializers.ValidationError("This period overlaps another period (%s)." % clash.first().name)
+        if fy is not None and fy.is_closed and g("is_closed") is False:
+            raise serializers.ValidationError("The fiscal year is closed; re-open the year first.")
+        return attrs
 CostCenterSerializer = _plain(CostCenter)
 AccountMappingSerializer = _plain(AccountMapping)
 TaxRateSerializer = _plain(TaxRate)
@@ -56,15 +100,20 @@ class JournalEntrySerializer(OrgModelSerializer):
         model = JournalEntry
         fields = ["id", "number", "date", "memo", "status", "source_type", "source_id", "idempotency_key",
                   "reversal_of", "posted_at", "created_at", "lines", "rule_id", "rule_version", "posting_trace"]
-        read_only_fields = ["number", "status", "reversal_of", "posted_at", "created_at", "rule_id", "rule_version", "posting_trace"]
+        # the origin of a journal is set by the system: a person typing a journal can never claim to be an invoice or reuse a system key
+        read_only_fields = ["number", "status", "reversal_of", "posted_at", "created_at", "rule_id", "rule_version", "posting_trace",
+                            "source_type", "source_id", "idempotency_key"]
 
     def validate_lines(self, lines):
         org_id = self.context["request"].user.organization_id
         for ln in lines:
-            for fld in ("account", "cost_center", "property"):
+            for fld in ("account", "cost_center", "property", "building", "floor"):
                 obj = ln.get(fld)
-                if obj is not None and obj.organization_id != org_id:
+                if obj is not None and getattr(obj, "organization_id", org_id) != org_id:
                     raise serializers.ValidationError("Invalid reference.")
+            fl, bl = ln.get("floor"), ln.get("building")
+            if fl is not None and bl is not None and fl.building_id != bl.id:
+                raise serializers.ValidationError("The floor does not belong to the building.")
         return lines
 
     def create(self, validated):
@@ -72,8 +121,7 @@ class JournalEntrySerializer(OrgModelSerializer):
         lines = [{**l} for l in validated.pop("lines")]
         return create_journal(
             organization=req.user.organization, date=validated["date"], lines=lines,
-            memo=validated.get("memo", ""), user=req.user, source_type=validated.get("source_type", ""),
-            source_id=validated.get("source_id", ""), idempotency_key=validated.get("idempotency_key"), post=False)
+            memo=validated.get("memo", ""), user=req.user, source_type="manual", source_id="", idempotency_key=None, post=False)
 
 
 class PostingRuleLineSerializer(serializers.ModelSerializer):
@@ -99,7 +147,7 @@ class PostingRuleSerializer(serializers.ModelSerializer):
 class AccountingSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccountingSettings
-        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "setup_completed"]
+        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "vat_mode", "setup_completed"]
 
 
 class ConfigChangeSerializer(serializers.ModelSerializer):

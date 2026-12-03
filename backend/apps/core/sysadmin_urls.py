@@ -5,6 +5,7 @@ from . import sysadmin as s
 
 urlpatterns = [
     path("sysadmin/company/", s.CompanyView.as_view()),
+    path("sysadmin/company/logo/", s.CompanyLogoView.as_view()),
     path("sysadmin/companies/", co.CompaniesView.as_view()),
     path("sysadmin/companies/<int:pk>/", co.CompanyDetailView.as_view()),
     path("sysadmin/overview/", s.Overview.as_view()),

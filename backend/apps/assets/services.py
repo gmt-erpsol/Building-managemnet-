@@ -12,7 +12,7 @@ from apps.core.exceptions import DomainError
 from apps.core.ledger_util import ensure_mapped_account
 from apps.core.models import record_audit
 
-from .models import DepreciationEntry, FixedAsset
+from .models import AssetCategory, DepreciationEntry, DepreciationMethod, FixedAsset
 
 
 def month_end(d):
@@ -25,37 +25,120 @@ def month_index(asset, period_end):
     return (period_end.year - s.year) * 12 + period_end.month - s.month + 1
 
 
-def schedule_amount(asset, k):
-    """Depreciation for month k (1..life). Last month takes the rounding remainder."""
+def build_schedule(cost, salvage, life_months, method="straight_line", rate_percent=None):
+    """The whole depreciation schedule: a list with one amount per month of the asset's life (month 1 = in-service month).
+    straight_line      : (cost - salvage) / life every month
+    declining_balance  : opening net book value x annual rate / 12, never below salvage (no catch-up: a fixed rate does not reach salvage by itself)
+    double_declining   : opening NBV x 2 / life, switching to straight-line over the remaining months when that is larger; ends exactly at salvage
+    sum_of_years       : (cost - salvage) x (life - k + 1) / (1 + 2 + ... + life)   (month based)
+    none               : nothing (land, work in progress)
+    Rounded to cents; the final month absorbs the rounding so the total is exactly cost - salvage (except declining_balance and none)."""
+    cost, salvage = D(cost), D(salvage)
+    base, n = cost - salvage, int(life_months)
+    if method == "none" or n <= 0:
+        return [ZERO] * max(n, 0)
+    out = []
+    if method == "straight_line":
+        monthly = D(base / n)
+        out = [monthly] * (n - 1) + [D(base - monthly * (n - 1))]
+    elif method == "declining_balance":
+        r = D4(rate_percent) / 1200
+        nbv = cost
+        for _ in range(n):
+            amt = min(D(nbv * r), nbv - salvage)
+            amt = max(amt, ZERO)
+            out.append(amt)
+            nbv -= amt
+    elif method == "double_declining":
+        r = Decimal(2) / n
+        nbv = cost
+        for k in range(1, n + 1):
+            remaining = n - k + 1
+            amt = max(D(nbv * r), D((nbv - salvage) / remaining))
+            amt = (nbv - salvage) if k == n else min(amt, nbv - salvage)
+            amt = max(amt, ZERO)
+            out.append(amt)
+            nbv -= amt
+    elif method == "sum_of_years":
+        syd = Decimal(n * (n + 1) // 2)
+        out = [D(base * (n - k + 1) / syd) for k in range(1, n + 1)]
+        out[-1] = D(base - sum(out[:-1], ZERO))
+    else:
+        raise DomainError(f"Unknown depreciation method {method}.")
+    return out
+
+
+def D4(v):
+    return Decimal(str(v or 0))
+
+
+def schedule_for(asset):
+    return build_schedule(asset.cost, asset.salvage_value, asset.life_months, asset.method, asset.rate_percent)
+
+
+def schedule_amount(asset, k, _sched=None):
+    """Depreciation for month k (1..life)."""
     if k < 1 or k > asset.life_months:
         return ZERO
-    base = asset.cost - asset.salvage_value
-    monthly = D(base / asset.life_months)
-    return D(base - monthly * (asset.life_months - 1)) if k == asset.life_months else monthly
+    return (_sched or schedule_for(asset))[k - 1]
 
 
 def accumulated_through(asset, period_end):
     last = min(month_index(asset, period_end), asset.life_months)
-    return sum((schedule_amount(asset, k) for k in range(1, last + 1)), ZERO) if last >= 1 else ZERO
+    return sum(schedule_for(asset)[:last], ZERO) if last >= 1 else ZERO
+
+
+def validate_method(method, life_months, rate_percent):
+    if method not in {m.value for m in DepreciationMethod}:
+        raise DomainError("Unknown depreciation method.")
+    if method == "declining_balance" and not (rate_percent and Decimal(str(rate_percent)) > 0 and Decimal(str(rate_percent)) <= 100):
+        raise DomainError("Declining balance needs an annual rate between 0 and 100 %.")
+    if method == "straight_line" and rate_percent and not (0 < Decimal(str(rate_percent)) <= 100):
+        raise DomainError("The annual rate must be between 0 and 100 %.")
 
 
 @transaction.atomic
 def register_asset(org, code, name, cost, life_months, in_service_date, salvage_value=0, property=None, project=None, category="",
-                   opening=False, depreciated_through=None, user=None, building=None, floor=None, purchase_method=None):
+                   opening=False, depreciated_through=None, user=None, building=None, floor=None, purchase_method=None,
+                   asset_category=None, method=None, rate_percent=None, in_ledger=False):
     """Register an asset.
     purchase_method="bank_transfer"/"cash"/"payable": the asset is bought now - posts the 'asset.purchase' rule.
     opening=False: the cost is ALREADY in the ledger (e.g. capitalized from a construction project); nothing is posted now and
                    depreciation starts from the in-service month.
     opening=True : first entry of an existing asset - posts Dr fixed assets / Cr accumulated depreciation (computed from the schedule
                    up to `depreciated_through`) / Cr retained earnings (net book value)."""
-    cost, salvage = D(cost), D(salvage_value or 0)
+    cost = D(cost)
+    cat = None
+    if asset_category is not None:                        # the asset takes the method, life/rate and residual % from its class (setup screen)
+        cat = asset_category if isinstance(asset_category, AssetCategory) else AssetCategory.objects.filter(organization=org, pk=asset_category).first()
+        if cat is None or cat.organization_id != org.id or not cat.is_active:
+            raise DomainError("Unknown or inactive asset class.")
+        method = method or cat.method
+        life_months = life_months or cat.life_months
+        rate_percent = rate_percent or cat.rate_percent
+        if not salvage_value:
+            salvage_value = D(cost * cat.salvage_percent / 100)
+        category = category or cat.name
+    method = method or "straight_line"
+    validate_method(method, life_months, rate_percent)
+    salvage = D(salvage_value or 0)
     if not (code or "").strip() or not (name or "").strip():
         raise DomainError("Code and name are required.")
     if cost <= 0 or salvage < 0 or salvage >= cost:
         raise DomainError("Cost must be positive and the salvage value must be less than the cost.")
+    if not life_months:                                    # derive a life when only a rate (or nothing, for non-depreciated assets) is known
+        if method == "straight_line" and rate_percent:
+            life_months = round(1200 / float(rate_percent))
+        elif method == "declining_balance":
+            life_months = 600
+        elif method == "none":
+            life_months = 12
     life_months = int(life_months or 0)
     if life_months <= 0 or life_months > 1200:
         raise DomainError("Useful life must be between 1 and 1200 months.")
+    if not opening and project is None and not purchase_method and not in_ledger:
+        raise DomainError("Say how the asset was bought (bank, cash, cheque or owed to the supplier), or tick 'already in the books' / register it as an opening asset. "
+                          "Otherwise the cost would never reach the ledger.")
     if FixedAsset.objects.filter(organization=org, code=code.strip()).exists():
         raise DomainError(f"Asset code {code} already exists.")
     if project is not None:
@@ -72,7 +155,8 @@ def register_asset(org, code, name, cost, life_months, in_service_date, salvage_
     if property is not None and property.organization_id != org.id:
         raise DomainError("Invalid property.")
     a = FixedAsset(organization=org, code=code.strip(), name=name.strip(), property=property, project=project, building=building, floor=floor, category=category, cost=cost,
-                   salvage_value=salvage, life_months=life_months, in_service_date=in_service_date)
+                   salvage_value=salvage, life_months=life_months, in_service_date=in_service_date,
+                   asset_category=cat, method=method, rate_percent=rate_percent or None)
     if opening:
         if depreciated_through is not None:
             if depreciated_through < in_service_date:
@@ -105,6 +189,7 @@ def register_asset(org, code, name, cost, life_months, in_service_date, salvage_
 
 def _book(a, org, as_of, user):
     booked, total = 0, ZERO
+    sched = schedule_for(a)
     done = set(a.entries.values_list("period_end", flat=True))
     for kk in range(1, a.life_months + 1):
         y, m = divmod(a.in_service_date.month - 1 + kk - 1, 12)
@@ -113,7 +198,7 @@ def _book(a, org, as_of, user):
             break  # month not finished yet
         if pe in done or (a.last_period_end and pe <= a.last_period_end):
             continue
-        amt = schedule_amount(a, kk)
+        amt = sched[kk - 1]
         if amt <= 0:
             continue
         ctx, dims = rules.place_context(a.building, a.floor, a.property)
@@ -153,6 +238,10 @@ def dispose_asset(asset, date_, proceeds=0, method="bank_transfer", reference=""
     if date_ < a.in_service_date:
         raise DomainError("Disposal date cannot be before the in-service date.")
     first = date_.replace(day=1)
+    later = a.entries.filter(period_end__gte=first).order_by("-period_end").first()
+    if later is not None:
+        raise DomainError(f"Depreciation is already booked up to {later.period_end:%d %b %Y}, which is after this disposal date. Dispose of the asset on a later date "
+                          "(the month after the last booked depreciation) so the books stay consistent.")
     prev_end = first - __import__("datetime").timedelta(days=1)
     _book(a, org, prev_end, user)
     nbv = a.cost - a.accumulated
@@ -174,7 +263,7 @@ def register(org):
     rows = []
     for a in FixedAsset.objects.filter(organization=org).select_related("property"):
         rows.append({"id": a.id, "active": a.is_active, "code": a.code, "name": a.name, "property": a.property.name if a.property else "", "cost": a.cost,
-                     "accumulated": a.accumulated, "net_book_value": a.net_book_value, "life_months": a.life_months, "in_service_date": a.in_service_date})
+                     "accumulated": a.accumulated, "net_book_value": a.net_book_value, "life_months": a.life_months, "method": a.method, "in_service_date": a.in_service_date})
     live = [r for r in rows if r["active"]]  # disposed assets stay in the list for the record but not in the totals
     return {"rows": rows, "total_cost": sum((r["cost"] for r in live), ZERO), "total_accumulated": sum((r["accumulated"] for r in live), ZERO),
             "total_nbv": sum((r["net_book_value"] for r in live), ZERO)}

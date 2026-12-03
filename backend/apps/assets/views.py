@@ -6,14 +6,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.construction.models import Project
+from apps.core.api import OrgScopedViewSet
 from apps.core.exceptions import DomainError
 from apps.core.models import Role
-from apps.core.permissions import ModuleLicensed, OrgRolePermission
+from apps.core.permissions import FINANCE_READ, ModuleLicensed, OrgRolePermission
 from apps.properties.models import Building, Floor, Property
 
 from . import serializers as s
 from . import services
-from .models import FixedAsset
+from .models import AssetCategory, FixedAsset
 
 FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
 
@@ -27,6 +28,7 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     serializer_class = s.AssetSerializer
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "accounting"
+    read_roles = FINANCE_READ
     write_roles = FIN
     action_roles = {"run": FIN, "create_asset": FIN, "dispose": FIN}
     search_fields = ["code", "name"]
@@ -45,12 +47,14 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     def create_asset(self, request):
         d = request.data
         a = services.register_asset(
-            request.user.organization, d.get("code", ""), d.get("name", ""), d.get("cost", 0), d.get("life_months", 0), _d(d.get("in_service_date")),
+            request.user.organization, d.get("code", ""), d.get("name", ""), d.get("cost", 0), d.get("life_months") or 0, _d(d.get("in_service_date")),
             salvage_value=d.get("salvage_value") or 0, property=self._ref(Property, d["property"], "property") if d.get("property") else None,
             project=self._ref(Project, d["project"], "project") if d.get("project") else None, category=d.get("category", ""),
             opening=bool(d.get("opening")), depreciated_through=_d(d.get("depreciated_through")), user=request.user,
             building=self._ref(Building, d["building"], "building") if d.get("building") else None,
-            floor=self._ref(Floor, d["floor"], "floor") if d.get("floor") else None, purchase_method=d.get("purchase_method") or None)
+            floor=self._ref(Floor, d["floor"], "floor") if d.get("floor") else None, purchase_method=d.get("purchase_method") or None,
+            asset_category=self._ref(AssetCategory, d["asset_category"], "asset class") if d.get("asset_category") else None,
+            method=d.get("method") or None, rate_percent=d.get("rate_percent") or None, in_ledger=bool(d.get("in_ledger")))
         return Response(s.AssetSerializer(a).data, status=201)
 
     @action(detail=False, methods=["post"])
@@ -71,3 +75,18 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     @action(detail=False, methods=["get"])
     def register(self, request):
         return Response(services.register(request.user.organization))
+
+
+class AssetCategoryViewSet(OrgScopedViewSet):
+    """Depreciation setup: asset classes with their method, life / rate and residual %."""
+    queryset = AssetCategory.objects.all()
+    serializer_class = s.AssetCategorySerializer
+    module_key = "accounting"
+    read_roles = FINANCE_READ
+    write_roles = FIN
+    search_fields = ["code", "name"]
+
+    def perform_destroy(self, instance):
+        if instance.assets.exists():
+            raise DomainError("Assets use this class. Switch it to inactive instead of deleting it.")
+        super().perform_destroy(instance)
