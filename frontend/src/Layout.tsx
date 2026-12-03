@@ -12,21 +12,14 @@ import { LANGS } from "./i18n";
 
 export const Logo = ({ compact }: { compact?: boolean }) => (
   <div className="flex items-center gap-2.5">
-    <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden>
-      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--c-accent)" /><stop offset="1" stopColor="var(--c-primary)" /></linearGradient></defs>
-      <rect width="64" height="64" rx="14" fill="url(#lg)" />
-      <rect x="9" y="30" width="15" height="24" rx="2" fill="#e2e8f0" />
-      <rect x="24.5" y="11" width="15" height="43" rx="2" fill="#fff" />
-      <rect x="40" y="22" width="15" height="32" rx="2" fill="#cbd5e1" />
-      <path d="M27.5 17h4l.5 6 .5-6h4l-3 11h-3z" fill="var(--c-primary)" />
-      <g fill="var(--c-primary)" opacity=".8">
-        {[34, 40, 46].map(y => <g key={y}><rect x="12.5" y={y} width="3.5" height="3.5" rx=".8" /><rect x="18" y={y} width="3.5" height="3.5" rx=".8" /><rect x="28.5" y={y} width="3" height="3.5" rx=".8" /><rect x="33" y={y} width="3" height="3.5" rx=".8" /></g>)}
-        {[26, 32, 38, 44].map(y => <g key={y}><rect x="43.5" y={y} width="3.5" height="3.5" rx=".8" /><rect x="49" y={y} width="3.5" height="3.5" rx=".8" /></g>)}
-      </g>
-      <rect x="6" y="54" width="52" height="2.5" rx="1.2" fill="#fff" opacity=".85" />
+    <svg height="30" viewBox="70 55 430 250" aria-label="Triple Vox" role="img" style={{ width: 52, flex: "none" }}>
+<path d="M95 68H182C228 70 252 100 250 140L218 290H128L170 172C158 146 120 138 80 136C78 100 84 74 95 68Z" fill="#1b7fd0"/>
+<path d="M190 68L358 65L344 130H258C238 110 214 92 190 68Z" fill="#22b24c"/>
+<path d="M232 148H268L282 232L298 148H316L292 290H262Z" fill="currentColor"/>
+<path fillRule="evenodd" d="M356 143a74 74 0 1 0 .1 0ZM356 183a34 34 0 1 1-.1 0Z" fill="currentColor"/>
+<path d="M404 146H440L455 190L470 146H486L462 215L488 290H450L433 248L416 290H382L418 216Z" fill="currentColor"/>
     </svg>
     {!compact && <div className="leading-tight">
-      <div className="font-bold tracking-wide text-[13px]">TRIPLE VOX</div>
       <div className="text-[9px] text-muted uppercase tracking-wider">Property &amp; Hospitality</div>
     </div>}
   </div>

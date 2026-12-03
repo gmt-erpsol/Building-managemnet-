@@ -1,6 +1,6 @@
 /* Triple Vox service worker: lets the app be installed and start fast.
    It caches ONLY the static app files. It never caches /api (money and personal data must always be live). */
-const CACHE = "tv-shell-v2";
+const CACHE = "tv-shell-v3";
 self.addEventListener("install", (e) => { self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
