@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Calculator, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, Stat, Table, Td, ExportButtons, act, fmtDate, today, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, Stat, Table, Td, ExportButtons, act, fmtDate, today, useLoad, DeleteBtn } from "../ui";
 
 const DEP_METHODS: [string, string][] = [["straight_line", "Straight-line"], ["declining_balance", "Declining balance (needs annual rate)"], ["double_declining", "Double-declining balance"], ["sum_of_years", "Sum-of-the-years' digits"], ["none", "Not depreciated"]];
 
@@ -30,7 +30,7 @@ export default function Assets() {
         {list.data?.map((a: any) => <tr key={a.id} className="hover:bg-surface2/60"><Td className="num font-medium">{a.code}</Td><Td>{a.name}{a.project_code && <span className="ml-2"><Badge tone="blue">{a.project_code}</Badge></span>}</Td><Td>{blds.data?.find((b: any) => b.id === a.building)?.name || "—"}{a.floor ? ` · ${flrs.data?.find((f: any) => f.id === a.floor)?.name || ""}` : ""}</Td>
           <Td className="num">{fmtDate(a.in_service_date)}</Td><Td right>{a.life_months} mo · {String(a.method || "straight_line").replace(/_/g, " ")}</Td><Td right>{money(a.cost)}</Td><Td right>{money(a.accumulated)}</Td><Td right>{a.is_active ? money(a.net_book_value) : "—"}</Td>
           <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={async () => setView({ a, rows: await api(`/assets/${a.id}/entries/`) })}>Schedule</Button>
-            {a.is_active && <Button small variant="ghost" onClick={() => setEdit(a)}>Edit</Button>}
+            {a.is_active && <Button small variant="ghost" onClick={() => setEdit(a)}>Edit</Button>}{a.is_active && <DeleteBtn path={`/assets/${a.id}/`} what={`asset ${a.code} (its purchase and depreciation entries are reversed)`} onDone={reload} />}
             {a.is_active ? <Button small variant="ghost" onClick={() => setDisp(a)}>Dispose</Button> : <Badge tone="gray">{`Disposed ${fmtDate(a.disposed_on)} · ${Number(a.disposal_gain) >= 0 ? "gain" : "loss"} ${money(Math.abs(Number(a.disposal_gain)))}`}</Badge>}</div><DocsBtn target="assets.FixedAsset" id={a.id} /></Td></tr>)}</Table></Card>
       <div className="mt-2 text-xs text-muted">Method per asset class (see Depreciation setup), full-month convention: depreciation starts in the in-service month and is booked only for completed months. Disposal books depreciation up to the month before the disposal month, then removes the asset and records the gain or loss.</div>
       {form && <FormModal title="Register fixed asset" wide onClose={() => setForm(false)} fields={[

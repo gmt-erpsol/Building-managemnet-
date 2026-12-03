@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { addDays, Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
+import { addDays, Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn } from "../ui";
 
 const KINDS: [string, string][] = [["individual", "Individual"], ["sole_proprietor", "Sole proprietorship"], ["private_company", "Private company"],
   ["share_company", "Share company"], ["international", "International organization"]];
@@ -42,7 +42,7 @@ export function Tenants() {
           <Td><div className="flex gap-1.5 justify-end">
             {x.status !== "approved" && <Button small onClick={() => act(() => api(`/leasing/tenants/${x.id}/approve/`, { method: "POST" }), list.reload)}>Approve</Button>}
             {x.status === "approved" && <Button small variant="ghost" onClick={() => act(() => api(`/leasing/tenants/${x.id}/suspend/`, { method: "POST" }), list.reload)}>Suspend</Button>}
-            <Button small variant="ghost" onClick={() => setForm(x)}>Edit</Button></div><DocsBtn target="leasing.Tenant" id={x.id} /></Td></tr>))}
+            <Button small variant="ghost" onClick={() => setForm(x)}>Edit</Button><DeleteBtn path={`/leasing/tenants/${x.id}/`} what={`tenant ${x.trade_name || x.legal_name}`} onDone={list.reload} /></div><DocsBtn target="leasing.Tenant" id={x.id} /></Td></tr>))}
       </Table></Card>
       {form && <FormModal docs="leasing.Tenant" title={form.id ? "Edit tenant" : "New tenant"} fields={TENANT_FIELDS} initial={form} wide onClose={() => setForm(null)}
         onSubmit={async (v) => { const rec = await api(form.id ? `/leasing/tenants/${form.id}/` : "/leasing/tenants/", { method: form.id ? "PATCH" : "POST", body: v }); list.reload(); return rec; }} />}
@@ -104,7 +104,7 @@ export function Leases() {
           <Td><Badge tone={STATUS_TONE[l.status]}>{pretty(l.status)}</Badge></Td>
           <Td><div className="flex gap-1.5 justify-end whitespace-nowrap">
             {l.status === "draft" && <><Button small onClick={() => act(() => api(`/leasing/leases/${l.id}/activate/`, { method: "POST" }), () => { list.reload(); units.reload(); })}>Activate</Button>
-              <Button small variant="ghost" onClick={() => setForm(l)}>Edit</Button></>}
+              <Button small variant="ghost" onClick={() => setForm(l)}>Edit</Button><DeleteBtn path={`/leasing/leases/${l.id}/`} what={`draft lease ${l.contract_no}`} onDone={list.reload} /></>}
             {l.status === "active" && <>
               <Button small variant="ghost" onClick={() => setDlg({ kind: "deposit", lease: l })}>Deposit</Button>
               <Button small variant="ghost" onClick={() => setDlg({ kind: "renew", lease: l })}>Renew</Button>

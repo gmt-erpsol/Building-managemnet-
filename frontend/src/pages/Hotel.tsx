@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BedDouble, LogIn, LogOut, Moon, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
+import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn } from "../ui";
 
 const METHODS: [string, string][] = [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"], ["other", "Other"]];
 export const ROOM_COLOR: Record<string, string> = { available: "#23865d", inspected: "#23865d", occupied: "#3e6a8a", dirty: "#d49b35", cleaning: "#5ba3b0",
@@ -214,7 +214,7 @@ export function Guests() {
       <ErrorBox msg={list.error} />
       <Card><Table head={["Name", "Phone", "Email", "Nationality", "ID", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
         {list.data?.map((g: any) => (<tr key={g.id} className="hover:bg-surface2/60"><Td className="font-medium">{g.full_name}</Td><Td>{g.phone || "—"}</Td><Td>{g.email || "—"}</Td><Td>{g.nationality || "—"}</Td>
-          <Td>{g.id_type ? `${g.id_type} ${g.id_number}` : "—"}</Td><Td><Button small variant="ghost" onClick={() => setForm(g)}>Edit</Button><DocsBtn target="hotel.Guest" id={g.id} /></Td></tr>))}</Table></Card>
+          <Td>{g.id_type ? `${g.id_type} ${g.id_number}` : "—"}</Td><Td><Button small variant="ghost" onClick={() => setForm(g)}>Edit</Button><DeleteBtn path={`/hotel/guests/${g.id}/`} what={`guest ${g.full_name}`} onDone={list.reload} /><DocsBtn target="hotel.Guest" id={g.id} /></Td></tr>))}</Table></Card>
       {form && <FormModal docs="hotel.Guest" title={form.id ? "Edit guest" : "New guest"} fields={fields} initial={form} wide onClose={() => setForm(null)}
         onSubmit={async (v) => { const rec = await api(form.id ? `/hotel/guests/${form.id}/` : "/hotel/guests/", { method: form.id ? "PATCH" : "POST", body: v }); list.reload(); return rec; }} />}
     </div>

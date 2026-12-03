@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 
 from apps.accounting import rules
 from apps.accounting import services as acc
@@ -281,6 +282,28 @@ def update_asset(asset, user=None, **data):
     after = {k: str(getattr(a, k)) for k in before}
     record_audit(user, "asset.update", a, before=before, after=after)
     return a
+
+
+@transaction.atomic
+def delete_asset(asset, user=None):
+    """Delete a registered asset, keeping the books correct: every journal the asset created (purchase or opening entry and each month of
+    depreciation) is REVERSED with a dated reversal entry (the original stays visible as reversed), then the asset and its schedule are removed.
+    A disposed asset is part of the company's history and cannot be deleted. A cost that came from a construction project stays in the ledger
+    (only the asset record goes, so the cost can be registered again)."""
+    from apps.accounting.models import JournalEntry
+    a = FixedAsset.objects.select_for_update().get(pk=asset.pk)
+    org = a.organization
+    if a.disposed_on or not a.is_active:
+        raise DomainError("A disposed asset is part of your history and cannot be deleted.")
+    keys = Q(source_type="depreciation", source_id=str(a.pk)) | Q(source_type__in=("asset_purchase", "asset_opening"), source_id=a.code)
+    reversed_n = 0
+    for je in JournalEntry.objects.filter(organization=org, status=JournalEntry.Status.POSTED).filter(keys).order_by("date", "id"):
+        acc.reverse_entry(je, user, memo=f"Asset {a.code} deleted")
+        reversed_n += 1
+    a.entries.all().delete()
+    record_audit(user, "asset.delete", a, code=a.code, reversed=reversed_n)
+    a.delete()
+    return reversed_n
 
 
 def _book(a, org, as_of, user):

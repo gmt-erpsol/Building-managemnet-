@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Pencil, Plus } from "lucide-react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_COLOR, pretty, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_COLOR, pretty, useLoad, DeleteBtn } from "../ui";
 
 const USAGES = ["retail", "office", "hotel", "restaurant", "parking", "warehouse", "common", "mixed", "future"];
 const TYPES = ["shop", "office", "kiosk", "restaurant", "food_court", "warehouse", "hotel_room", "conference", "parking", "storage", "common"];
@@ -53,7 +53,7 @@ export default function Structure() {
                     <div className="px-3 py-2 pl-8 flex items-center gap-2 flex-wrap bg-surface2/40">
                       <button className="flex items-center gap-1.5 font-medium text-sm" onClick={() => tog(bk)}>{open[bk] === false ? <ChevronRight size={14} /> : <ChevronDown size={14} />}{b.code} · {b.name}</button>
                       <span className="ml-auto text-xs text-muted">{bs.floors} floors · {bs.units} units · {bs.occupied} occupied</span>
-                      <Button small variant="ghost" onClick={() => setForm({ k: "building", ...b })} aria-label="Edit building"><Pencil size={13} />Edit</Button>
+                      <Button small variant="ghost" onClick={() => setForm({ k: "building", ...b })} aria-label="Edit building"><Pencil size={13} />Edit</Button><DeleteBtn path={`/buildings/${b.id}/`} what={`building ${b.code}`} onDone={reload} />
                       <Button small variant="ghost" onClick={() => setForm({ k: "floor", building: b.id, level: (b.floors[0]?.level ?? -1) + 1 })}><Plus size={13} />Floor</Button>
                       <Link className="text-xs text-primary hover:underline" to={`/units?building=${b.id}`}>Units</Link>
                       <Link className="text-xs text-primary hover:underline" to="/buildings">Stacking plan</Link>
@@ -62,7 +62,7 @@ export default function Structure() {
                       <div key={f.id} className="px-3 py-2 pl-14 border-t border-line/60 flex items-start gap-3 flex-wrap">
                         <div className="w-44"><div className="text-sm font-medium">{f.name || `Floor ${f.level}`} <span className="text-muted text-xs">(level {f.level})</span></div>
                           <Badge tone="gray">{pretty(f.intended_usage)}</Badge>
-                          <button className="ml-2 text-xs text-primary hover:underline inline-flex items-center gap-0.5" onClick={() => setForm({ k: "floor", ...f, units: undefined })}><Pencil size={11} />Edit</button></div>
+                          <button className="ml-2 text-xs text-primary hover:underline inline-flex items-center gap-0.5" onClick={() => setForm({ k: "floor", ...f, units: undefined })}><Pencil size={11} />Edit</button><span className="ml-1"><DeleteBtn path={`/floors/${f.id}/`} what={`floor ${f.name || f.level}`} onDone={reload} /></span></div>
                         <div className="flex-1 flex flex-wrap gap-1.5 min-w-[200px]">
                           {f.units.map((u: any) => <button key={u.id} type="button" onClick={() => setForm({ k: "unit", ...u })} title={`${pretty(u.status)} · ${u.area_sqm} m² · click to edit`}
                             className="text-[11px] px-1.5 py-0.5 rounded border border-line num hover:bg-surface2" style={{ borderLeft: `3px solid ${STATUS_COLOR[u.status] || "#888"}` }}>{u.code}</button>)}

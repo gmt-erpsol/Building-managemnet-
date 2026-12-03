@@ -41,3 +41,12 @@ def reset_password(acct, password, staff=None):
     set_user_password(acct.user, staff, password)
     record_audit(staff, "portal.password_reset", acct)
     return acct
+
+
+@transaction.atomic
+def delete_account(acct, staff=None):
+    """Remove a tenant/guest login completely. The tenant or guest record itself is not touched."""
+    user, name = acct.user, acct.user.username
+    record_audit(staff, "portal.delete", acct, username=name)
+    acct.delete()
+    user.delete()

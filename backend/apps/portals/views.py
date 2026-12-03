@@ -45,7 +45,7 @@ class AccountSerializer(serializers.ModelSerializer):
         return str(a.tenant) if a.tenant_id else a.guest.full_name
 
 
-class AccountViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+class AccountViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """Staff-side management of portal logins."""
     queryset = PortalAccount.objects.select_related("user", "tenant", "guest")
     serializer_class = AccountSerializer
@@ -57,6 +57,9 @@ class AccountViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         oid = self.request.user.organization_id
         return super().get_queryset().filter(organization_id=oid) if oid else PortalAccount.objects.none()
+
+    def perform_destroy(self, instance):
+        services.delete_account(instance, self.request.user)
 
     @action(detail=False, methods=["post"], url_path="create")
     def create_account(self, request):

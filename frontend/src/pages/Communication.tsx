@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus, Send } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_TONE, Table, Tabs, Td, act, pretty, today, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_TONE, Table, Tabs, Td, act, pretty, today, useLoad, DeleteBtn } from "../ui";
 
 export function Sms() {
   const { t } = useApp();
@@ -71,7 +71,7 @@ export function PortalAccounts() {
       <Card><Table head={["Username", "Belongs to", "Type", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
         {list.data?.map((a: any) => <tr key={a.id}><Td className="font-medium">{a.username}</Td><Td>{a.subject}</Td><Td>{a.tenant ? "Tenant" : "Hotel guest"}</Td>
           <Td><Badge tone={a.active ? "green" : "gray"}>{a.active ? "Active" : "Disabled"}</Badge></Td>
-          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setPw(a)}>New password</Button><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? "Disable" : "Enable"}</Button></div></Td></tr>)}</Table></Card>
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setPw(a)}>New password</Button><DeleteBtn path={`/portals/accounts/${a.id}/`} what={`login ${a.username}`} onDone={list.reload} /><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? "Disable" : "Enable"}</Button></div></Td></tr>)}</Table></Card>
       {pw && <FormModal title={`New password for ${pw.username}`} onClose={() => setPw(null)} fields={[{ k: "password", label: "New password", required: true }]}
         onSubmit={async (v) => { await api(`/portals/accounts/${pw.id}/set-password/`, { method: "POST", body: v }); }} />}
       {form && <FormModal title="New portal login" onClose={() => setForm(false)} fields={[

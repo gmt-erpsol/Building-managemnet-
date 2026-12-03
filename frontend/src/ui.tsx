@@ -1,6 +1,6 @@
 import { Attachments, DocPicker, uploadPending, type Pending } from "./Attachments";
 import { Children, ReactElement, ReactNode, cloneElement, isValidElement, useCallback, useEffect, useMemo, useState } from "react";
-import { X, FileSpreadsheet, FileText, CheckCircle2, AlertCircle, Info, Inbox, Search, Columns3, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { X, FileSpreadsheet, FileText, CheckCircle2, AlertCircle, Info, Inbox, Search, Columns3, ArrowUp, ArrowDown, ArrowUpDown, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useApp } from "./auth";
@@ -370,3 +370,9 @@ export function FooterBar({ s: given }: { s: Record<string, any> }) {
   </footer>);
 }
 
+
+
+/** Delete button for records nothing else depends on. The server refuses (with a plain reason) when the record is in use. */
+export function DeleteBtn({ path, what, onDone }: { path: string; what: string; onDone: () => void }) {
+  return <Button small variant="ghost" onClick={() => { if (!window.confirm(`Delete ${what}? This cannot be undone.`)) return; act(() => api(path, { method: "DELETE" }), () => { toast("Deleted", "success"); onDone(); }); }}><Trash2 size={13} />Delete</Button>;
+}

@@ -77,5 +77,42 @@ class OrgScopedViewSet(viewsets.ModelViewSet):
         record_audit(self.request.user, "update", obj)
 
     def perform_destroy(self, instance):
+        guard_delete(instance)
         record_audit(self.request.user, "delete", instance)
         instance.delete()
+
+
+def _label(model, n):
+    name = model._meta.verbose_name if n == 1 else model._meta.verbose_name_plural
+    return f"{n} {name}"
+
+
+def guard_delete(instance, allow=()):
+    """A record may be deleted only when NOTHING else depends on it. Anything that would be blocked (PROTECT) or silently removed with it (CASCADE)
+    is listed in a plain message, so a delete can never wipe documents or history by accident. `allow` = models whose dependents may go with it."""
+    from django.db import router
+    from django.db.models.deletion import Collector, ProtectedError, RestrictedError
+    from .exceptions import DomainError
+    c = Collector(using=router.db_for_write(type(instance)))
+    try:
+        c.collect([instance])
+    except (ProtectedError, RestrictedError) as e:
+        objs = list(getattr(e, "protected_objects", None) or getattr(e, "restricted_objects", None) or [])
+        counts = {}
+        for o in objs:
+            counts[type(o)] = counts.get(type(o), 0) + 1
+        what = ", ".join(_label(m, n) for m, n in counts.items()) or "other records"
+        raise DomainError(f"This cannot be deleted because it is used by {what}. Remove or change those first, or mark it inactive instead.")
+    used = {}
+    for model, objs in c.data.items():
+        if model is not type(instance) and model not in allow:
+            used[model] = used.get(model, 0) + len(objs)
+    for qs in c.fast_deletes:
+        if qs.model is not type(instance) and qs.model not in allow:
+            n = qs.count()
+            if n:
+                used[qs.model] = used.get(qs.model, 0) + n
+    used = {m: n for m, n in used.items() if n}
+    if used:
+        raise DomainError("This cannot be deleted because it is used by " + ", ".join(_label(m, n) for m, n in used.items())
+                          + ". Remove those first, or mark it inactive instead.")

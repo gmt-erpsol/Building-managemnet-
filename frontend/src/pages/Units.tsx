@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { Pencil, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, Input, OptionSelect, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, toast, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, Input, OptionSelect, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, toast, useLoad, DeleteBtn } from "../ui";
 
 const STATUSES = ["available", "reserved", "under_negotiation", "occupied", "under_construction", "under_renovation", "under_maintenance", "unavailable", "closed"];
 const TYPES = ["shop", "office", "kiosk", "restaurant", "food_court", "warehouse", "hotel_room", "conference", "parking", "storage", "common"];
@@ -58,7 +58,7 @@ export default function Units() {
             className="bg-transparent rounded-md border border-line px-1.5 py-1 text-xs">
             {STATUSES.map((s) => <option key={s} value={s} className="text-black">{pretty(s)}</option>)}</select>
             <span className="ml-2"><Badge tone={STATUS_TONE[u.status]}>{pretty(u.status)}</Badge></span><DocsBtn target="properties.Unit" id={u.id} />
-            <button aria-label={`Edit ${u.code}`} title="Edit unit" className="ml-1 p-1.5 rounded-lg hover:bg-surface2 text-primary" onClick={() => setEditU(u)}><Pencil size={14} /></button></Td></tr>))}
+            <button aria-label={`Edit ${u.code}`} title="Edit unit" className="ml-1 p-1.5 rounded-lg hover:bg-surface2 text-primary" onClick={() => setEditU(u)}><Pencil size={14} /></button><DeleteBtn path={`/units/${u.id}/`} what={`unit ${u.code}`} onDone={allUnits.reload} /></Td></tr>))}
       </Table></Card>
       {open && <Modal title={t("unit.new")} onClose={() => setOpen(false)}>
         <form onSubmit={save} className="space-y-3">

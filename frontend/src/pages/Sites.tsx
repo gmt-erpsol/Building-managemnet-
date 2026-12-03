@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pencil } from "lucide-react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Tabs, Td, pretty, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Tabs, Td, pretty, useLoad, DeleteBtn } from "../ui";
 
 /** Warehouses (stores) and service outlets (cafe, restaurant, ...) — each tied to a building and floor so postings carry those dimensions. */
 export default function Sites() {
@@ -21,7 +21,7 @@ export default function Sites() {
     <Card><Table head={[t("common.code"), t("common.name"), ...(isWh ? [] : [t("sites.kind")]), t("sites.building"), t("sites.floor"), ""]}>
       {(isWh ? wh.data : ou.data)?.map((r: any) => (<tr key={r.id}><Td className="num">{r.code}</Td><Td className="font-medium">{r.name} {r.is_default && <Badge tone="blue">default</Badge>}</Td>
         {!isWh && <Td>{pretty(r.kind)}</Td>}<Td>{bn(r.building)}</Td><Td>{fn(r.floor)}</Td>
-        <Td><Button small variant="ghost" onClick={() => setForm({ ...r, building: r.building ? String(r.building) : "", floor: r.floor ? String(r.floor) : "" })} aria-label={`Edit ${r.code}`}><Pencil size={13} />Edit</Button></Td></tr>))}</Table></Card>
+        <Td><Button small variant="ghost" onClick={() => setForm({ ...r, building: r.building ? String(r.building) : "", floor: r.floor ? String(r.floor) : "" })} aria-label={`Edit ${r.code}`}><Pencil size={13} />Edit</Button><DeleteBtn path={(isWh ? "/procurement/warehouses/" : "/hotel/outlets/") + r.id + "/"} what={`${r.code}`} onDone={isWh ? wh.reload : ou.reload} /></Td></tr>))}</Table></Card>
     {form && <FormModal title={(form.id ? "Edit · " : "") + (isWh ? t("sites.warehouses") : t("sites.outlets"))} initial={form.id ? form : undefined} onClose={() => setForm(false)}
       fields={[{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true },
         ...(isWh ? [] : [{ k: "kind", label: t("sites.kind"), type: "select" as const, addable: "outlet_kind", options: [["cafe", "Cafe"], ["restaurant", "Restaurant"], ["shop", "Shop"], ["spa", "Spa"], ["other", "Other"]] as [string, string][] }]),

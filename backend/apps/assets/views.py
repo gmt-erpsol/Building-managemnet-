@@ -24,7 +24,7 @@ def _d(v, default=None):
     return date.fromisoformat(v) if v else default
 
 
-class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     queryset = FixedAsset.objects.select_related("property", "project")
     serializer_class = s.AssetSerializer
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
@@ -68,6 +68,9 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
         a = services.dispose_asset(self.get_object(), _d(d.get("date"), date.today()), d.get("proceeds") or 0, d.get("method", "bank_transfer"),
                                    d.get("reference", ""), request.user)
         return Response(s.AssetSerializer(a).data)
+
+    def perform_destroy(self, instance):
+        services.delete_asset(instance, self.request.user)
 
     @action(detail=True, methods=["post"], url_path="edit")
     def edit_asset(self, request, pk=None):
