@@ -41,7 +41,7 @@ function Kpi({ label, value, sub, to, tone, spark, meter }: { label: string; val
   return (
     <Link to={to} className="kpi group rounded-2xl p-3.5 flex flex-col gap-1 min-w-0">
       <div className="text-[10.5px] uppercase tracking-[.1em] text-muted font-semibold truncate">{label}</div>
-      <div className={`text-[22px] leading-none font-semibold num truncate ${tone || ""}`}>{value}</div>
+      <div className={`text-[17px] sm:text-[22px] leading-none font-semibold num truncate ${tone || ""}`}>{value}</div>
       <div className="text-[11px] text-muted truncate">{sub}</div>
       {spark && <Spark values={spark} />}
       {meter !== undefined && <div className="h-1.5 rounded-full bg-surface2 overflow-hidden mt-1.5"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(0, Math.min(100, meter))}%` }} /></div>}

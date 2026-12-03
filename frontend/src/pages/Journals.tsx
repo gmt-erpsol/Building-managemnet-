@@ -69,12 +69,12 @@ export default function Journals() {
           <div className="grid grid-cols-3 gap-3"><Input label={t("common.date")} type="date" value={date} onChange={(e: any) => setDate(e.target.value)} required />
             <div className="col-span-2"><Input label={t("acc.memo")} value={memo} onChange={(e: any) => setMemo(e.target.value)} /></div></div>
           <div className="space-y-2">{lines.map((l, i) => (
-            <div key={i} className="grid grid-cols-12 gap-2 items-end">
-              <div className="col-span-5"><Select label={i === 0 ? t("acc.account") : ""} value={l.account} onChange={(e: any) => setL(i, "account", e.target.value)}>
+            <div key={i} className="grid grid-cols-12 gap-2 items-end max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:p-2">
+              <div className="col-span-12 sm:col-span-5"><Select label={<span className={i ? "sm:hidden" : ""}>{t("acc.account")}</span>} value={l.account} onChange={(e: any) => setL(i, "account", e.target.value)}>
                 <option value="">—</option>{accts.data?.map((a: any) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</Select></div>
-              <div className="col-span-3"><Input label={i === 0 ? t("acc.debit") : ""} type="number" step="0.01" min="0" value={l.debit} onChange={(e: any) => setL(i, "debit", e.target.value)} /></div>
-              <div className="col-span-3"><Input label={i === 0 ? t("acc.credit") : ""} type="number" step="0.01" min="0" value={l.credit} onChange={(e: any) => setL(i, "credit", e.target.value)} /></div>
-              <button type="button" aria-label="Remove line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, j) => j !== i))} className="col-span-1 p-2 text-muted hover:text-danger disabled:opacity-30"><Trash2 size={16} /></button>
+              <div className="col-span-6 sm:col-span-3"><Input label={<span className={i ? "sm:hidden" : ""}>{t("acc.debit")}</span>} type="number" step="0.01" min="0" value={l.debit} onChange={(e: any) => setL(i, "debit", e.target.value)} /></div>
+              <div className="col-span-6 sm:col-span-3"><Input label={<span className={i ? "sm:hidden" : ""}>{t("acc.credit")}</span>} type="number" step="0.01" min="0" value={l.credit} onChange={(e: any) => setL(i, "credit", e.target.value)} /></div>
+              <button type="button" aria-label="Remove line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, j) => j !== i))} className="col-span-12 sm:col-span-1 max-sm:justify-self-end p-2 text-muted hover:text-danger disabled:opacity-30"><Trash2 size={16} /></button>
             </div>))}</div>
           <div className="flex items-center justify-between text-sm"><Button small variant="ghost" onClick={() => setLines([...lines, blank()])}>{t("acc.addline")}</Button>
             <div className="flex items-center gap-4 num"><span>{t("acc.debit")}: <b>{money(td)}</b></span><span>{t("acc.credit")}: <b>{money(tc)}</b></span>

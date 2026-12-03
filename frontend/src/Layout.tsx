@@ -15,8 +15,15 @@ export const Logo = ({ compact }: { compact?: boolean }) => (
     <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden>
       <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--c-accent)" /><stop offset="1" stopColor="var(--c-primary)" /></linearGradient></defs>
       <rect width="64" height="64" rx="14" fill="url(#lg)" />
-      <path d="M12 16h14l6 14 6-14h14L32 50z" fill="#fff" opacity=".95" />
-      <path d="M22 16h8l2 5 2-5h8L32 38z" fill="var(--c-primary)" opacity=".55" />
+      <rect x="9" y="30" width="15" height="24" rx="2" fill="#e2e8f0" />
+      <rect x="24.5" y="11" width="15" height="43" rx="2" fill="#fff" />
+      <rect x="40" y="22" width="15" height="32" rx="2" fill="#cbd5e1" />
+      <path d="M27.5 17h4l.5 6 .5-6h4l-3 11h-3z" fill="var(--c-primary)" />
+      <g fill="var(--c-primary)" opacity=".8">
+        {[34, 40, 46].map(y => <g key={y}><rect x="12.5" y={y} width="3.5" height="3.5" rx=".8" /><rect x="18" y={y} width="3.5" height="3.5" rx=".8" /><rect x="28.5" y={y} width="3" height="3.5" rx=".8" /><rect x="33" y={y} width="3" height="3.5" rx=".8" /></g>)}
+        {[26, 32, 38, 44].map(y => <g key={y}><rect x="43.5" y={y} width="3.5" height="3.5" rx=".8" /><rect x="49" y={y} width="3.5" height="3.5" rx=".8" /></g>)}
+      </g>
+      <rect x="6" y="54" width="52" height="2.5" rx="1.2" fill="#fff" opacity=".85" />
     </svg>
     {!compact && <div className="leading-tight">
       <div className="font-bold tracking-wide text-[13px]">TRIPLE VOX</div>
@@ -258,22 +265,22 @@ export default function Layout() {
       <div className="fixed inset-0 -z-10"><Atmosphere subtle particles={0} grid={false} /></div>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:top-2 focus:left-2 focus:bg-surface focus:px-3 focus:py-2 focus:rounded-lg">Skip to content</a>
       <div className="hidden md:block h-full">{sidebar}</div>
-      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in">{sidebar}</div>
+      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{sidebar}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
         {user?.default_password && <button onClick={() => navigate("/account")} className="shrink-0 bg-danger text-white text-xs font-medium px-3 py-1.5 text-center hover:brightness-110">
           This account still uses the installation password (“admin”). Click here to change it now.</button>}
-        <header className="shell-head h-16 shrink-0 flex items-center gap-2 px-3 md:px-6 relative z-30">
-          <button className="md:hidden p-2 rounded-xl hover:bg-surface2" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={20} /></button>
+        <header className="shell-head h-14 sm:h-16 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 md:px-6 relative z-30 pt-[env(safe-area-inset-top)]">
+          <button className="md:hidden p-2.5 rounded-xl hover:bg-surface2 shrink-0" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={20} /></button>
           <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">
             <span className="hidden 2xl:inline truncate max-w-[12rem]">{platformMode ? "Platform" : user?.organization_name}</span>
             {here?.group && <><ChevronRight size={13} className="hidden 2xl:inline shrink-0" /><span className="hidden xl:inline truncate max-w-[10rem]">{here.group}</span></>}
             {here && <><ChevronRight size={13} className="hidden xl:inline shrink-0" /><span className="text-fg font-semibold text-base truncate" aria-current="page">{here.label}</span></>}
           </nav>
-          <div className="shrink-0 flex items-center gap-1.5">
+          <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
             {user?.is_platform_owner && (user?.acting_company
               ? <button onClick={() => { setCompany(null); window.location.href = "/"; }} title="Leave this company and return to the platform console" className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm text-primary font-medium">
-                  <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">Working in {user.organization_name}</span><span className="md:hidden">Platform</span></button>
+                  <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">Working in {user.organization_name}</span><span className="hidden sm:inline md:hidden">Platform</span></button>
               : <span className="pill rounded-xl h-9 px-2.5 hidden md:flex items-center gap-1.5 text-sm text-muted"><Crown size={14} className="text-primary" />Platform owner</span>)}
             <button onClick={() => setPal(true)} aria-label="Search pages" title="Search (Ctrl K)" className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
               <Search size={16} /><span className="hidden 2xl:inline flex-1 text-left truncate">{t("nav.search")}</span><kbd className="hidden 2xl:inline text-[10px] border border-line rounded px-1">Ctrl K</kbd></button>
@@ -281,15 +288,19 @@ export default function Layout() {
               <select aria-label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
                 <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{p.name}</option>)}</select></label>}
             <QuickCreate has={has} nav={navigate} />{!platformMode && <Bell_ nav={navigate} />}
-            <LangMenu lang={lang} setLang={setLang} label={t("common.language")} />
+            <div className="hidden sm:block"><LangMenu lang={lang} setLang={setLang} label={t("common.language")} /></div>
             <div className="hidden lg:block"><ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
-            <button className="lg:hidden pill rounded-xl h-9 w-9 grid place-items-center" aria-label={t("common.theme")}
+            <button className="hidden sm:grid lg:hidden pill rounded-xl h-9 w-9 place-items-center" aria-label={t("common.theme")}
               onClick={() => setTheme(theme === "blue_dark" ? "white_light" : theme === "white_light" ? "system" : "blue_dark")}>{theme === "blue_dark" ? <Moon size={16} /> : theme === "white_light" ? <Sun size={16} /> : <Monitor size={16} />}</button>
             <div className="relative" ref={menuRef}>
               <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label="Account" className="flex items-center gap-1 rounded-full hover:bg-surface2/60 transition p-0.5">
                 <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-primary text-white grid place-items-center text-sm font-semibold">{(user?.username || "?")[0].toUpperCase()}</span>
                 <ChevronDown size={14} className="text-muted hidden xl:block mr-1" /></button>
               {menu && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">
+                <div className="sm:hidden px-3 py-2 border-b border-line mb-1 space-y-2">
+                  {user?.organization_name && <div className="text-xs text-muted flex items-center gap-1.5"><Building size={13} /><b className="text-fg truncate">{user.organization_name}</b></div>}
+                  <label className="flex items-center gap-2 text-xs text-muted"><Languages size={14} /><select aria-label={t("common.language")} value={lang} onChange={(e) => setLang(e.target.value)} className="flex-1 bg-surface2 border border-line rounded-lg px-2 py-1.5 text-base text-fg">{LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></label>
+                  <ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
                 <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{user?.username}</div><div className="text-xs text-muted capitalize">{user?.is_platform_owner ? "Platform owner" : (user?.role || "").replace(/_/g, " ")}</div></div>
                 <button role="menuitem" onClick={() => { navigate("/account"); setMenu(false); }} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><KeyRound size={15} />Change password</button>
                 <button role="menuitem" onClick={logout} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><LogOut size={15} />{t("common.logout")}</button></div>}
@@ -297,10 +308,10 @@ export default function Layout() {
           </div>
         </header>
         <div className="relative flex-1 min-h-0 flex flex-col">
-          <main id="main" className="flex-1 overflow-auto p-4 pb-16 md:p-6 md:pb-16"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
+          <main id="main" className="flex-1 overflow-auto overscroll-contain p-3 pb-16 sm:p-4 sm:pb-16 md:p-6 md:pb-16"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
           {/* which company this screen belongs to: bottom right, above the footer */}
           {!platformMode && user?.organization_name && (
-            <div className="pointer-events-none absolute bottom-3 right-4 z-20 print:hidden" aria-label="Company">
+            <div className="hidden md:block pointer-events-none absolute bottom-3 right-4 z-20 print:hidden" aria-label="Company">
               <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface/95 backdrop-blur px-3 py-2 shadow-lg max-w-[16rem]">
                 {user.organization_logo
                   ? <img src={user.organization_logo} alt="" className="h-7 w-7 shrink-0 rounded-full object-contain bg-white" />

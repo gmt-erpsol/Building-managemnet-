@@ -75,12 +75,12 @@ function POForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }
         <Select label="Supplier" value={supplier} onChange={(e: any) => setSupplier(e.target.value)}><option value="">—</option>{sup.data?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
         <Input label="Date" type="date" value={date} onChange={(e: any) => setDate(e.target.value)} />
         <Select label="Construction project (optional)" value={project} onChange={(e: any) => setProject(e.target.value)}><option value="">—</option>{projects.data?.filter((p: any) => p.status === "active").map((p: any) => <option key={p.id} value={p.id}>{p.code}</option>)}</Select></div>
-      <div className="space-y-2">{lines.map((l, i) => <div key={i} className="grid grid-cols-12 gap-2 items-end">
-        <div className="col-span-4"><Select label={i ? "" : "Stock item"} value={l.item} onChange={(e: any) => set(i, "item", e.target.value)}><option value="">Not a stock item</option>{items.data?.map((x: any) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select></div>
-        <div className="col-span-3"><Input label={i ? "" : "Description"} value={l.description} onChange={(e: any) => set(i, "description", e.target.value)} /></div>
-        <div className="col-span-2"><Input label={i ? "" : "Qty"} type="number" step="0.001" value={l.qty} onChange={(e: any) => set(i, "qty", e.target.value)} /></div>
-        <div className="col-span-2"><Input label={i ? "" : "Unit price"} type="number" step="0.01" value={l.unit_price} onChange={(e: any) => set(i, "unit_price", e.target.value)} /></div>
-        <div className="col-span-1"><Button small variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 size={14} /></Button></div></div>)}</div>
+      <div className="space-y-2">{lines.map((l, i) => <div key={i} className="grid grid-cols-12 gap-2 items-end max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:p-2">
+        <div className="col-span-12 sm:col-span-4"><Select label={<span className={i ? "sm:hidden" : ""}>Stock item</span>} value={l.item} onChange={(e: any) => set(i, "item", e.target.value)}><option value="">Not a stock item</option>{items.data?.map((x: any) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select></div>
+        <div className="col-span-12 sm:col-span-3"><Input label={<span className={i ? "sm:hidden" : ""}>Description</span>} value={l.description} onChange={(e: any) => set(i, "description", e.target.value)} /></div>
+        <div className="col-span-5 sm:col-span-2"><Input label={<span className={i ? "sm:hidden" : ""}>Qty</span>} type="number" step="0.001" value={l.qty} onChange={(e: any) => set(i, "qty", e.target.value)} /></div>
+        <div className="col-span-5 sm:col-span-2"><Input label={<span className={i ? "sm:hidden" : ""}>Unit price</span>} type="number" step="0.01" value={l.unit_price} onChange={(e: any) => set(i, "unit_price", e.target.value)} /></div>
+        <div className="col-span-2 sm:col-span-1"><Button small variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 size={14} /></Button></div></div>)}</div>
       <div className="flex justify-between items-center mt-3"><Button small variant="ghost" onClick={() => setLines([...lines, { item: "", description: "", qty: 1, unit_price: 0 }])}><Plus size={14} />Add line</Button><div className="font-semibold num">Total {money(total)}</div></div>
       <ErrorBox msg={err} /><div className="flex justify-end gap-2 mt-3"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!supplier}>Save as draft</Button></div>
     </Modal>

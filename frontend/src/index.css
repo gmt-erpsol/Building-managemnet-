@@ -228,3 +228,47 @@ footer[role=contentinfo] { box-shadow: none !important; background: var(--foot-b
 .tv-input { background: color-mix(in srgb, var(--c-surface2) 80%, transparent); border: 1px solid var(--c-line); border-radius: 10px; padding: .5rem .75rem; outline: none; color: var(--c-fg); width: 100%; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
 .tv-input:hover { border-color: color-mix(in srgb, var(--c-muted) 45%, transparent); }
 .tv-input:focus { border-color: var(--c-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-primary) 20%, transparent); }
+
+/* ===================== Mobile & touch (phones and small tablets) ===================== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@supports (height: 100dvh) { html, body, #root { height: 100dvh; } }
+body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+button, a, select, summary, [role="button"], [role="tab"], label { touch-action: manipulation; }
+.tv-input { font-size: 16px; }
+@media (min-width: 640px) { .tv-input { font-size: inherit; } }
+footer[role=contentinfo] { padding-bottom: max(0px, env(safe-area-inset-bottom)); }
+
+/* three-up statistic grids become two-up on narrow phones so amounts are never cut off */
+@media (max-width: 520px) {
+  main .grid.grid-cols-3:not(.keep-cols) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Lists: on phones every table row becomes a card (label on the left, value on the right) */
+@media (max-width: 767px) {
+  table.tv-stack, table.tv-stack tbody, table.tv-stack tr, table.tv-stack td { display: block; width: 100%; }
+  table.tv-stack thead { display: none; }
+  table.tv-stack tbody { border: 0; }
+  table.tv-stack tbody > * + * { border-top-width: 0; }
+  table.tv-stack tr { border: 1px solid var(--c-line); border-radius: 14px; margin: 10px 0; padding: 6px 2px; background: var(--c-surface); box-shadow: var(--shadow); }
+  table.tv-stack td { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 6px 12px; text-align: right; min-height: 30px; }
+  table.tv-stack td::before { content: attr(data-label); flex: none; max-width: 42%; text-align: left; font-size: 10.5px; line-height: 1.6; letter-spacing: .07em; text-transform: uppercase; color: var(--c-muted); font-weight: 600; padding-top: 2px; }
+  table.tv-stack td[data-label=""]::before { display: none; }
+  table.tv-stack td[data-label=""] { justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px dashed var(--c-line); margin-top: 4px; padding-top: 10px; }
+  table.tv-stack td:empty { display: none; }
+  table.tv-stack td.tv-sel { display: none; }
+  table.tv-stack td:nth-child(2) { font-weight: 600; font-size: 15px; padding-top: 8px; }
+  table.tv-stack td:nth-child(2)::before { display: none; }
+  table.tv-stack td:nth-child(2) { justify-content: flex-start; text-align: left; }
+  table.tv-stack td button, table.tv-stack td a.btn { min-height: 36px; }
+  /* plain tables (totals, statements) keep scrolling sideways, but with a visible hint */
+  .overflow-x-auto { -webkit-overflow-scrolling: touch; }
+}
+@media (max-width: 639px) {
+  .tv-title { padding-left: 11px; }
+  h1.tv-title { font-size: 1.15rem; }
+}
+/* inline row actions need comfortable touch targets on touch screens */
+@media (pointer: coarse) {
+  main button:not(.keep-size), main select, main input[type="date"] { min-height: 38px; }
+  input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; }
+}

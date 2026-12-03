@@ -42,13 +42,13 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
 type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "danger"; type?: "button" | "submit"; disabled?: boolean; small?: boolean };
 export const Button = ({ children, onClick, variant = "primary", type = "button", disabled, small }: BtnProps) => {
   const base = "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ";
-  const size = small ? "px-2.5 py-1 text-xs " : "px-4 py-2 text-sm ";
+  const size = small ? "px-2.5 py-1.5 sm:py-1 text-xs " : "px-4 py-2.5 sm:py-2 text-sm ";
   const v = variant === "primary" ? "btn-primary text-primary-fg hover:brightness-110"
     : variant === "danger" ? "bg-danger/15 text-danger hover:bg-danger/25" : "border border-line hover:bg-surface2";
   return <button type={type} disabled={disabled} onClick={onClick} className={base + size + v}>{children}</button>;
 };
 
-const field = "w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm outline-none transition duration-150 placeholder:text-muted/60 hover:border-muted/40 focus:border-primary focus:ring-4 focus:ring-primary/20 invalid:border-danger/60";
+const field = "w-full rounded-lg bg-surface2 border border-line px-3 py-2.5 sm:py-2 text-base sm:text-sm outline-none transition duration-150 placeholder:text-muted/60 hover:border-muted/40 focus:border-primary focus:ring-4 focus:ring-primary/20 invalid:border-danger/60";
 const Req = ({ on }: { on?: boolean }) => (on ? <span className="text-danger ml-0.5" aria-hidden>*</span> : null);
 export const Input = ({ label, ...p }: any) => (
   <label className="block text-sm"><span className="text-muted">{label}<Req on={p.required} /></span>
@@ -91,14 +91,14 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
-        className={`bg-surface border border-line rounded-2xl card-shadow w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[calc(100dvh-1.5rem)] sm:max-h-[90dvh] flex flex-col overflow-hidden modal-in`}>
+        className={`bg-surface border border-line rounded-t-2xl sm:rounded-2xl card-shadow w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden modal-in`}>
         <div className="flex items-center justify-between p-4 border-b border-line shrink-0">
           <h2 className="font-semibold">{title}</h2>
-          <button aria-label="Close" onClick={onClose} className="p-1.5 rounded-lg hover:bg-surface2 transition"><X size={18} /></button>
+          <button aria-label="Close" onClick={onClose} className="p-2.5 sm:p-1.5 -m-1 sm:m-0 rounded-lg hover:bg-surface2 transition"><X size={18} /></button>
         </div>
-        <div className="p-4 overflow-y-auto min-h-0 flex-1">{children}</div>
+        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain min-h-0 flex-1">{children}</div>
       </div>
     </div>, document.body);
 }
@@ -154,8 +154,8 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
   return (
     <div>
       {tools && <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-2">
-        <div className="relative"><Search size={14} className="absolute left-2.5 top-2.5 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label="Filter rows" className="pl-8 pr-3 py-1.5 rounded-lg bg-surface2 border border-line text-sm outline-none focus:border-primary w-48" /></div>
+        <div className="relative w-full sm:w-auto"><Search size={14} className="absolute left-2.5 top-3 sm:top-2.5 text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label="Filter rows" className="pl-8 pr-3 py-2 sm:py-1.5 rounded-lg bg-surface2 border border-line text-base sm:text-sm outline-none focus:border-primary w-full sm:w-48" /></div>
         <span className="text-xs text-muted">{shown.length} {t("ui.of")} {rows.length}</span>
         {sel.size > 0 && <span className="flex items-center gap-2 text-xs"><b>{sel.size} {t("ui.selected")}</b>
           <Button small variant="ghost" onClick={() => csv(data.filter((x) => sel.has(rid(x))))}>{t("ui.exportSel")}</Button>
@@ -167,16 +167,16 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
             {head.map((h, i) => h && <label key={i} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-surface2 cursor-pointer"><input type="checkbox" checked={!hidden.includes(i)} onChange={() => toggleCol(i)} disabled={!hidden.includes(i) && vis.length <= 1} />{h}</label>)}</div>}
         </div></div>}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm tv-stack">
           <thead><tr className="text-left text-muted border-b border-line">
-            <th className="w-8 px-3"><input type="checkbox" aria-label="Select all rows on this page" checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((x) => (allOn ? n.delete(rid(x)) : n.add(rid(x)))); return n; })} /></th>
+            <th className="w-8 px-3 tv-sel"><input type="checkbox" aria-label="Select all rows on this page" checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((x) => (allOn ? n.delete(rid(x)) : n.add(rid(x)))); return n; })} /></th>
             {vis.map((i) => <th key={i} aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">
               {head[i] ? <button className="inline-flex items-center gap-1 hover:text-fg transition" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })}>
                 {head[i]}{sort?.col === i ? (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={11} className="opacity-30" />}</button> : null}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {slice.map((x) => cloneElement(x.r, { className: `${x.r.props.className || ""} ${sel.has(rid(x)) ? "bg-primary/10" : ""}` },
-              <td key="sel" className="px-3 w-8"><input type="checkbox" aria-label="Select row" checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
-              ...vis.map((i) => cloneElement(x.c[i], { key: i }))))}
+              <td key="sel" className="px-3 w-8 tv-sel"><input type="checkbox" aria-label="Select row" checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
+              ...vis.map((i) => cloneElement(x.c[i], { key: i, "data-label": head[i] || "" }))))}
           </tbody></table></div>
       {!shown.length && <EmptyState title={rows.length ? t("ui.nomatch") : empty || "Nothing here yet"} />}
       {pages > 1 && <div className="flex items-center justify-between px-3 py-2 text-xs text-muted border-t border-line">
@@ -184,8 +184,8 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
     </div>
   );
 }
-export const Td = ({ children, right, className = "", colSpan }: any) =>
-  <td colSpan={colSpan} className={`py-2 px-3 ${right ? "text-right num" : ""} ${className}`}>{children}</td>;
+export const Td = ({ children, right, className = "", colSpan, ...rest }: any) =>
+  <td colSpan={colSpan} data-label={rest["data-label"]} className={`py-2 px-3 ${right ? "text-right num" : ""} ${className}`}>{children}</td>;
 
 export function downloadCsv(name: string, rows: (string | number)[][]) {
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
