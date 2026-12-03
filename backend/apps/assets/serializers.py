@@ -13,7 +13,7 @@ class AssetSerializer(serializers.ModelSerializer):
     class Meta:
         model = FixedAsset
         fields = ["id", "code", "name", "property", "property_name", "project", "project_code", "category", "asset_category", "method", "rate_percent", "cost", "salvage_value", "life_months",
-                  "building", "floor", "in_service_date", "last_period_end", "accumulated", "net_book_value", "is_active", "disposed_on", "disposal_proceeds", "disposal_gain"]
+                  "building", "floor", "in_service_date", "last_period_end", "accumulated", "net_book_value", "revised_months", "revised_base", "is_active", "disposed_on", "disposal_proceeds", "disposal_gain"]
         read_only_fields = fields
 
 

@@ -63,15 +63,17 @@ export function Penalties() {
 export function PortalAccounts() {
   const { t } = useApp();
   const list = useLoad(() => fetchAll("/portals/accounts/"), []);
-  const tenants = useLoad(() => fetchAll("/tenants/"), []); const guests = useLoad(() => fetchAll("/hotel/guests/"), []);
-  const [form, setForm] = useState(false);
+  const tenants = useLoad(() => fetchAll("/leasing/tenants/"), []); const guests = useLoad(() => fetchAll("/hotel/guests/"), []);
+  const [form, setForm] = useState(false); const [pw, setPw] = useState<any>(null);
   return (
     <div><PageHeader title={t("nav.portals")}><Button onClick={() => setForm(true)}><Plus size={15} />New portal login</Button></PageHeader>
       <ErrorBox msg={list.error} />
       <Card><Table head={["Username", "Belongs to", "Type", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
         {list.data?.map((a: any) => <tr key={a.id}><Td className="font-medium">{a.username}</Td><Td>{a.subject}</Td><Td>{a.tenant ? "Tenant" : "Hotel guest"}</Td>
           <Td><Badge tone={a.active ? "green" : "gray"}>{a.active ? "Active" : "Disabled"}</Badge></Td>
-          <Td><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? "Disable" : "Enable"}</Button></Td></tr>)}</Table></Card>
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setPw(a)}>New password</Button><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? "Disable" : "Enable"}</Button></div></Td></tr>)}</Table></Card>
+      {pw && <FormModal title={`New password for ${pw.username}`} onClose={() => setPw(null)} fields={[{ k: "password", label: "New password", required: true }]}
+        onSubmit={async (v) => { await api(`/portals/accounts/${pw.id}/set-password/`, { method: "POST", body: v }); }} />}
       {form && <FormModal title="New portal login" onClose={() => setForm(false)} fields={[
         { k: "tenant", label: "Tenant (for a tenant login)", type: "select", options: tenants.data?.map((x: any) => [String(x.id), x.trade_name || x.legal_name]) },
         { k: "guest", label: "Hotel guest (for a guest login)", type: "select", options: guests.data?.map((x: any) => [String(x.id), x.full_name]) },

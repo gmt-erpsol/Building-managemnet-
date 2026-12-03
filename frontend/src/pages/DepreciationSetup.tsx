@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Td, act, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Td, act, toast, useLoad } from "../ui";
 
 const METHODS: [string, string][] = [
   ["straight_line", "Straight-line (same amount every month)"],
@@ -26,8 +26,8 @@ export default function DepreciationSetup() {
   const clean = (v: any) => ({ ...v, life_months: v.life_months ? Number(v.life_months) : null, rate_percent: v.rate_percent ? v.rate_percent : null, salvage_percent: v.salvage_percent || 0 });
   return (
     <div>
-      <PageHeader title="Depreciation setup"><Button onClick={() => setForm({})}><Plus size={15} />New asset class</Button></PageHeader>
-      <div className="text-sm text-muted mb-3 max-w-3xl">Define each class of asset once: the method, the life or annual rate and the residual value. A new asset takes these values when it is registered (changing a class later does <b>not</b> rewrite assets already registered). Nothing is pre-filled: choose the method and rate your accounting policy and tax rules require — have your accountant confirm them.</div>
+      <PageHeader title="Depreciation setup"><Button variant="ghost" onClick={() => act(() => api("/asset-classes/load-standard/", { method: "POST" }), () => { list.reload(); toast("Standard classes loaded (missing ones only)", "success"); })}><Download size={15} />Load standard classes</Button><Button onClick={() => setForm({})}><Plus size={15} />New asset class</Button></PageHeader>
+      <div className="text-sm text-muted mb-3 max-w-3xl">Define each class of asset once: the method, the life or annual rate and the residual value. A new asset takes these values when it is registered (changing a class later does <b>not</b> rewrite assets already registered). A new company starts with standard classes (straight-line over the usual useful life, land and work in progress not depreciated). They are a starting point only: <b>edit</b> any class, switch it to inactive, delete it (if no asset uses it) or add your own. Tax depreciation rates differ by country, so have your accountant confirm the lives and rates. <b>Load standard classes</b> adds any standard class that is missing and never changes the ones you edited.</div>
       <ErrorBox msg={list.error} />
       <Card><Table head={["Code", "Class", "Method", "Life", "Annual rate", "Residual", "Assets", "Status", ""]} empty={!list.loading && !list.data?.length ? "No asset classes yet. Add one to start." : ""}>
         {list.data?.map((c: any) => <tr key={c.id} className="hover:bg-surface2/60"><Td className="num font-medium">{c.code}</Td><Td>{c.name}</Td><Td>{c.method_label}</Td>

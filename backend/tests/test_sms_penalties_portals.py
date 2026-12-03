@@ -176,3 +176,12 @@ def test_staff_manage_portal_accounts_via_api(api, org, tenant, org2):
     assert api.post(f"/api/v1/portals/accounts/{r.data['id']}/deactivate/").data["active"] is False
     cashier = client_for(__import__("conftest").make_user(org, Role.CASHIER, "cash7"))
     assert cashier.post("/api/v1/portals/accounts/create/", {"username": "zz", "password": "Str0ng-portal-pass-1", "tenant": tenant.id}, format="json").status_code == 403
+
+
+def test_staff_can_reset_a_portal_password_and_the_tenant_can_sign_in(org, tenant, api):
+    acct = portals.create_account(org, "tenantpw", "Str0ng-portal-pass-1", tenant=tenant)
+    r = api.post(f"/api/v1/portals/accounts/{acct.id}/set-password/", {"password": "N3w-portal-pass-2"}, format="json")
+    assert r.status_code == 200, r.data
+    acct.user.refresh_from_db()
+    assert acct.user.check_password("N3w-portal-pass-2") and not acct.user.check_password("Str0ng-portal-pass-1")
+    assert api.post(f"/api/v1/portals/accounts/{acct.id}/set-password/", {"password": ""}, format="json").status_code == 400

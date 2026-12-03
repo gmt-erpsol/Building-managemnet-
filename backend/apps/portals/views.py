@@ -52,7 +52,7 @@ class AccountViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "portals"
     write_roles = (Role.MALL_MANAGER, Role.PROPERTY_MANAGER, Role.LEASING_OFFICER, Role.HOTEL_MANAGER, Role.RECEPTIONIST)
-    action_roles = {"create_account": write_roles, "deactivate": write_roles, "activate": write_roles}
+    action_roles = {"create_account": write_roles, "deactivate": write_roles, "activate": write_roles, "set_password": write_roles}
 
     def get_queryset(self):
         oid = self.request.user.organization_id
@@ -65,6 +65,11 @@ class AccountViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         guest = Guest.objects.filter(organization=org, pk=d.get("guest")).first() if d.get("guest") else None
         a = services.create_account(org, d.get("username", "").strip(), d.get("password", ""), tenant, guest, request.user)
         return Response(AccountSerializer(a).data, status=201)
+
+    @action(detail=True, methods=["post"], url_path="set-password")
+    def set_password(self, request, pk=None):
+        services.reset_password(self.get_object(), request.data.get("password", ""), request.user)
+        return Response({"ok": True})
 
     @action(detail=True, methods=["post"])
     def deactivate(self, request, pk=None):

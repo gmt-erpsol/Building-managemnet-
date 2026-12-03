@@ -1,6 +1,7 @@
 import { DocsBtn } from "../Attachments";
+import { ReadingImport, ReadingSheet } from "./Readings";
 import { useState } from "react";
-import { Pencil, Plus, Receipt } from "lucide-react";
+import { ClipboardList, FileUp, Pencil, Plus, Receipt } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
@@ -39,7 +40,7 @@ export function Meters() {
       {tab === "meters" && <>
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4"><Stat label="Meters" value={String(meters.data?.length || 0)} />
           <Stat label="Unbilled tenant charges" value={String(charges.data?.length || 0)} sub={money(charges.data?.reduce((a: number, c: any) => a + Number(c.amount), 0) || 0)} /></div>
-        <div className="mb-3"><Button onClick={() => setForm("meter")}><Plus size={15} />New meter</Button></div>
+        <div className="mb-3 flex flex-wrap gap-2"><Button onClick={() => setForm("meter")}><Plus size={15} />New meter</Button><Button variant="ghost" onClick={() => setForm("sheet")}><ClipboardList size={15} />Enter all readings</Button><Button variant="ghost" onClick={() => setForm("import")}><FileUp size={15} />Import from Excel / CSV</Button></div>
         <ErrorBox msg={meters.error} />
         <Card><Table head={["Meter", "Type", "Unit", "Tariff", "", ""]} empty={!meters.loading && !meters.data?.length ? t("common.none") : ""}>
           {meters.data?.map((m: any) => <tr key={m.id} className="hover:bg-surface2/60"><Td className="font-medium num">{m.code}</Td><Td>{pretty(m.kind)} ({m.uom})</Td>
@@ -53,6 +54,8 @@ export function Meters() {
             <Td right>{money(p.total_cost)}</Td><Td>{pretty(p.method)}</Td><Td><Badge tone={p.status === "allocated" ? "green" : "amber"}>{pretty(p.status)}</Badge></Td>
             <Td><div className="flex gap-1.5 justify-end">{p.status === "draft" && <Button small variant="ghost" onClick={() => setEdit({ k: "pool", rec: p })}><Pencil size={13} />Edit</Button>}{p.status === "draft" && <Button small onClick={() => act(() => api(`/utilities/pools/${p.id}/allocate/`, { method: "POST" }), pools.reload)}>Allocate to tenants</Button>}
               {p.status === "allocated" && <Button small variant="ghost" onClick={async () => setShares({ p, rows: await api(`/utilities/pools/${p.id}/shares/`) })}>Shares</Button>}</div></Td></tr>)}</Table></Card></>}
+      {form === "sheet" && <ReadingSheet onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
+      {form === "import" && <ReadingImport onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
       {form === "meter" && <FormModal title="New meter" fields={meterFields} onClose={() => setForm(null)}
         onSubmit={async (v) => { await api("/utilities/meters/", { method: "POST", body: { ...v, unit: v.unit ? Number(v.unit) : null } }); meters.reload(); }} />}
       {edit?.k === "meter" && <FormModal title={`Edit meter ${edit.rec.code}`} fields={meterFields} initial={{ ...edit.rec, unit: edit.rec.unit ? String(edit.rec.unit) : "" }} onClose={() => setEdit(null)}

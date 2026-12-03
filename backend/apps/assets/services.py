@@ -73,6 +73,11 @@ def D4(v):
 
 
 def schedule_for(asset):
+    """Month-by-month amounts from the in-service month. After a revision of the estimate the months already depreciated are left at zero here
+    (they are in the ledger and are never booked again) and the remaining net book value is spread over the remaining months."""
+    k0 = asset.revised_months or 0
+    if k0 and asset.revised_base is not None:
+        return [ZERO] * k0 + build_schedule(asset.revised_base, asset.salvage_value, asset.life_months - k0, asset.method, asset.rate_percent)
     return build_schedule(asset.cost, asset.salvage_value, asset.life_months, asset.method, asset.rate_percent)
 
 
@@ -184,6 +189,97 @@ def register_asset(org, code, name, cost, life_months, in_service_date, salvage_
                          source_type="asset_purchase", source_id=a.code, idempotency_key=f"assetbuy-{org.id}-{a.code}")
     a.save()
     record_audit(user, "asset.register", a, cost=str(cost), opening=opening)
+    return a
+
+
+_DESCRIPTIVE = ("name", "category")
+_TERMS = ("method", "rate_percent", "life_months", "salvage_value")
+
+
+@transaction.atomic
+def update_asset(asset, user=None, **data):
+    """Edit a registered asset.
+    Always allowed: name, category label, property, building, floor (they only affect where FUTURE depreciation is reported).
+    Depreciation terms (method, annual rate, total useful life in months, residual value, or an asset class to take them from):
+      * nothing booked yet  -> the asset is simply re-set up with the new terms;
+      * depreciation booked -> a change of ESTIMATE applied from the next unbooked month (what accounting standards require): the months already
+        booked stay as they are, and the remaining net book value less the new residual is spread over the remaining months by the new method.
+    Never editable: code, cost, in-service date and the project link (the cost is already in the ledger; correct a wrong cost with a journal)."""
+    a = FixedAsset.objects.select_for_update().select_related("property").get(pk=asset.pk)
+    org = a.organization
+    before = {k: str(getattr(a, k)) for k in ("name", "method", "rate_percent", "life_months", "salvage_value", "revised_months")}
+    if "cost" in data and data["cost"] not in (None, "") and D(data["cost"]) != a.cost:
+        raise DomainError("The cost cannot be changed here: it is already in the ledger. Correct it with a journal.")
+    if "code" in data and data["code"] not in (None, "") and str(data["code"]) != a.code:
+        raise DomainError("The asset code cannot be changed.")
+    if "in_service_date" in data and data["in_service_date"] not in (None, "") and str(data["in_service_date"]) != str(a.in_service_date):
+        raise DomainError("The in-service date cannot be changed here: depreciation and the purchase entry are dated from it.")
+    if "name" in data:
+        if not (data["name"] or "").strip():
+            raise DomainError("Name is required.")
+        a.name = data["name"].strip()
+    if "category" in data:
+        a.category = (data["category"] or "")[:40]
+    for k, model in (("property", None), ("building", None), ("floor", None)):
+        if k in data:
+            ref = data[k]
+            if ref in (None, ""):
+                setattr(a, k, None)
+            else:
+                from apps.properties.models import Building, Floor, Property
+                m = {"property": Property, "building": Building, "floor": Floor}[k]
+                obj = ref if isinstance(ref, m) else m.objects.filter(organization=org, pk=ref).first()
+                if obj is None or obj.organization_id != org.id:
+                    raise DomainError(f"Unknown {k}.")
+                setattr(a, k, obj)
+    cat = data.get("asset_category")
+    if cat not in (None, "") or any(data.get(k) not in (None, "") for k in _TERMS):
+        if not a.is_active:
+            raise DomainError("A disposed asset cannot be re-estimated.")
+        method, life, rate, salv = a.method, a.life_months, a.rate_percent, a.salvage_value
+        if cat not in (None, ""):
+            c = cat if isinstance(cat, AssetCategory) else AssetCategory.objects.filter(organization=org, pk=cat).first()
+            if c is None or c.organization_id != org.id or not c.is_active:
+                raise DomainError("Unknown or inactive asset class.")
+            a.asset_category = c
+            method, rate = c.method, c.rate_percent
+            if c.life_months:
+                life = c.life_months
+            salv = D(a.cost * c.salvage_percent / 100)
+        if data.get("method"):
+            method = data["method"]
+        if data.get("rate_percent") not in (None, ""):
+            rate = D4(data["rate_percent"])
+        if data.get("life_months") not in (None, ""):
+            life = int(data["life_months"])
+        if data.get("salvage_value") not in (None, ""):
+            salv = D(data["salvage_value"])
+        validate_method(method, life, rate)
+        if not life or life <= 0 or life > 1200:
+            raise DomainError("Useful life must be between 1 and 1200 months.")
+        salv = D(salv or 0)
+        changed = (method, int(life), D4(rate), salv) != (a.method, a.life_months, D4(a.rate_percent), a.salvage_value)
+        if changed:
+            latest = a.entries.order_by("-period_end").values_list("period_end", flat=True).first()
+            if a.last_period_end and (latest is None or a.last_period_end > latest):
+                latest = a.last_period_end
+            if salv < 0 or salv >= a.cost:
+                raise DomainError("The residual value must be below the cost.")
+            if latest is None and a.accumulated == 0:                       # nothing booked: simply new terms from the start
+                a.method, a.life_months, a.rate_percent, a.salvage_value = method, int(life), rate or None, salv
+                a.revised_months, a.revised_base = 0, None
+            else:
+                k0 = month_index(a, latest) if latest else 0
+                base = a.cost - a.accumulated
+                if int(life) <= k0:
+                    raise DomainError(f"The asset has already been depreciated for {k0} months; the new total life must be longer than that.")
+                if salv >= base:
+                    raise DomainError(f"The residual value must be below the current net book value ({base}).")
+                a.method, a.life_months, a.rate_percent, a.salvage_value = method, int(life), rate or None, salv
+                a.revised_months, a.revised_base = k0, base
+    a.save()
+    after = {k: str(getattr(a, k)) for k in before}
+    record_audit(user, "asset.update", a, before=before, after=after)
     return a
 
 

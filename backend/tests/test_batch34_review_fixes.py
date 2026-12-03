@@ -51,7 +51,7 @@ def test_not_depreciated_class_books_nothing():
 
 
 def test_asset_class_setup_and_asset_takes_its_method(org, api, admin):
-    r = api.post("/api/v1/asset-classes/", {"code": "VEH", "name": "Vehicles", "method": "double_declining", "life_months": 60, "salvage_percent": "10"}, format="json")
+    r = api.post("/api/v1/asset-classes/", {"code": "VEHDD", "name": "Vehicles", "method": "double_declining", "life_months": 60, "salvage_percent": "10"}, format="json")
     assert r.status_code == 201, r.data
     assert api.post("/api/v1/asset-classes/", {"code": "BAD", "name": "x", "method": "declining_balance"}, format="json").status_code == 400   # needs a rate
     a = asv.register_asset(org, "V1", "Pickup", 100000, None, date(2026, 1, 1), asset_category=r.data["id"], purchase_method="bank_transfer")

@@ -14,6 +14,7 @@ from apps.properties.models import Building, Floor, Property
 
 from . import serializers as s
 from . import services
+from .defaults import ensure_defaults_once, install_standard_classes
 from .models import AssetCategory, FixedAsset
 
 FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
@@ -30,7 +31,7 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
     module_key = "accounting"
     read_roles = FINANCE_READ
     write_roles = FIN
-    action_roles = {"run": FIN, "create_asset": FIN, "dispose": FIN}
+    action_roles = {"run": FIN, "create_asset": FIN, "dispose": FIN, "edit_asset": FIN}
     search_fields = ["code", "name"]
 
     def get_queryset(self):
@@ -68,6 +69,12 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Ge
                                    d.get("reference", ""), request.user)
         return Response(s.AssetSerializer(a).data)
 
+    @action(detail=True, methods=["post"], url_path="edit")
+    def edit_asset(self, request, pk=None):
+        allowed = ("name", "category", "property", "building", "floor", "method", "rate_percent", "life_months", "salvage_value", "asset_category", "cost", "code", "in_service_date")
+        a = services.update_asset(self.get_object(), request.user, **{k: v for k, v in request.data.items() if k in allowed})
+        return Response(s.AssetSerializer(a).data)
+
     @action(detail=True, methods=["get"])
     def entries(self, request, pk=None):
         return Response(s.EntrySerializer(self.get_object().entries.all(), many=True).data)
@@ -85,6 +92,16 @@ class AssetCategoryViewSet(OrgScopedViewSet):
     read_roles = FINANCE_READ
     write_roles = FIN
     search_fields = ["code", "name"]
+
+    def list(self, request, *args, **kwargs):
+        ensure_defaults_once(request.user.organization)   # first visit: standard classes appear, editable afterwards
+        return super().list(request, *args, **kwargs)
+
+    @action(detail=False, methods=["post"], url_path="load-standard")
+    def load_standard(self, request):
+        """Add any standard class that is missing (matched by code). Existing classes are never changed."""
+        n = install_standard_classes(request.user.organization)
+        return Response({"created": n})
 
     def perform_destroy(self, instance):
         if instance.assets.exists():

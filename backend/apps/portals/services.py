@@ -32,3 +32,12 @@ def set_active(acct, active, staff=None):
     acct.user.save(update_fields=["is_active"])
     record_audit(staff, "portal.activate" if active else "portal.deactivate", acct)
     return acct
+
+
+@transaction.atomic
+def reset_password(acct, password, staff=None):
+    """Staff set a new password for a tenant or guest login (also for demo / existing logins)."""
+    from apps.core.users_admin import set_user_password
+    set_user_password(acct.user, staff, password)
+    record_audit(staff, "portal.password_reset", acct)
+    return acct

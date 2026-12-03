@@ -54,6 +54,8 @@ class FixedAsset(OrgScopedModel):
     in_service_date = models.DateField(help_text="Depreciation starts in this month (full-month convention)")
     last_period_end = models.DateField(null=True, blank=True, help_text="Depreciation already booked up to this month end (opening assets)")
     accumulated = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    revised_months = models.PositiveIntegerField(default=0, help_text="Months already depreciated when the estimate (method/life/residual) was last revised; 0 = never revised")
+    revised_base = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, help_text="Net book value at that revision: the new schedule depreciates this amount going forward")
     is_active = models.BooleanField(default=True)
     disposed_on = models.DateField(null=True, blank=True)
     disposal_proceeds = models.DecimalField(max_digits=16, decimal_places=2, default=0)

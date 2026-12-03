@@ -215,6 +215,11 @@ export default function Layout() {
         { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "finance" },
         { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "finance" },
         { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "finance" }] },
+      { title: "Communication", items: [
+        { to: "/approvals", label: "Approvals", icon: ShieldCheck, module: "" },
+        { to: "/penalties", label: t("nav.penalties"), icon: AlertTriangle, module: "billing" },
+        { to: "/sms", label: t("nav.sms"), icon: MessageSquare, module: "sms" },
+        { to: "/portal-accounts", label: t("nav.portals"), icon: KeyRound, module: "portals" }] },
       { title: t("nav.system"), items: [
         ...(user?.role === "company_admin" ? [{ to: "/admin", label: t("nav.admin"), icon: ShieldCheck, module: "" }, { to: "/users", label: t("nav.users"), icon: UserCog, module: "" }] : []),
         { to: "/settings", label: t("nav.settings"), icon: Cog, module: "" }] },

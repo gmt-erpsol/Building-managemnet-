@@ -92,6 +92,8 @@ def seed_default_chart(org):
             AccountMapping.objects.create(organization=org, key=key, account=acct)
     from .rules import get_settings
     get_settings(org)  # installs the default posting rules for the new company
+    from apps.assets.defaults import ensure_defaults_once
+    ensure_defaults_once(org)  # standard depreciation classes (editable in Depreciation setup)
 
 
 def _add_months(d: date, n: int) -> date:
