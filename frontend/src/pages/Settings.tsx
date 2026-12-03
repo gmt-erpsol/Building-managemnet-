@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { CalMode, ET_MONTHS, ethiopianToGregorian, etString, getCalMode, isEthiopianLeap, setCalMode } from "../calendar";
@@ -19,11 +19,13 @@ function TaxRates() {
     <p className="text-sm text-muted mb-3 max-w-2xl">Tax rates are <b>your data</b>, not built into the software. If no rate is configured for a date, no tax is charged. Always confirm the correct rate and effective date with your tax advisor before billing real customers.</p>
     <div className="mb-3"><Button onClick={() => setForm({})}><Plus size={15} />Add tax rate</Button></div>
     <ErrorBox msg={rates.error} />
-    <Card><Table head={["Code", "Name", "Rate", "From", "To", "Payable account"]} empty={!rates.loading && !rates.data?.length ? "No tax rates configured — invoices will have no tax." : ""}>
+    <Card><Table head={["Code", "Name", "Rate", "From", "To", "Payable account", ""]} empty={!rates.loading && !rates.data?.length ? "No tax rates configured — invoices will have no tax." : ""}>
       {rates.data?.map((r: any) => <tr key={r.id}><Td className="font-medium">{r.code}</Td><Td>{r.name}</Td><Td right>{r.rate_percent}%</Td><Td className="num">{fmtDate(r.effective_from)}</Td><Td className="num">{r.effective_to ? fmtDate(r.effective_to) : "open"}</Td>
-        <Td>{accounts.data?.find((a: any) => a.id === r.payable_account)?.code || "—"}</Td></tr>)}</Table></Card>
-    {form && <FormModal title="Add tax rate" fields={fields} initial={form} onClose={() => setForm(null)}
-      onSubmit={async (v) => { await api("/accounting/tax-rates/", { method: "POST", body: { ...v, payable_account: v.payable_account ? Number(v.payable_account) : null, effective_to: v.effective_to || null } }); rates.reload(); }} />}
+        <Td>{accounts.data?.find((a: any) => a.id === r.payable_account)?.code || "—"}</Td>
+        <Td><Button small variant="ghost" onClick={() => setForm({ ...r, payable_account: r.payable_account ? String(r.payable_account) : "" })} aria-label={`Edit ${r.code}`}><Pencil size={13} />Edit</Button></Td></tr>)}</Table></Card>
+    {form && <FormModal title={form.id ? `Edit tax rate ${form.code}` : "Add tax rate"} fields={fields} initial={form} onClose={() => setForm(null)}
+      onSubmit={async (v) => { const body = { ...v, payable_account: v.payable_account ? Number(v.payable_account) : null, effective_to: v.effective_to || null };
+        await api(form.id ? `/accounting/tax-rates/${form.id}/` : "/accounting/tax-rates/", { method: form.id ? "PATCH" : "POST", body }); rates.reload(); }} />}
   </div>);
 }
 

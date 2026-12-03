@@ -135,6 +135,20 @@ class OrgScopedModel(models.Model):
         abstract = True
 
 
+class CustomOption(OrgScopedModel):
+    """A choice a company added itself to a pick-list (unit type, billing frequency ...): the "Add new" entry of a drop-down.
+    `value` is what is stored on records, `label` what people read. For billing frequency `months` says how long one period is."""
+    group = models.CharField(max_length=40)
+    value = models.CharField(max_length=40)
+    label = models.CharField(max_length=120)
+    months = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["organization", "group", "value"], name="uniq_custom_option")]
+        ordering = ["label"]
+
+
 class AuditLog(models.Model):
     """Append-only record of significant actions."""
     organization = models.ForeignKey(Organization, null=True, on_delete=models.SET_NULL, related_name="+")

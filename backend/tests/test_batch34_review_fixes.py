@@ -342,3 +342,39 @@ def test_company_logo_upload_and_rules(org, admin):
     assert c.put("/api/v1/sysadmin/company/logo/", {"logo": "data:image/png;base64,AAAA"}, format="json").status_code == 400     # not really a PNG
     assert c.delete("/api/v1/sysadmin/company/logo/").status_code == 200
     assert c.get("/api/v1/sysadmin/company/").data["logo"] == ""
+
+
+# ------------------------------------------------------------------ saved records stay editable
+def test_saved_master_data_can_be_edited(org, api, mall):
+    u = api.patch(f"/api/v1/units/{mall.unit.id}/", {"code": "A-101", "area_sqm": "55.50", "base_rate_per_sqm": "700"}, format="json")
+    assert u.status_code == 200 and u.data["code"] == "A-101" and u.data["area_sqm"] == "55.50"
+    b = api.patch(f"/api/v1/buildings/{mall.building.id}/", {"name": "Renamed block"}, format="json")
+    assert b.status_code == 200 and b.data["name"] == "Renamed block"
+    f = api.patch(f"/api/v1/floors/{mall.floor.id}/", {"name": "Ground floor", "gross_area_sqm": "900"}, format="json")
+    assert f.status_code == 200 and f.data["name"] == "Ground floor"
+    it = api.post("/api/v1/procurement/items/", {"code": "CEM", "name": "Cement", "uom": "bag", "reorder_level": 5}, format="json")
+    assert it.status_code == 201
+    assert api.patch(f"/api/v1/procurement/items/{it.data['id']}/", {"name": "Cement 50kg", "reorder_level": 10}, format="json").data["name"] == "Cement 50kg"
+
+
+# ------------------------------------------------------------------ "Add new" on pick-lists
+def test_add_new_choice_and_use_it(org, api, mall, tenant):
+    r = api.post("/api/v1/options/", {"group": "unit_type", "label": "Co-working desk"}, format="json")
+    assert r.status_code == 201 and r.data["value"] == "co_working_desk"
+    assert any(o["value"] == "co_working_desk" and not o["builtin"] for o in api.get("/api/v1/options/", {"group": "unit_type"}).data)
+    assert api.post("/api/v1/options/", {"group": "unit_type", "label": "shop"}, format="json").data["builtin"] is True             # already built in
+    ok = api.patch(f"/api/v1/units/{mall.unit.id}/", {"unit_type": "co_working_desk"}, format="json")
+    assert ok.status_code == 200 and ok.data["unit_type"] == "co_working_desk"
+    assert api.patch(f"/api/v1/units/{mall.unit.id}/", {"unit_type": "made_up"}, format="json").status_code == 400                 # must be added first
+    assert api.post("/api/v1/options/", {"group": "status", "label": "x"}, format="json").status_code == 400                       # fixed lists stay fixed
+
+
+def test_new_billing_frequency_drives_the_rent_schedule(org, api, mall, tenant):
+    from apps.leasing.services import build_schedule
+    assert api.post("/api/v1/options/", {"group": "payment_frequency", "label": "Every two months"}, format="json").status_code == 400     # months needed
+    r = api.post("/api/v1/options/", {"group": "payment_frequency", "label": "Every two months", "months": 2}, format="json")
+    assert r.status_code == 201
+    lease = __import__("conftest").mk_lease(org, tenant, mall.unit, payment_frequency=r.data["value"], start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), rent_commencement_date=date(2026, 1, 1))
+    items = build_schedule(lease)
+    assert len(items) == 6 and items[1].period_start == date(2026, 3, 1)
+    assert api.delete(f"/api/v1/options/{r.data['id']}/").status_code in (204, 400)

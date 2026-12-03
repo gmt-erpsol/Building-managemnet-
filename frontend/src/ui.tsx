@@ -4,7 +4,7 @@ import { X, FileSpreadsheet, FileText, CheckCircle2, AlertCircle, Info, Inbox, S
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useApp } from "./auth";
-import { downloadFile } from "./api";
+import { api, downloadFile } from "./api";
 export { fmtDate } from "./calendar";
 
 export function useLoad<T = any>(fn: () => Promise<T>, deps: any[] = []) {
@@ -253,7 +253,36 @@ export function ToastHost() {
   </div>);
 }
 
-export type Field = { k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string };
+export type Field = { k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string;
+  /** Pick-list the company may extend with "Add new" (see backend core/options.py), e.g. "unit_type", "payment_frequency". */ addable?: string };
+
+/** A drop-down whose list the company can extend: the last entry is "Add new...", which asks for a name (and, for billing frequency, the months one period lasts). */
+export function OptionSelect({ group, label, value, onChange, required, fallback, hint }: { group: string; label: string; value: any; onChange: (v: string) => void; required?: boolean; fallback?: [string, string][]; hint?: string }) {
+  const [opts, setOpts] = useState<any[] | null>(null);
+  const [adding, setAdding] = useState(false); const [name, setName] = useState(""); const [months, setMonths] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api(`/options/?group=${group}`).then(setOpts).catch(() => setOpts([])), [group]);
+  useEffect(() => { load(); }, [load]);
+  const list: [string, string][] = opts && opts.length ? opts.map((o) => [o.value, o.label] as [string, string]) : fallback || [];
+  const values = new Set(list.map(([a]) => a));
+  const needMonths = group === "payment_frequency";
+  const add = async () => {
+    setBusy(true); setErr("");
+    try { const r = await api("/options/", { method: "POST", body: { group, label: name, ...(needMonths ? { months } : {}) } }); await load(); onChange(r.value); setAdding(false); setName(""); setMonths(""); toast("Added to the list.", "success"); }
+    catch (x: any) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (<div>
+    <Select label={label} required={required} value={adding ? "__new__" : value ?? ""} onChange={(e: any) => { if (e.target.value === "__new__") setAdding(true); else { setAdding(false); onChange(e.target.value); } }}>
+      <option value="">—</option>{list.map(([a, b]) => <option key={a} value={a}>{b}</option>)}
+      {value && !values.has(value) && !adding && <option value={value}>{value}</option>}
+      <option value="__new__">➕ Add new…</option></Select>
+    {hint && <div className="text-[11px] text-muted mt-0.5">{hint}</div>}
+    {adding && <div className="mt-2 rounded-lg border border-line p-2 space-y-2">
+      <Input label="Name of the new choice" value={name} onChange={(e: any) => setName(e.target.value)} />
+      {needMonths && <Input label="Months in one billing period" type="number" min="1" max="120" value={months} onChange={(e: any) => setMonths(e.target.value)} />}
+      {err && <div className="text-xs text-danger">{err}</div>}
+      <div className="flex gap-2 justify-end"><Button type="button" small variant="ghost" onClick={() => { setAdding(false); setErr(""); }}>Cancel</Button><Button type="button" small onClick={add} disabled={busy || !name.trim()}>Add</Button></div></div>}
+  </div>);
+}
 
 export function FormModal({ title, fields, initial, onSubmit, onClose, wide, docs }:
   { title: string; fields: Field[]; initial?: any; onSubmit: (v: any) => Promise<any>; onClose: () => void; wide?: boolean; docs?: string }) {
@@ -277,7 +306,8 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide, doc
             const p: any = { label: f.label, value: v[f.k] ?? "", required: f.required, onChange: (e: any) => setV({ ...v, [f.k]: f.type === "checkbox" ? e.target.checked : e.target.value }) };
             const cls = f.type === "textarea" ? "sm:col-span-2" : "";
             return <div key={f.k} className={cls}>
-              {f.type === "select" ? <Select {...p}><option value="">—</option>{f.options?.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</Select>
+              {f.type === "select" && f.addable ? <OptionSelect group={f.addable} label={f.label} required={f.required} value={v[f.k]} fallback={f.options} onChange={(x) => setV((o: any) => ({ ...o, [f.k]: x }))} />
+                : f.type === "select" ? <Select {...p}><option value="">—</option>{f.options?.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</Select>
                 : f.type === "textarea" ? <TextArea {...p} />
                 : f.type === "checkbox" ? <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={!!v[f.k]} onChange={p.onChange} />{f.label}</label>
                 : <Input {...p} type={f.type || "text"} step={f.step} />}

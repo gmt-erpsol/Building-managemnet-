@@ -15,7 +15,7 @@ class Meter(OrgScopedModel):
     unit = models.ForeignKey("properties.Unit", null=True, blank=True, on_delete=models.PROTECT, related_name="meters",
                              help_text="Leave empty for common-area / main meters (not billed to a tenant).")
     code = models.CharField(max_length=40)
-    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.ELECTRICITY)
+    kind = models.CharField(max_length=30, default=Kind.ELECTRICITY)   # open pick-list
     uom = models.CharField("unit of measure", max_length=10, default="kWh")
     rate_per_unit = models.DecimalField(max_digits=12, decimal_places=4, default=0, help_text="Tenant tariff, tax-exclusive")
     is_active = models.BooleanField(default=True)

@@ -35,7 +35,7 @@ class WorkOrder(OrgScopedModel):
     unit = models.ForeignKey("properties.Unit", null=True, blank=True, on_delete=models.PROTECT, related_name="work_orders")
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
-    category = models.CharField(max_length=12, choices=Category.choices, default=Category.OTHER)
+    category = models.CharField(max_length=30, default=Category.OTHER)   # open pick-list
     priority = models.CharField(max_length=8, choices=Priority.choices, default=Priority.NORMAL)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.OPEN)
     channel = models.CharField(max_length=10, default="staff", help_text="staff | portal | preventive")
@@ -71,7 +71,7 @@ class PreventiveTask(OrgScopedModel):
     property = models.ForeignKey("properties.Property", on_delete=models.PROTECT, related_name="preventive_tasks")
     unit = models.ForeignKey("properties.Unit", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     title = models.CharField(max_length=200)
-    category = models.CharField(max_length=12, choices=WorkOrder.Category.choices, default=WorkOrder.Category.OTHER)
+    category = models.CharField(max_length=30, default=WorkOrder.Category.OTHER)   # open pick-list
     priority = models.CharField(max_length=8, choices=WorkOrder.Priority.choices, default=WorkOrder.Priority.NORMAL)
     every_days = models.PositiveIntegerField()
     next_due = models.DateField()

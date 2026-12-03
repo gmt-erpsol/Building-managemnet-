@@ -25,7 +25,7 @@ class Property(OrgScopedModel):
 
     code = models.CharField(max_length=30)
     name = models.CharField(max_length=200)
-    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.MALL)
+    kind = models.CharField(max_length=20, default=Kind.MALL)   # open pick-list
     address = models.CharField(max_length=300, blank=True)
     city = models.CharField(max_length=100, blank=True)
     is_active = models.BooleanField(default=True)
@@ -131,7 +131,7 @@ class Unit(OrgScopedModel):
     floor = models.ForeignKey(Floor, on_delete=models.PROTECT, related_name="units")
     zone = models.ForeignKey(Zone, null=True, blank=True, on_delete=models.SET_NULL, related_name="units")
     code = models.CharField(max_length=30)
-    unit_type = models.CharField(max_length=20, choices=UnitType.choices, default=UnitType.SHOP)
+    unit_type = models.CharField(max_length=20, default=UnitType.SHOP)   # open pick-list: built-in or added by the company (core/options.py)
     area_sqm = models.DecimalField(max_digits=10, decimal_places=2)
     length_m = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     width_m = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)

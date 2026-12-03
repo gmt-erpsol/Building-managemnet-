@@ -11,7 +11,7 @@ const KINDS: [string, string][] = [["individual", "Individual"], ["sole_propriet
 
 const TENANT_FIELDS: Field[] = [
   { k: "legal_name", label: "Legal name", required: true }, { k: "trade_name", label: "Trade / shop name" },
-  { k: "kind", label: "Type", type: "select", options: KINDS, def: "private_company" }, { k: "tin", label: "TIN" },
+  { k: "kind", label: "Type", type: "select", options: KINDS, def: "private_company", addable: "tenant_kind" }, { k: "tin", label: "TIN" },
   { k: "business_reg_no", label: "Business registration no." }, { k: "vat_reg_no", label: "VAT registration no." },
   { k: "contact_person", label: "Contact person" }, { k: "phone", label: "Phone" }, { k: "email", label: "Email", type: "email" },
   { k: "business_sector", label: "Business sector" }, { k: "address", label: "Address" }, { k: "emergency_contact", label: "Emergency contact" },
@@ -71,7 +71,7 @@ export function Leases() {
     { k: "monthly_rent", label: "Monthly rent", type: "number", step: "0.01", required: true },
     { k: "service_charge", label: "Service charge / month", type: "number", step: "0.01", def: 0 },
     { k: "security_deposit", label: "Security deposit", type: "number", step: "0.01", def: 0 },
-    { k: "payment_frequency", label: "Billing frequency", type: "select", options: [["monthly", "Monthly"], ["quarterly", "Quarterly"], ["annual", "Annual"]], def: "monthly" },
+    { k: "payment_frequency", label: "Billing frequency", type: "select", options: [["monthly", "Monthly"], ["quarterly", "Quarterly"], ["annual", "Annual"]], def: "monthly", addable: "payment_frequency" },
     { k: "grace_days", label: "Grace days", type: "number", def: 5 },
     { k: "escalation_percent", label: "Rent increase %", type: "number", step: "0.01", def: 0 },
     { k: "escalation_months", label: "Increase every (months, 0 = never)", type: "number", def: 12 },

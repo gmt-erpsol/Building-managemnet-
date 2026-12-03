@@ -42,7 +42,7 @@ def record_reading(meter: Meter, date, reading, user=None, note="") -> MeterRead
         if lease:
             UtilityCharge.objects.create(
                 organization=meter.organization, reading=r, lease=lease, amount=D(consumption * meter.rate_per_unit),
-                description=f"{meter.get_kind_display()} {last.date} to {date}: {consumption.normalize():f} {meter.uom}")
+                description=f"{meter.kind.replace("_", " ").capitalize()} {last.date} to {date}: {consumption.normalize():f} {meter.uom}")
     record_audit(user, "meter.reading", r, meter=meter.code, reading=str(reading))
     return r
 

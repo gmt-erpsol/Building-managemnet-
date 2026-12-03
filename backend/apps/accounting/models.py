@@ -98,6 +98,9 @@ class TaxRate(OrgScopedModel):
         constraints = [models.UniqueConstraint(fields=["organization", "code", "effective_from"],
                                                name="uniq_taxrate_version")]
 
+    def __str__(self):
+        return f"{self.code} {self.rate_percent}% from {self.effective_from}"
+
 
 class JournalEntry(OrgScopedModel):
     class Status(models.TextChoices):

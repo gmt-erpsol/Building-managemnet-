@@ -12,13 +12,14 @@ from apps.properties.models import Unit
 
 from .models import Lease, RentScheduleItem, Tenant
 
-STEP = {"monthly": 1, "quarterly": 3, "annual": 12}
+STEP = {"monthly": 1, "quarterly": 3, "annual": 12}      # built-in frequencies; a company's own frequency carries its months (core/options.py)
 
 
 def build_schedule(lease: Lease):
     """Rent schedule: periods anchored at rent commencement; escalation applied every N elapsed months;
     rent-free months zero the rent (service charge still applies); a partial final period is pro-rated."""
-    step = STEP[lease.payment_frequency]
+    from apps.core.options import months_for
+    step = months_for(lease.organization, "payment_frequency", lease.payment_frequency, STEP)
     items, i = [], 0
     while True:
         ps = add_months(lease.rent_commencement_date, i * step)

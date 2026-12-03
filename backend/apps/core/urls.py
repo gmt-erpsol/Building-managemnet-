@@ -6,12 +6,15 @@ from .login import LoginView
 from .dashboard import DashboardSummary
 from .attachments import AttachmentDetail, AttachmentList
 from .platform import AppearanceCompanies, AppearanceEdit, AppearancePublic, AppearanceSave, ChangeOwnPassword
+from .options import OptionDetail, OptionList
 from .views import MeView
 
 urlpatterns = [
     path("auth/token/", LoginView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),
     path("me/", MeView.as_view()),
+    path("options/", OptionList.as_view()),
+    path("options/<int:pk>/", OptionDetail.as_view()),
     path("me/change-password/", ChangeOwnPassword.as_view()),
     path("platform/appearance/", AppearancePublic.as_view()),
     path("platform/appearance/save/", AppearanceSave.as_view()),

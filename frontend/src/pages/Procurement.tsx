@@ -1,6 +1,6 @@
 import { DocsBtn } from "../Attachments";
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, ExportButtons, act, pretty, today, addDays, useLoad, Input, Select, fmtDate, useQuickNew } from "../ui";
@@ -37,11 +37,11 @@ export function Stores() {
       {tab === "items" && <Card><Table head={["Code", "Item", "On hand", "Avg cost", "Value", "Reorder at", ""]} empty={!items.loading && !items.data?.length ? t("common.none") : ""}>
         {items.data?.map((i: any) => <tr key={i.id} className="hover:bg-surface2/60"><Td className="num font-medium">{i.code}</Td><Td>{i.name}</Td>
           <Td right className={Number(i.qty_on_hand) <= Number(i.reorder_level) ? "text-warning" : ""}>{i.qty_on_hand} {i.uom}</Td><Td right>{money(i.avg_cost)}</Td><Td right>{money(i.stock_value)}</Td><Td right>{i.reorder_level}</Td>
-          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setEntry({ item: i.id })}>Stock in</Button><Button small variant="ghost" onClick={() => setIssue(i)} disabled={!Number(i.qty_on_hand)}>Issue</Button></div></Td></tr>)}</Table></Card>}
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setEntry({ item: i.id })}>Stock in</Button><Button small variant="ghost" onClick={() => setIssue(i)} disabled={!Number(i.qty_on_hand)}>Issue</Button><Button small variant="ghost" onClick={() => setForm(i)} aria-label={`Edit ${i.code}`}><Pencil size={13} />Edit</Button></div></Td></tr>)}</Table></Card>}
       {tab === "moves" && <Card><Table head={["Date", "Item", "Type", "Qty", "Value", "Reference / reason"]} empty={!moves.data?.length ? t("common.none") : ""}>
         {moves.data?.map((m: any) => <tr key={m.id}><Td className="num">{fmtDate(m.date)}</Td><Td>{m.item_code}</Td><Td><Badge tone={m.kind === "issue" ? "amber" : "green"}>{pretty(m.kind)}</Badge></Td><Td right>{m.qty}</Td><Td right>{money(m.value)}</Td><Td>{m.reference} {m.reason}</Td></tr>)}</Table></Card>}
-      {form && <FormModal title="New stock item" onClose={() => setForm(null)} fields={[{ k: "code", label: "Code", required: true }, { k: "name", label: "Name", required: true }, { k: "uom", label: "Unit", def: "pcs" },
-        { k: "reorder_level", label: "Reorder level", type: "number", def: 0 }]} onSubmit={async (v) => { await api("/procurement/items/", { method: "POST", body: v }); reload(); }} />}
+      {form && <FormModal title={form.id ? `Edit item ${form.code}` : "New stock item"} initial={form.id ? form : undefined} onClose={() => setForm(null)} fields={[{ k: "code", label: "Code", required: true }, { k: "name", label: "Name", required: true }, { k: "uom", label: "Unit", def: "pcs" },
+        { k: "reorder_level", label: "Reorder level", type: "number", def: 0 }]} onSubmit={async (v) => { if (form.id) await api(`/procurement/items/${form.id}/`, { method: "PATCH", body: { code: v.code, name: v.name, uom: v.uom, reorder_level: v.reorder_level } }); else await api("/procurement/items/", { method: "POST", body: v }); reload(); }} />}
       {entry && <FormModal title="Stock entry (stock in)" onClose={() => setEntry(null)} fields={[
         { k: "item", label: "Item", type: "select", required: true, options: items.data?.map((i: any) => [String(i.id), `${i.code} · ${i.name}`]), def: String(entry.item || "") },
         { k: "kind", label: "Why is stock being added?", type: "select", def: "opening", options: [["opening", "Opening stock (when starting to use the system) – finance only"], ["gain", "Stock-count surplus (found more than recorded)"]] },

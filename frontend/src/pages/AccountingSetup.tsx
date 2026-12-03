@@ -190,16 +190,20 @@ function History() {
 
 /* ---------- generic configuration table (list + add + edit) ---------- */
 type Col = [string, (r: any) => any];
-function Crud({ path, head, cols, fields, title, toBody, hint, extra }: { path: string; head: string[]; cols: Col[]; fields: (rows: any[]) => Field[]; title: string; toBody?: (v: any) => any; hint?: string; extra?: (reload: () => void) => any }) {
+function Crud({ path, head, cols, fields, title, toBody, hint, extra, tree }: { path: string; head: string[]; cols: Col[]; fields: (rows: any[]) => Field[]; title: string; toBody?: (v: any) => any; hint?: string; extra?: (reload: () => void) => any; tree?: (rows: any[], edit: (r: any) => void) => any }) {
   const { t } = useApp();
+  const [mode, setMode] = useState<"list" | "tree">("list");
   const { data, error, reload } = useLoad(() => fetchAll(path), [path]);
   const [form, setForm] = useState<any>(null);
   const rows = data || [];
   return (<div><ErrorBox msg={error} />
     {hint && <p className="text-xs text-muted mb-2">{hint}</p>}
-    <div className="flex gap-2 mb-3"><Button onClick={() => setForm({})}>{t("common.add")}</Button>{extra && extra(reload)}</div>
-    <Card><Table head={[...head, ""]} empty={!rows.length ? t("common.none") : ""}>
-      {rows.map((r: any) => (<tr key={r.id}>{cols.map(([k, f]) => <Td key={k}>{f(r)}</Td>)}<Td right><Button small variant="ghost" onClick={() => setForm(r)}>{t("common.edit")}</Button></Td></tr>))}</Table></Card>
+    <div className="flex gap-2 mb-3 items-center"><Button onClick={() => setForm({})}>{t("common.add")}</Button>{extra && extra(reload)}
+      {tree && <div className="ml-auto inline-flex rounded border border-line overflow-hidden text-sm" role="group" aria-label={t("setup.viewMode")}>
+        {(["list", "tree"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+          className={`px-3 py-1 ${mode === m ? "bg-primary text-white" : "text-muted hover:text-fg"}`}>{t(m === "list" ? "setup.listView" : "setup.treeView")}</button>)}</div>}</div>
+    {tree && mode === "tree" ? <Card>{tree(rows, setForm)}</Card> : <Card><Table head={[...head, ""]} empty={!rows.length ? t("common.none") : ""}>
+      {rows.map((r: any) => (<tr key={r.id}>{cols.map(([k, f]) => <Td key={k}>{f(r)}</Td>)}<Td right><Button small variant="ghost" onClick={() => setForm(r)}>{t("common.edit")}</Button></Td></tr>))}</Table></Card>}
     {form && <FormModal title={title} initial={form} fields={fields(rows)} onClose={() => setForm(null)}
       onSubmit={async (v) => { const body = toBody ? toBody(v) : v; await api(form.id ? `${path}${form.id}/` : path, { method: form.id ? "PATCH" : "POST", body }); reload(); }} />}
   </div>);
@@ -218,7 +222,53 @@ function ChartTab() {
       { k: "parent", label: t("setup.parent"), type: "select", options: rows.filter((r) => !r.is_postable || true).map((r) => [String(r.id), `${r.code} ${r.name}`]) },
       { k: "group", label: t("setup.group"), hint: "e.g. Current assets" }, { k: "report_class", label: t("setup.reportClass"), hint: "e.g. Statement of financial position: Current assets" },
       { k: "is_postable", label: t("setup.postable"), type: "checkbox", def: true }, { k: "is_active", label: t("common.active"), type: "checkbox", def: true }]}
-    toBody={(v) => ({ ...v, parent: num(v.parent) })} />;
+    toBody={(v) => ({ ...v, parent: num(v.parent) })}
+    tree={(rows, edit) => <AccountTree rows={rows} types={TYPES} edit={edit} />} />;
+}
+
+/** Tree view of the chart: Type > Group > header accounts (parent) > accounts. Expand/collapse any branch. */
+function AccountTree({ rows, types, edit }: { rows: any[]; types: [string, string][]; edit: (r: any) => void }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(types.map(([k]) => ["t:" + k, true])));
+  const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  const ids = new Set(rows.map((r) => r.id));
+  const kids = (pid: number) => rows.filter((r) => r.parent === pid);
+  // every branch key, so Expand all / Collapse all can reach them
+  const allKeys = [...types.map(([k]) => "t:" + k), ...types.flatMap(([k]) => Array.from(new Set(rows.filter((r) => r.type === k && !(r.parent && ids.has(r.parent)) && r.group).map((r) => `g:${k}:${r.group}`)))), ...rows.filter((r) => kids(r.id).length).map((r) => "a:" + r.id)];
+  const setAll = (v: boolean) => setOpen(Object.fromEntries(allKeys.map((k) => [k, v])));
+  const node = (a: any, depth: number): any => {
+    const ch = kids(a.id), key = "a:" + a.id, isOpen = !!open[key];
+    return (<div key={a.id}>
+      <div className="flex items-center gap-2 py-1 hover:bg-line/30 rounded" style={{ paddingLeft: depth * 20 + 8 }}>
+        {ch.length ? <button type="button" aria-expanded={isOpen} aria-label={a.name} onClick={() => toggle(key)} className="w-5 text-muted">{isOpen ? "▾" : "▸"}</button> : <span className="w-5" />}
+        <b className="num">{a.code}</b><span className={a.is_active ? "" : "text-muted line-through"}>{a.name}</span>
+        {!a.is_postable && <Badge>{t("setup.header")}</Badge>}{!a.is_active && <Badge>{t("setup.inactive")}</Badge>}
+        {ch.length > 0 && <span className="text-xs text-muted">({ch.length})</span>}
+        <span className="ml-auto pr-2"><Button small variant="ghost" onClick={() => edit(a)}>{t("common.edit")}</Button></span>
+      </div>
+      {isOpen && ch.map((c) => node(c, depth + 1))}
+    </div>);
+  };
+  return (<div className="p-2">
+    <div className="flex gap-2 mb-2"><Button small variant="ghost" onClick={() => setAll(true)}>{t("setup.expandAll")}</Button><Button small variant="ghost" onClick={() => setAll(false)}>{t("setup.collapseAll")}</Button></div>
+    {types.map(([tk, tl]) => {
+      const mine = rows.filter((r) => r.type === tk), roots = mine.filter((r) => !(r.parent && ids.has(r.parent)));
+      const groups = Array.from(new Set(roots.map((r) => r.group || ""))).sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
+      const key = "t:" + tk;
+      return (<div key={tk} className="mb-1">
+        <button type="button" aria-expanded={!!open[key]} onClick={() => toggle(key)} className="flex items-center gap-2 w-full text-left py-1.5 px-2 font-semibold hover:bg-line/30 rounded">
+          <span className="w-5 text-muted">{open[key] ? "▾" : "▸"}</span>{tl}<span className="text-xs text-muted font-normal">({mine.length})</span></button>
+        {open[key] && (mine.length === 0 ? <div className="pl-9 py-1 text-sm text-muted">{t("common.none")}</div> : groups.map((g) => {
+          const items = roots.filter((r) => (r.group || "") === g), gk = `g:${tk}:${g}`;
+          if (!g) return <div key="_">{items.map((a) => node(a, 1))}</div>;
+          return (<div key={g}>
+            <button type="button" aria-expanded={!!open[gk]} onClick={() => toggle(gk)} className="flex items-center gap-2 w-full text-left py-1 hover:bg-line/30 rounded" style={{ paddingLeft: 28 }}>
+              <span className="w-5 text-muted">{open[gk] ? "▾" : "▸"}</span><span className="font-medium">{g}</span><span className="text-xs text-muted">({items.length})</span></button>
+            {open[gk] && items.map((a) => node(a, 2))}</div>);
+        }))}
+      </div>);
+    })}
+  </div>);
 }
 
 function PeriodsTab() {
@@ -250,14 +300,17 @@ function CostCentersTab() {
 
 function TaxTab() {
   const { t } = useApp();
+  const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
   return <Crud path="/accounting/tax-rates/" title={t("setup.tax")} hint={t("setup.taxHint")}
-    head={[t("common.code"), t("common.name"), "%", t("setup.category"), t("setup.withholding"), t("setup.inclusive"), t("setup.from"), t("setup.to")]}
-    cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name], ["p", (r) => r.rate_percent], ["k", (r) => r.category || "—"], ["w", (r) => yn(r.is_withholding)], ["i", (r) => yn(r.is_inclusive)],
+    head={[t("common.code"), t("common.name"), "%", t("setup.category"), t("setup.withholding"), "Threshold", t("setup.inclusive"), t("setup.from"), t("setup.to")]}
+    cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name], ["p", (r) => r.rate_percent], ["k", (r) => r.category || "—"], ["w", (r) => yn(r.is_withholding)], ["th", (r) => (r.is_withholding && Number(r.threshold) ? r.threshold : "—")], ["i", (r) => yn(r.is_inclusive)],
       ["f", (r) => fmtDate(r.effective_from)], ["e", (r) => (r.effective_to ? fmtDate(r.effective_to) : "—")]]}
     fields={() => [{ k: "code", label: t("common.code"), required: true, hint: "VAT, WHT …" }, { k: "name", label: t("common.name"), required: true }, { k: "rate_percent", label: "%", type: "number", step: "0.0001", required: true },
       { k: "category", label: t("setup.category"), hint: "standard, zero_rated, exempt …" }, { k: "reporting_class", label: t("setup.reportClass") }, { k: "is_withholding", label: t("setup.withholding"), type: "checkbox" },
+      { k: "threshold", label: "Threshold (withholding only)", type: "number", step: "0.01", def: 0, hint: "Withholding applies when the amount before VAT is at least this much." },
+      { k: "payable_account", label: "Tax payable account", type: "select", hint: "Leave empty to use the default VAT payable account.", options: (accts.data || []).filter((a: any) => a.type === "liability" && a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) },
       { k: "is_inclusive", label: t("setup.inclusive"), type: "checkbox" }, { k: "effective_from", label: t("setup.from"), type: "date", required: true }, { k: "effective_to", label: t("setup.to"), type: "date" }]}
-    toBody={(v) => ({ ...v, effective_to: v.effective_to || null })} />;
+    toBody={(v) => ({ ...v, effective_to: v.effective_to || null, payable_account: v.payable_account ? Number(v.payable_account) : null, threshold: v.threshold === "" ? 0 : v.threshold })} />;
 }
 
 function CostCodesTab() {

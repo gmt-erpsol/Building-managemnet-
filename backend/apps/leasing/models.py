@@ -19,7 +19,7 @@ class Tenant(OrgScopedModel):
 
     legal_name = models.CharField(max_length=200)
     trade_name = models.CharField(max_length=200, blank=True)
-    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.PRIVATE)
+    kind = models.CharField(max_length=20, default=Kind.PRIVATE)   # open pick-list
     tin = models.CharField("TIN", max_length=30, blank=True)
     business_reg_no = models.CharField(max_length=50, blank=True)
     vat_reg_no = models.CharField(max_length=50, blank=True)
@@ -64,7 +64,7 @@ class Lease(OrgScopedModel):
     security_deposit = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     deposit_received = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     deposit_settled = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    payment_frequency = models.CharField(max_length=10, choices=Frequency.choices, default=Frequency.MONTHLY)
+    payment_frequency = models.CharField(max_length=30, default=Frequency.MONTHLY)   # open pick-list: a new frequency carries its length in months
     grace_days = models.PositiveIntegerField(default=5)
     escalation_percent = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     escalation_months = models.PositiveIntegerField(default=12, help_text="0 = no escalation")

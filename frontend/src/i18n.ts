@@ -70,6 +70,8 @@ const en: Record<string, string> = {
   "setup.costCodes": "Cost codes",
   "setup.from": "From",
   "setup.group": "Group",
+  "setup.viewMode": "View mode", "setup.listView": "List", "setup.treeView": "Tree", "setup.expandAll": "Expand all",
+  "setup.collapseAll": "Collapse all", "setup.header": "Header", "setup.inactive": "Inactive",
   "setup.inclusive": "Price includes tax",
   "setup.lock": "Lock",
   "setup.methodHint": "Tip: add a key named method_<payment method> (for example method_telebirr) to send that payment method to its own account.",

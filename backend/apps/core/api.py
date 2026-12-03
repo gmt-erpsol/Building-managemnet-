@@ -21,6 +21,12 @@ class OrgModelSerializer(serializers.ModelSerializer):
             f.allow_null = True
         return fields
 
+    def to_internal_value(self, data):
+        from .options import check_open_fields
+        out = super().to_internal_value(data)
+        check_open_fields(self, out)
+        return out
+
     def validate(self, attrs):
         org_id = self.context["request"].user.organization_id
         if self.instance is None and "property" in self.fields and attrs.get("property") is None and org_id:

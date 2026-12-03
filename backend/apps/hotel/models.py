@@ -228,7 +228,7 @@ class Outlet(OrgScopedModel):
 
     code = models.CharField(max_length=20)
     name = models.CharField(max_length=200)
-    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.CAFE)
+    kind = models.CharField(max_length=30, default=Kind.CAFE)   # open pick-list
     building = models.ForeignKey("properties.Building", on_delete=models.PROTECT, related_name="outlets")
     floor = models.ForeignKey("properties.Floor", null=True, blank=True, on_delete=models.PROTECT, related_name="outlets")
     hotel = models.ForeignKey(Hotel, null=True, blank=True, on_delete=models.PROTECT, related_name="outlets")

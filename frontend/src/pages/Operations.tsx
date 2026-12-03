@@ -1,6 +1,6 @@
 import { DocsBtn } from "../Attachments";
 import { useState } from "react";
-import { Plus, Receipt } from "lucide-react";
+import { Pencil, Plus, Receipt } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
@@ -17,9 +17,10 @@ export function Meters() {
   const [form, setForm] = useState<string | null>(null); const [meter, setMeter] = useState<any>(null); const [hist, setHist] = useState<any>(null);
   const [shares, setShares] = useState<any>(null); const [msg, setMsg] = useState("");
   const uLabel = (id: number) => units.data?.find((u: any) => u.id === id)?.code || "—";
+  const [edit, setEdit] = useState<any>(null);   // {k: "meter" | "pool", rec}
   const meterFields: Field[] = [
     { k: "unit", label: "Unit (empty = common-area meter, not billed)", type: "select", options: units.data?.map((u: any) => [String(u.id), u.code]) },
-    { k: "code", label: "Meter number", required: true }, { k: "kind", label: "Type", type: "select", options: KINDS, def: "electricity" },
+    { k: "code", label: "Meter number", required: true }, { k: "kind", label: "Type", type: "select", options: KINDS, def: "electricity", addable: "meter_kind" },
     { k: "uom", label: "Unit of measure", def: "kWh" }, { k: "rate_per_unit", label: "Tenant tariff per unit (before tax)", type: "number", step: "0.0001", def: 0 }];
   const poolFields: Field[] = [
     { k: "name", label: "What is being shared (e.g. Security – March)", required: true },
@@ -41,17 +42,21 @@ export function Meters() {
         <Card><Table head={["Meter", "Type", "Unit", "Tariff", "", ""]} empty={!meters.loading && !meters.data?.length ? t("common.none") : ""}>
           {meters.data?.map((m: any) => <tr key={m.id} className="hover:bg-surface2/60"><Td className="font-medium num">{m.code}</Td><Td>{pretty(m.kind)} ({m.uom})</Td>
             <Td>{m.unit ? uLabel(m.unit) : <Badge>Common area</Badge>}</Td><Td right>{m.rate_per_unit}</Td>
-            <Td><Button small onClick={() => setMeter(m)}>Add reading</Button></Td>
+            <Td><Button small onClick={() => setMeter(m)}>Add reading</Button> <Button small variant="ghost" onClick={() => setEdit({ k: "meter", rec: m })} aria-label={`Edit ${m.code}`}><Pencil size={13} />Edit</Button></Td>
             <Td><Button small variant="ghost" onClick={async () => setHist({ m, rows: await api(`/utilities/readings/?meter=${m.id}`) })}>History</Button></Td></tr>)}</Table></Card></>}
       {tab === "pools" && <>
         <div className="mb-3"><Button onClick={() => setForm("pool")}><Plus size={15} />New shared cost</Button></div>
         <Card><Table head={["Name", "Period", "Total", "Split", "Status", ""]} empty={!pools.loading && !pools.data?.length ? t("common.none") : ""}>
           {pools.data?.map((p: any) => <tr key={p.id} className="hover:bg-surface2/60"><Td className="font-medium">{p.name}</Td><Td className="num whitespace-nowrap">{fmtDate(p.period_start)} → {p.period_end}</Td>
             <Td right>{money(p.total_cost)}</Td><Td>{pretty(p.method)}</Td><Td><Badge tone={p.status === "allocated" ? "green" : "amber"}>{pretty(p.status)}</Badge></Td>
-            <Td><div className="flex gap-1.5 justify-end">{p.status === "draft" && <Button small onClick={() => act(() => api(`/utilities/pools/${p.id}/allocate/`, { method: "POST" }), pools.reload)}>Allocate to tenants</Button>}
+            <Td><div className="flex gap-1.5 justify-end">{p.status === "draft" && <Button small variant="ghost" onClick={() => setEdit({ k: "pool", rec: p })}><Pencil size={13} />Edit</Button>}{p.status === "draft" && <Button small onClick={() => act(() => api(`/utilities/pools/${p.id}/allocate/`, { method: "POST" }), pools.reload)}>Allocate to tenants</Button>}
               {p.status === "allocated" && <Button small variant="ghost" onClick={async () => setShares({ p, rows: await api(`/utilities/pools/${p.id}/shares/`) })}>Shares</Button>}</div></Td></tr>)}</Table></Card></>}
       {form === "meter" && <FormModal title="New meter" fields={meterFields} onClose={() => setForm(null)}
         onSubmit={async (v) => { await api("/utilities/meters/", { method: "POST", body: { ...v, unit: v.unit ? Number(v.unit) : null } }); meters.reload(); }} />}
+      {edit?.k === "meter" && <FormModal title={`Edit meter ${edit.rec.code}`} fields={meterFields} initial={{ ...edit.rec, unit: edit.rec.unit ? String(edit.rec.unit) : "" }} onClose={() => setEdit(null)}
+        onSubmit={async (v) => { await api(`/utilities/meters/${edit.rec.id}/`, { method: "PATCH", body: { code: v.code, kind: v.kind, uom: v.uom, rate_per_unit: v.rate_per_unit, unit: v.unit ? Number(v.unit) : null } }); meters.reload(); }} />}
+      {edit?.k === "pool" && <FormModal title={`Edit shared cost ${edit.rec.name}`} fields={poolFields} initial={edit.rec} onClose={() => setEdit(null)}
+        onSubmit={async (v) => { await api(`/utilities/pools/${edit.rec.id}/`, { method: "PATCH", body: { name: v.name, period_start: v.period_start, period_end: v.period_end, total_cost: v.total_cost, method: v.method } }); pools.reload(); }} />}
       {form === "pool" && <FormModal title="New shared cost" fields={poolFields} onClose={() => setForm(null)}
         onSubmit={async (v) => { await api("/utilities/pools/", { method: "POST", body: v }); pools.reload(); }} />}
       {meter && <FormModal title={`Reading · ${meter.code}`} onClose={() => setMeter(null)} fields={[
@@ -100,7 +105,7 @@ export function WorkOrders() {
             {["open", "assigned", "in_progress"].includes(w.status) && <Button small variant="danger" onClick={() => confirm("Cancel this work order?") && run(`/maintenance/work-orders/${w.id}/cancel/`)}>Cancel</Button>}</div><DocsBtn target="maintenance.WorkOrder" id={w.id} /></Td></tr>))}</Table></Card>
       {form && <FormModal docs="maintenance.WorkOrder" title="New work order" wide onClose={() => setForm(null)} fields={[
             { k: "unit", label: "Unit (optional)", type: "select", options: units.data?.map((u: any) => [String(u.id), u.code]) },
-        { k: "title", label: "Problem", required: true }, { k: "category", label: "Category", type: "select", def: "other", options: ["electrical", "plumbing", "hvac", "lift", "cleaning", "security", "structural", "other"].map((x) => [x, pretty(x)] as [string, string]) },
+        { k: "title", label: "Problem", required: true }, { k: "category", label: "Category", type: "select", def: "other", addable: "work_category", options: ["electrical", "plumbing", "hvac", "lift", "cleaning", "security", "structural", "other"].map((x) => [x, pretty(x)] as [string, string]) },
         { k: "priority", label: "Priority", type: "select", def: "normal", options: ["low", "normal", "high", "urgent"].map((x) => [x, pretty(x)] as [string, string]) }, { k: "due_date", label: "Due date", type: "date" },
         { k: "charge_tenant", label: "Re-bill the tenant of this unit", type: "checkbox" }, { k: "recharge_amount", label: "Amount to re-bill (before tax)", type: "number", step: "0.01" },
         { k: "description", label: "Details", type: "textarea" }]}
