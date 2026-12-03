@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
+import { addDays, Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
 
 const KINDS: [string, string][] = [["individual", "Individual"], ["sole_proprietor", "Sole proprietorship"], ["private_company", "Private company"],
   ["share_company", "Share company"], ["international", "International organization"]];
@@ -93,7 +93,7 @@ export function Leases() {
         <Stat label="Active leases" value={String(active.length)} />
         <Stat label="Monthly rent (active)" value={money(active.reduce((a: number, x: any) => a + Math.round(Number(x.monthly_rent) * 100), 0) / 100)} />
         <Stat label="Deposits held (leases shown)" value={money((((list.data || []) as any[]).reduce((a: number, x: any) => a + Math.round((Number(x.deposit_received) - Number(x.deposit_settled)) * 100), 0)) / 100)} />
-        <Stat label="Ending in 90 days" value={String(active.filter((x: any) => x.end_date <= new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10)).length)} tone="text-warning" />
+        <Stat label="Ending in 90 days" value={String(active.filter((x: any) => x.end_date <= addDays(today(), 90)).length)} tone="text-warning" />
       </div>
       <ErrorBox msg={list.error} />
       <Card><Table head={["Contract", "Tenant", "Unit", "Period", "Rent / mo", "Deposit", "Status", ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>

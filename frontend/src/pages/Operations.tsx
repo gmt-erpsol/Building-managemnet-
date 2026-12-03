@@ -26,12 +26,14 @@ export function Meters() {
     { k: "name", label: "What is being shared (e.g. Security – March)", required: true },
     { k: "period_start", label: "From", type: "date", required: true }, { k: "period_end", label: "To", type: "date", required: true },
     { k: "total_cost", label: "Total cost to recover", type: "number", step: "0.01", required: true },
-    { k: "method", label: "Split", type: "select", options: [["area", "By leased area"], ["equal", "Equal shares"]], def: "area" }];
+    { k: "method", label: "Split", type: "select", options: [["area", "By leased area (pro-rated by days)"], ["equal", "Equal per day occupied (pro-rated by days)"], ["flat", "Same amount per lease (ignore days)"]], def: "area",
+      hint: "A tenant who was in the building only part of the period pays a smaller share, except with \"Same amount per lease\"." }];
   return (
     <div>
       <PageHeader title={t("nav.utilities")}>
-        <Button variant="ghost" onClick={() => act(async () => { const r = await api("/utilities/bill/", { method: "POST", body: { as_of: today() } }); setMsg(`${r.created} recovery invoice(s) created.`); }, () => { charges.reload(); pools.reload(); })}><Receipt size={15} />Bill utilities &amp; service charges</Button>
+        <Button variant="ghost" onClick={() => act(async () => { const r = await api("/utilities/bill/", { method: "POST", body: { as_of: today() } }); setMsg(r.created ? `${r.created} recovery invoice(s) created. Open Billing → Invoices to send them and Billing → Payments to take payment.` : "Nothing to bill yet. Shared costs are billed after their period has ended, and utility charges need a meter reading for a unit with a lease."); }, () => { charges.reload(); pools.reload(); })}><Receipt size={15} />Bill utilities &amp; service charges</Button>
       </PageHeader>
+      <div className="mb-3 text-xs text-muted">How billing works: readings create tenant charges; shared costs are split when you press Allocate. Press <b>Bill utilities &amp; service charges</b> to put them on one invoice per tenant (Billing → Invoices); receive the money in Billing → Payments. A shared cost is billed once its period has ended.</div>
       {msg && <div className="mb-3 text-sm rounded-lg bg-success/10 text-success px-3 py-2 border border-success/30">{msg}</div>}
       <Tabs tabs={[["meters", "Meters & readings"], ["pools", "Shared costs (service charge)"]]} value={tab} onChange={setTab} />
       {tab === "meters" && <>

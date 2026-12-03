@@ -65,7 +65,8 @@ class UtilityCharge(OrgScopedModel):
 class ServiceChargePool(OrgScopedModel):
     class Method(models.TextChoices):
         AREA = "area", "By leased area"
-        EQUAL = "equal", "Equal shares"
+        EQUAL = "equal", "Equal per day occupied"
+        FLAT = "flat", "Same amount per lease"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"

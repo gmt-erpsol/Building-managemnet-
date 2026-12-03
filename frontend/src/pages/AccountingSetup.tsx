@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
@@ -190,7 +191,7 @@ function History() {
 
 /* ---------- generic configuration table (list + add + edit) ---------- */
 type Col = [string, (r: any) => any];
-function Crud({ path, head, cols, fields, title, toBody, hint, extra, tree }: { path: string; head: string[]; cols: Col[]; fields: (rows: any[]) => Field[]; title: string; toBody?: (v: any) => any; hint?: string; extra?: (reload: () => void) => any; tree?: (rows: any[], edit: (r: any) => void) => any }) {
+function Crud({ path, head, cols, fields, title, toBody, hint, extra, tree, del }: { del?: boolean; path: string; head: string[]; cols: Col[]; fields: (rows: any[]) => Field[]; title: string; toBody?: (v: any) => any; hint?: string; extra?: (reload: () => void) => any; tree?: (rows: any[], edit: (r: any) => void) => any }) {
   const { t } = useApp();
   const [mode, setMode] = useState<"list" | "tree">("list");
   const { data, error, reload } = useLoad(() => fetchAll(path), [path]);
@@ -203,7 +204,8 @@ function Crud({ path, head, cols, fields, title, toBody, hint, extra, tree }: { 
         {(["list", "tree"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
           className={`px-3 py-1 ${mode === m ? "bg-primary text-white" : "text-muted hover:text-fg"}`}>{t(m === "list" ? "setup.listView" : "setup.treeView")}</button>)}</div>}</div>
     {tree && mode === "tree" ? <Card>{tree(rows, setForm)}</Card> : <Card><Table head={[...head, ""]} empty={!rows.length ? t("common.none") : ""}>
-      {rows.map((r: any) => (<tr key={r.id}>{cols.map(([k, f]) => <Td key={k}>{f(r)}</Td>)}<Td right><Button small variant="ghost" onClick={() => setForm(r)}>{t("common.edit")}</Button></Td></tr>))}</Table></Card>}
+      {rows.map((r: any) => (<tr key={r.id}>{cols.map(([k, f]) => <Td key={k}>{f(r)}</Td>)}<Td right><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(r)}>{t("common.edit")}</Button>
+        {del && <Button small variant="danger" onClick={async () => { if (!confirm(`Delete "${r.name || r.code}"? This is recorded in the change history. Documents already issued keep the tax they were charged.`)) return; try { await api(`${path}${r.id}/`, { method: "DELETE" }); toast("Deleted.", "success"); reload(); } catch (x: any) { toast(x.message || "Could not delete.", "error"); } }}><Trash2 size={13} />Delete</Button>}</div></Td></tr>))}</Table></Card>}
     {form && <FormModal title={title} initial={form} fields={fields(rows)} onClose={() => setForm(null)}
       onSubmit={async (v) => { const body = toBody ? toBody(v) : v; await api(form.id ? `${path}${form.id}/` : path, { method: form.id ? "PATCH" : "POST", body }); reload(); }} />}
   </div>);
@@ -301,7 +303,7 @@ function CostCentersTab() {
 function TaxTab() {
   const { t } = useApp();
   const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
-  return <Crud path="/accounting/tax-rates/" title={t("setup.tax")} hint={t("setup.taxHint")}
+  return <Crud del path="/accounting/tax-rates/" title={t("setup.tax")} hint={t("setup.taxHint")}
     head={[t("common.code"), t("common.name"), "%", t("setup.category"), t("setup.withholding"), "Threshold", t("setup.inclusive"), t("setup.from"), t("setup.to")]}
     cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name], ["p", (r) => r.rate_percent], ["k", (r) => r.category || "—"], ["w", (r) => yn(r.is_withholding)], ["th", (r) => (r.is_withholding && Number(r.threshold) ? r.threshold : "—")], ["i", (r) => yn(r.is_inclusive)],
       ["f", (r) => fmtDate(r.effective_from)], ["e", (r) => (r.effective_to ? fmtDate(r.effective_to) : "—")]]}

@@ -3,7 +3,7 @@ import { Pencil, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { CalMode, ET_MONTHS, ethiopianToGregorian, etString, getCalMode, isEthiopianLeap, setCalMode } from "../calendar";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, PageHeader, Table, Tabs, Td, pretty, useLoad, fmtDate } from "../ui";
+import { isoLocal, Badge, Button, Card, ErrorBox, Field, FormModal, PageHeader, Table, Tabs, Td, pretty, useLoad, fmtDate } from "../ui";
 
 function TaxRates() {
   const rates = useLoad(() => fetchAll("/accounting/tax-rates/"), []);
@@ -79,7 +79,7 @@ function About() {
 
 function CalendarSettings() {
   const [mode, setMode] = useState<CalMode>(getCalMode());
-  const [g, setG] = useState(new Date().toISOString().slice(0, 10));
+  const [g, setG] = useState(isoLocal(new Date()));
   const [ey, setEy] = useState(""); const [em, setEm] = useState("1"); const [ed, setEd] = useState("1");
   const choose = (m: CalMode) => { setCalMode(m); setMode(m); window.location.reload(); };
   const valid = ey !== "" && Number(ed) >= 1 && Number(ed) <= (Number(em) === 13 ? (isEthiopianLeap(Number(ey)) ? 6 : 5) : 30);

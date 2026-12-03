@@ -3,7 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 const PAGE = 50;
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, Input, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, useLoad, fmtDate } from "../ui";
+import { isoLocal, Badge, Button, Card, ErrorBox, Input, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, useLoad, fmtDate } from "../ui";
 
 const blank = () => ({ account: "", debit: "", credit: "", description: "" });
 
@@ -17,7 +17,7 @@ export default function Journals() {
   const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
   const aname = (id: number) => { const a = accts.data?.find((x: any) => x.id === id); return a ? `${a.code} ${a.name}` : id; };
   const [open, setOpen] = useState(false); const [err, setErr] = useState(""); const [rowErr, setRowErr] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10)); const [memo, setMemo] = useState("");
+  const [date, setDate] = useState(isoLocal(new Date())); const [memo, setMemo] = useState("");
   const [lines, setLines] = useState<any[]>([blank(), blank()]); const [postNow, setPostNow] = useState(true);
   const [expanded, setExpanded] = useState<number | null>(null);
   const td = lines.reduce((s, l) => s + Number(l.debit || 0), 0), tc = lines.reduce((s, l) => s + Number(l.credit || 0), 0);

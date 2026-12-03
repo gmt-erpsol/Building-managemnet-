@@ -146,7 +146,14 @@ export default function Layout() {
   }, []);
   useEffect(() => { setOpen(false); }, [loc.pathname]);
   const defaultOpen = (user?.settings?.["ui.sidebar_default"] || "collapsed") === "expanded";
-  const toggleGroup = (title: string, isOpen: boolean) => setOpened((c) => ({ ...c, [title]: !isOpen }));
+  // accordion: opening a group closes every other group, so only one is expanded at a time
+  const toggleGroup = (title: string, isOpen: boolean) => setOpened(() => {
+    if (isOpen) return { [title]: false };
+    const next: Record<string, boolean> = {};
+    groups.forEach((g) => { if (g.title) next[g.title] = false; });
+    next[title] = true;
+    return next;
+  });
   const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem("tv_nav_collapsed", c ? "0" : "1"); return !c; });
 
   const groups = useMemo(() => {

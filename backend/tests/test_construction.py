@@ -109,3 +109,12 @@ def test_handover_activates_a_planned_floor_and_checks_units(org, project, mall)
         cs.handover_floor(p, 2, "", "office", [{"code": "A", "area_sqm": 0}])
     f = cs.handover_floor(p, 2, "Second", "office", [{"code": "B", "area_sqm": 10}])
     assert f.status == "operational" and f.intended_usage == "office"
+
+
+def test_project_details_can_be_edited_and_dates_are_checked(org, project, api):
+    """Batch 49: name, code, dates and notes can be changed after saving; an end date before the start date is refused."""
+    url = f"/api/v1/construction/projects/{project.id}/"
+    bad = api.patch(url, {"start_date": "2026-06-01", "planned_end": "2026-05-01"}, format="json")
+    assert bad.status_code == 400
+    ok = api.patch(url, {"name": "Renamed", "start_date": "2026-05-01", "planned_end": "2026-12-01"}, format="json")
+    assert ok.status_code == 200 and ok.data["name"] == "Renamed" and str(ok.data["planned_end"]) == "2026-12-01"

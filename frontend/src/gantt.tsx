@@ -1,3 +1,4 @@
+import { isoLocal } from "./ui";
 import { fmtDate } from "./calendar";
 
 const DAY = 86400000;
@@ -7,7 +8,7 @@ const ms = (d: string) => new Date(d + "T00:00:00").getTime();
 export default function Gantt({ packages, milestones, start, end }: { packages: any[]; milestones: any[]; start?: string | null; end?: string | null }) {
   const dates = [start, end, ...packages.flatMap((p) => [p.start, p.end]), ...milestones.map((m) => m.due)].filter(Boolean) as string[];
   if (!dates.length) return <p className="text-sm text-muted py-6 text-center">Add work packages and milestones to see the timeline.</p>;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = isoLocal(new Date());
   const all = [...dates, todayIso].map(ms);
   const t0 = Math.min(...all) - 3 * DAY, t1 = Math.max(...all) + 3 * DAY, span = t1 - t0;
   const pos = (d: string) => ((ms(d) - t0) / span) * 100;

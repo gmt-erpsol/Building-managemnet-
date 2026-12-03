@@ -194,8 +194,10 @@ export function downloadCsv(name: string, rows: (string | number)[][]) {
   a.download = name; a.click();
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
-export const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+export const isoLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Today in the user's own time zone (toISOString would give the UTC date, which is yesterday for the first hours of the day east of Greenwich, e.g. Addis Ababa). */
+export const today = () => isoLocal(new Date());
+export const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return isoLocal(d); };
 
 /** Counts the first number in a text up from zero (600 ms). Plain text under reduced motion. */
 export function CountUp({ value }: { value: string }) {

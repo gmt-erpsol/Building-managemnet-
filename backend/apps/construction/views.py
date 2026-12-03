@@ -57,6 +57,9 @@ class ProjectViewSet(OrgScopedViewSet):
         p = self.get_object()
         if p.status in ("capitalized", "cancelled"):
             raise DomainError("This project is closed.")
+        sd, ed = request.data.get("start_date", p.start_date), request.data.get("planned_end", p.planned_end)
+        if sd and ed and str(ed) < str(sd):
+            raise DomainError("The planned end date cannot be before the start date.")
         if "budget" in request.data and str(request.data["budget"]) != str(p.budget) and float(request.data["budget"]) != float(p.budget):
             raise DomainError("Use 'Revise budget' (with a reason) to change the budget.")
         return super().update(request, *a, **k)

@@ -61,7 +61,7 @@ def _weights(pool):
         n = (e - s).days + 1
         if n <= 0:
             continue
-        w = Decimal(n) / Decimal(days)
+        w = Decimal(1) if pool.method == "flat" else Decimal(n) / Decimal(days)   # flat: every lease pays the same, whatever its days in the period
         if pool.method == "area":
             w *= l.unit.area_sqm
         out.append((l, w))
@@ -71,7 +71,7 @@ def _weights(pool):
 @transaction.atomic
 def allocate_pool(pool: ServiceChargePool, user=None) -> ServiceChargePool:
     """Split a shared cost over the leases that occupied the property in the period (pro-rated by days, and
-    by area when method=area). The shares always add up to exactly the pool total."""
+    by area when method=area; "flat" ignores days and area, so every lease pays the same). The shares always add up to exactly the pool total."""
     pool = ServiceChargePool.objects.select_for_update().get(pk=pool.pk)
     if pool.status != ServiceChargePool.Status.DRAFT:
         raise DomainError("This pool has already been allocated.")

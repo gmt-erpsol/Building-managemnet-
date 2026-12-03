@@ -101,3 +101,13 @@ def test_service_charge_shares_are_billed_once(org, vat, mall):
     assert len(invs) == 2 and sum(i.subtotal for i in invs) == D("1500.00") and sum(i.tax_amount for i in invs) == D("225.00")
     assert tb(org, "4300", "credit") == D("1500.00") and acc.trial_balance(org)["balanced"]
     assert us.bill_recoveries(org, date(2026, 2, 5)) == []
+
+
+def test_pool_flat_split_ignores_days(org, mall):
+    """Batch 49: 'Same amount per lease' gives equal shares even when one tenant was there for only half the period."""
+    a, b = _two_leases(org, mall, second_start=date(2026, 1, 16))
+    flat = ServiceChargePool.objects.create(organization=org, property=mall.property, name="Cleaning flat", period_start=date(2026, 1, 1),
+                                            period_end=date(2026, 1, 31), total_cost=D("1000.00"), method="flat")
+    us.allocate_pool(flat)
+    s = {x.lease_id: x.amount for x in flat.shares.all()}
+    assert s[a.id] == D("500.00") and s[b.id] == D("500.00")

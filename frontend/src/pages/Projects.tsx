@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { DocsBtn } from "../Attachments";
 import { useState } from "react";
 import { Plus, HardHat, CalendarRange, AlertTriangle, Layers, Building2, Flag } from "lucide-react";
@@ -37,6 +37,7 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
         <div className="h-2 rounded-full bg-surface2 overflow-hidden mb-4"><div className="h-full bg-primary" style={{ width: `${d.percent_complete}%` }} /></div>
         <div className="flex flex-wrap gap-2 mb-3">
           {d.status === "planned" && <Button small onClick={() => call("start")}>Start project</Button>}
+          {!["capitalized", "cancelled"].includes(d.status) && <Button small variant="ghost" onClick={() => setForm("edit")}><Pencil size={13} />Edit details</Button>}
           {(d.status === "planned" || d.status === "active") && <Button small variant="ghost" onClick={() => setForm("budget")}>Revise budget</Button>}
           {(d.status === "planned" || d.status === "active") && <Button small variant="danger" onClick={() => setForm("cancel")}>Cancel project</Button>}
           {d.status === "active" && <><Button small variant="ghost" onClick={() => setForm("cost")}>Add cost</Button><Button small variant="ghost" onClick={() => setForm("progress")}>Update progress</Button>
@@ -103,6 +104,11 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
         { k: "method", label: "Paid from", type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] },
         { k: "date", label: "Date", type: "date", def: today() }, { k: "reference", label: "Reference" }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/release-retention/`, { method: "POST", body: { ...v, cost: target.id } }); refresh(); }} />}
+      {form === "edit" && d && <FormModal title="Edit project" initial={d} onClose={() => setForm(null)} fields={[
+        { k: "name", label: "Name", required: true }, { k: "code", label: "Code", required: true, hint: "Must be unique in your company." },
+        { k: "start_date", label: "Start date", type: "date" }, { k: "planned_end", label: "Planned end date", type: "date" },
+        { k: "notes", label: "Notes", type: "textarea" }]}
+        onSubmit={async (v) => { await api(`/construction/projects/${id}/`, { method: "PATCH", body: { name: v.name, code: v.code, start_date: v.start_date || null, planned_end: v.planned_end || null, notes: v.notes || "" } }); refresh(); }} />}
       {form === "budget" && <FormModal title="Revise budget" onClose={() => setForm(null)} fields={[
         { k: "budget", label: "New budget", type: "number", step: "0.01", required: true, def: d?.budget, hint: `Cannot be lower than the amount already spent (${money(s?.spent || 0)}).` },
         { k: "reason", label: "Reason (kept in the project notes)", type: "textarea", required: true }]}

@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { api, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, PageHeader, Table, Td, ExportButtons, downloadCsv, useLoad } from "../ui";
+import { isoLocal, Badge, Button, Card, ErrorBox, PageHeader, Table, Td, ExportButtons, downloadCsv, useLoad } from "../ui";
 
-const today = new Date().toISOString().slice(0, 10);
+const today = isoLocal(new Date());
 const jan1 = today.slice(0, 4) + "-01-01";
 
 export default function Reports({ kind }: { kind: "trial" | "pl" | "bs" }) {
