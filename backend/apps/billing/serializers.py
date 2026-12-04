@@ -25,7 +25,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     def get_settlements(self, i):
         """What has been applied to this invoice: receipts, advances/deposits and credit notes."""
         out = []
-        for a in i.allocations.select_related("payment", "credit_note").all():
+        for a in i.allocations.all():                      # prefetched by the viewset (no query per invoice)
             if a.payment_id:
                 out.append({"type": "payment", "number": a.payment.number, "date": a.date or a.payment.date, "amount": str(a.amount), "note": a.payment.get_purpose_display()})
             elif a.credit_note_id:
@@ -55,7 +55,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     applied_to = serializers.SerializerMethodField()
 
     def get_applied_to(self, p):
-        return [{"invoice": a.invoice.number, "amount": str(a.amount), "date": a.date or p.date} for a in p.allocations.select_related("invoice").all()]
+        return [{"invoice": a.invoice.number, "amount": str(a.amount), "date": a.date or p.date} for a in p.allocations.all()]
 
     class Meta:
         model = Payment

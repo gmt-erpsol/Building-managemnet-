@@ -79,15 +79,18 @@ export async function api(path: string, opts: { method?: string; body?: any } = 
 }
 
 /** Follow pagination and return every row (for dropdowns / small reference lists). */
+/** Load a whole list. Asks for big pages (200 rows) and fetches the remaining pages in parallel, so a long list is one or two round trips, not one per 50 rows. */
 export async function fetchAll(path: string): Promise<any[]> {
-  const out: any[] = [];
-  let next: string | null = path;
-  for (let i = 0; next && i < 40; i++) {
-    const d: any = await api(next);
-    if (Array.isArray(d)) return d;
-    out.push(...d.results);
-    next = d.next ? d.next.replace(/^https?:\/\/[^/]+\/api\/v1/, "") : null;
-  }
+  const sep = path.includes("?") ? "&" : "?";
+  const first: any = await api(/[?&]page_size=/.test(path) ? path : `${path}${sep}page_size=200`);
+  if (Array.isArray(first)) return first;
+  const out: any[] = [...first.results];
+  if (!first.next || !first.results.length) return out;
+  const size = first.results.length;
+  const pages = Math.min(Math.ceil((first.count || 0) / size), 60);
+  const base = /[?&]page_size=/.test(path) ? path : `${path}${sep}page_size=200`;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => api(`${base}&page=${i + 2}`)));
+  for (const d of rest) out.push(...(d.results || []));
   return out;
 }
 

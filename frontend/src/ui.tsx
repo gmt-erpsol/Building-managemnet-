@@ -159,6 +159,15 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
   const allOn = slice.length > 0 && slice.every((x) => sel.has(rid(x)));
   const toggleCol = (i: number) => setHidden((h) => { const n = h.includes(i) ? h.filter((x) => x !== i) : [...h, i]; localStorage.setItem(key, JSON.stringify(n)); return n; });
   const csv = (list: typeof data) => downloadCsv(`${(name || head[0] || "table").toLowerCase().replace(/\W+/g, "-")}.csv`, [vis.filter((i) => head[i]).map((i) => head[i]), ...list.map((x) => vis.filter((i) => head[i]).map((i) => x.t[i]))]);
+  /** Tapping the empty part of a row opens the record: the first link in the row, or its "Open" button. (Phones show each row as a card; the small link alone is hard to hit.) */
+  const openRow = (e: any) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("a,button,input,select,textarea,label,summary")) return;
+    const row = e.currentTarget as HTMLElement;
+    const go = row.querySelector("a[href]") as HTMLElement | null
+      || (Array.from(row.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === tr("Open")) as HTMLElement | undefined) || null;
+    go?.click();
+  };
   const tools = rows.length > 6 || sel.size > 0;
   return (
     <div>
@@ -183,7 +192,7 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
               {head[i] ? <button className="inline-flex items-center gap-1 hover:text-fg transition" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })}>
                 {tr(head[i])}{sort?.col === i ? (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={11} className="opacity-30" />}</button> : null}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
-            {slice.map((x) => cloneElement(x.r, { className: `${x.r.props.className || ""} ${sel.has(rid(x)) ? "bg-primary/10" : ""}` },
+            {slice.map((x) => cloneElement(x.r, { className: `${x.r.props.className || ""} ${sel.has(rid(x)) ? "bg-primary/10" : ""}`, onClick: (e: any) => { if (x.r.props.onClick) x.r.props.onClick(e); else openRow(e); } },
               <td key="sel" className="px-3 w-8 tv-sel"><input type="checkbox" aria-label={tr("Select row")} checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
               ...vis.map((i) => cloneElement(x.c[i], { key: i, "data-label": head[i] || "" }))))}
           </tbody></table></div>
