@@ -147,7 +147,7 @@ class PostingRuleSerializer(serializers.ModelSerializer):
 class AccountingSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccountingSettings
-        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "vat_mode", "setup_completed"]
+        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "rent_vat_absorbed", "vat_mode", "setup_completed"]
 
 
 class ConfigChangeSerializer(serializers.ModelSerializer):

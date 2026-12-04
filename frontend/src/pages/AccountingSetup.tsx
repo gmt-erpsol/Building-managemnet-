@@ -4,6 +4,7 @@ import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Input, Modal, PageHeader, Select, Stat, Table, Tabs, Td, act, fmtDate, pretty, today, toast, useLoad } from "../ui";
 import { tr } from "../i18n";
+import { PensionSettings } from "./Hr";
 
 const STATUS: any = { draft: "gray", pending: "amber", active: "green", rejected: "red", retired: "gray" };
 
@@ -169,12 +170,15 @@ function Settings() {
     <div>{t("setup.assetLife")}: <b>{tr(data.default_asset_life_months)}</b></div>
     <div>{tr("TIN:")}{" "}<b>{data.tin || "—"}</b></div>
     <div>{t("setup.pricesIncl")}: <b>{data.prices_include_tax ? tr("Yes") : tr("No")}</b></div>
+    <div>{tr("Rent VAT")}: <b>{data.rent_vat_absorbed ? tr("Landlord pays the VAT out of the agreed rent (tenant pays only the agreed rent)") : tr("VAT is added on top of the rent")}</b></div>
     <div>{tr("VAT:")}{" "}<b className={data.vat_mode === "unset" ? "text-warning" : ""}>{data.vat_mode === "registered" ? "VAT-registered" : data.vat_mode === "not_registered" ? tr("Not VAT-registered") : tr("Not decided yet — the first invoice is blocked until you choose")}</b></div>
     <Button small onClick={() => setEdit(true)}>{t("common.edit")}</Button></div></Card>
+    <div className="mt-4"><PensionSettings /></div>
     {edit && <FormModal title={t("setup.settings")} initial={data} onClose={() => setEdit(false)}
       fields={[{ k: "inventory_valuation", label: t("setup.valuation"), type: "select", options: [["weighted_average", "Weighted average"], ["fifo", "FIFO (first in, first out)"]] },
         { k: "require_rule_approval", label: t("setup.reqApproval"), type: "checkbox" }, { k: "require_capitalization_review", label: t("setup.reqReview"), type: "checkbox" },
         { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: tr("TIN") }, { k: "prices_include_tax", label: t("setup.pricesIncl") + " (cannot be changed after the first invoice)", type: "checkbox" },
+        { k: "rent_vat_absorbed", label: tr("Rent: the landlord pays the VAT out of the agreed rent (tenant pays only the agreed rent; VAT = rate % of it, e.g. rent 10,000 at 15%: income 8,500, VAT 1,500)"), type: "checkbox" },
         { k: "vat_mode", label: tr("VAT"), type: "select", options: [["registered", "VAT-registered (a VAT rate must exist)"], ["not_registered", "Not VAT-registered"], ["unset", "Not decided yet"]] }]}
       onSubmit={async (v) => { await api("/accounting/settings/", { method: "PATCH", body: v }); reload(); }} />}
   </div>);

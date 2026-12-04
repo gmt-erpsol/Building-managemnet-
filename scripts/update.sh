@@ -15,6 +15,7 @@ main() {
   python manage.py makemigrations
   python manage.py migrate --noinput
   python manage.py seed_demo_hr || true      # sample HR records for every demo company that has none yet (never touches real companies)
+  python manage.py remove_demo_admin || true   # the old demo login admin / DemoPass-12345 is removed for good
   if [ "${2:-}" = "--fast" ]; then
     echo "UPDATE COMPLETE (tests skipped: --fast). Run the full tests now and then with: bash scripts/test.sh"
   else

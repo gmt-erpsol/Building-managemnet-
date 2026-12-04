@@ -11,7 +11,7 @@ cd triple-vox-erp
 bash scripts/setup.sh        # installs Python + Node packages, prepares the database
 bash scripts/dev.sh          # starts backend (8010) and frontend (5173); add --demo to also create the DEMO company
 ```
-Open http://localhost:5173 - platform owner login `Administrator` / `admin` (created automatically on install; change the password at first sign-in). With `--demo`, the demo company administrator is `admin` / `DemoPass-12345` (DEMO data only, never use in production).
+Open http://localhost:5173 - platform owner login `Administrator` / `admin` (created automatically on install; you can change the password any time under your name → Change password). With `--demo`, the demo company is created without its own administrator login: sign in as Administrator and open the company.
 Stop with `bash scripts/stop.sh`. API documentation: http://localhost:8010/api/docs/
 
 ## Every day: start the app after a PC restart

@@ -62,7 +62,7 @@ Settings -> Branches -> Add rule for `main`: require a pull request before mergi
    bash scripts/setup.sh
    bash scripts/dev.sh
    ```
-4. Open http://localhost:5173 in the Windows browser. Login `admin` / `DemoPass-12345`.
+4. Open http://localhost:5173 in the Windows browser. Sign in as `Administrator` / `admin` and open the Demo Mall Co company.
 
 **Important:** clone inside the Ubuntu home folder (`~`), not under `/mnt/c/...` - it is much faster and avoids file-permission problems.
 

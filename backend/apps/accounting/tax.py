@@ -53,6 +53,19 @@ def suggest_withholding(org, base, on_date, code=None):
     return {"amount": D(base * rate.rate_percent / 100), "rate": rate, "reason": ""}
 
 
+def absorbed_split(org, amount, on_date, code="VAT", applicable=True):
+    """Return (net, tax, rate) when the landlord pays the tax OUT OF the agreed amount: the tenant pays exactly `amount`; tax = rate% of that
+    amount, and the landlord keeps the rest (agreed 10,000 at 15% -> tax 1,500, landlord's income 8,500)."""
+    amount = D(amount)
+    if applicable and code == "VAT":
+        ensure_tax_ready(org, on_date)
+    rate = tax_rate_for(org, on_date, code) if applicable else None
+    if rate is None:
+        return amount, ZERO, None
+    tax = D(amount * rate.rate_percent / 100)
+    return amount - tax, tax, rate
+
+
 def price_split(org, amount, on_date, inclusive=None, code="VAT", applicable=True):
     """Return (net, tax, rate) for an entered amount. Tax-exclusive: amount is net. Tax-inclusive: amount is gross and the tax is carved out of it.
     `inclusive=None` follows the company's setting (Accounting rules -> Settings -> prices include tax)."""

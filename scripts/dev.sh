@@ -13,6 +13,7 @@ cd "$ROOT/backend" && . .venv/bin/activate || { echo "Run scripts/setup.sh first
 python manage.py makemigrations --check --dry-run >/dev/null 2>&1 || python manage.py makemigrations
 python manage.py migrate --noinput >/dev/null
 python manage.py seed_demo_hr >/dev/null 2>&1 || true   # sample HR records for demo companies only
+python manage.py remove_demo_admin >/dev/null 2>&1 || true
 python manage.py ensure_platform_owner
 if [ "$1" = "--demo" ] || [ "${DEMO:-0}" = "1" ]; then echo "Preparing DEMO company (first time on a new database takes a few minutes)..."; python manage.py seed_demo; fi
 nohup python manage.py runserver 0.0.0.0:$BACKEND_PORT > "$ROOT/logs/backend.log" 2>&1 &
@@ -30,5 +31,4 @@ curl -fs http://localhost:$BACKEND_PORT/health/ >/dev/null && echo "backend : OK
 curl -fs http://localhost:5173/ >/dev/null && echo "frontend: OK  http://localhost:5173/" || { echo "frontend FAILED - see logs/frontend.log"; tail -20 "$ROOT/logs/frontend.log"; }
 echo
 echo "Open http://localhost:5173 in your Windows browser."
-echo "Platform owner (creates companies, administrators, appearance):  Administrator / admin   <- change this password after the first sign-in"
-if [ "$1" = "--demo" ] || [ "${DEMO:-0}" = "1" ]; then echo "Demo company administrator:  admin / DemoPass-12345   (DEMO data - do not use in production)"; fi
+echo "Platform owner (creates companies, administrators, appearance):  Administrator / admin"

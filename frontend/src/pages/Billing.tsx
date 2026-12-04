@@ -126,9 +126,9 @@ export function Receivables() {
         <ErrorBox msg={stmt.error} />
         {stmt.data && <Card><div className="p-4 flex justify-between items-center border-b border-line"><div><div className="font-semibold">{tr(stmt.data.tenant)}</div><div className="text-xs text-muted">{tr("Statement of account")}</div></div>
           <div className="text-right"><div className="text-xs text-muted">{tr("Balance due")}</div><div className="text-xl font-semibold num">{money(stmt.data.closing_balance)}</div></div></div>
-          <Table head={[tr("Date"), tr("Type"), tr("Reference"), tr("Note"), tr("Charges"), tr("Payments"), tr("Balance")]} empty={!stmt.data.rows.length ? tr("No activity") : ""}>
+          <Table head={[tr("Date"), tr("Type"), tr("Reference"), tr("Note"), tr("Amount excl. VAT"), tr("VAT"), tr("Charges"), tr("Payments"), tr("Balance")]} empty={!stmt.data.rows.length ? tr("No activity") : ""}>
             {stmt.data.rows.map((r: any, i: number) => <tr key={i}><Td className="num">{fmtDate(r.date)}</Td><Td>{tr(r.type)}</Td><Td className="num">{tr(r.ref)}</Td><Td className="text-muted">{tr(r.memo)}</Td>
-              <Td right>{Number(r.debit) ? money(r.debit) : ""}</Td><Td right>{Number(r.credit) ? money(r.credit) : ""}</Td><Td right className="font-medium">{money(r.balance)}</Td></tr>)}
+              <Td right>{Number(r.net) ? money(r.net) : ""}</Td><Td right>{Number(r.tax) ? money(r.tax) : ""}</Td><Td right>{Number(r.debit) ? money(r.debit) : ""}</Td><Td right>{Number(r.credit) ? money(r.credit) : ""}</Td><Td right className="font-medium">{money(r.balance)}</Td></tr>)}
           </Table>
           <div className="p-3 border-t border-line text-right"><Button small variant="ghost" onClick={() => window.print()}>{tr("Print statement")}</Button> <ExportButtons kind="tenant-statement" params={{ tenant }} /></div></Card>}
       </>}

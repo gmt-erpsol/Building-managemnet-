@@ -30,6 +30,8 @@ DEFAULT_CHART = [
     ("2250", "Salaries payable", L, "salaries_payable"),
     ("2260", "Employment income tax (PAYE) payable", L, "paye_payable"),
     ("2270", "Pension contributions payable", L, "pension_payable"),
+    ("2271", "Employee pension payable (withheld from staff pay)", L, "pension_employee_payable"),
+    ("2272", "Employer pension payable (company contribution)", L, "pension_employer_payable"),
     ("2300", "Accrued expenses", L, "accrued_expenses"),
     ("2400", "Construction retention payable", L, "retention_payable"),
     ("2500", "Loans payable", L, "loans_payable"),
@@ -70,7 +72,7 @@ DEFAULT_CHART = [
 # accounts introduced after the first release; added to existing default charts when their code is free
 _LATE = {"stock_gain", "withholding_receivable", "inventory_in_transit", "gain_on_disposal", "stock_adjustment_loss", "stock_damaged_expense",
          "stock_expired_expense", "loss_on_disposal", "supplier_advances", "tenant_advances", "hotel_discounts", "cost_of_goods_sold",
-         "salaries_payable", "paye_payable", "pension_payable", "salary_expense", "pension_expense"}
+         "salaries_payable", "paye_payable", "pension_payable", "salary_expense", "pension_expense", "pension_employee_payable", "pension_employer_payable"}
 
 
 def ensure_extra_accounts(org):

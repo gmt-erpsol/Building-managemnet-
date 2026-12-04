@@ -251,6 +251,7 @@ def approve_run(run, user):
     je = rules.post_event(run.organization, "payroll.approve", _last_day(run),
                           [{"role": "salary", "amount": gross_pay}, {"role": "employer_pension", "amount": run.employer_pension},
                            {"role": "paye", "amount": run.income_tax}, {"role": "pension", "amount": run.employee_pension + run.employer_pension},
+                           {"role": "employee_pension", "amount": run.employee_pension}, {"role": "employer_pension_payable", "amount": run.employer_pension},
                            {"role": "deductions", "amount": run.other_deductions}, {"role": "net", "amount": run.net_pay}],
                           memo=f"Payroll {run.number}", user=user, source_type="payroll", source_id=run.number, idempotency_key=f"payroll-approve-{run.pk}")
     run.status, run.approve_journal, run.approved_at = "approved", je, timezone.now()
@@ -284,6 +285,7 @@ def remit_run(run, method, on, user):
     total = run.income_tax + pension
     je = rules.post_event(run.organization, "payroll.remit", on,
                           [{"role": "paye", "amount": run.income_tax}, {"role": "pension", "amount": pension},
+                           {"role": "employee_pension", "amount": run.employee_pension}, {"role": "employer_pension_payable", "amount": run.employer_pension},
                            {"role": "settlement", "amount": total, "account": rules.method_account(run.organization, method)}],
                           memo=f"Tax and pension {run.number}", user=user, source_type="payroll_remit", source_id=run.number, idempotency_key=f"payroll-remit-{run.pk}")
     run.remit_journal, run.remitted_at = je, timezone.now()

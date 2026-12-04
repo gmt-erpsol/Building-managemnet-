@@ -198,6 +198,7 @@ class AccountingSettings(OrgScopedModel):
     base_currency = models.CharField(max_length=3, default="ETB")
     tin = models.CharField("Company TIN", max_length=30, blank=True)
     prices_include_tax = models.BooleanField(default=False)
+    rent_vat_absorbed = models.BooleanField(default=False, help_text="Rent invoices: the tenant pays exactly the agreed rent; VAT is worked out on it and paid to the tax authority by the landlord out of it (agreed 10,000 at 15%: income 8,500, VAT 1,500)")
     vat_mode = models.CharField(max_length=20, default="unset", choices=[("unset", "Not decided yet"), ("registered", "VAT-registered"), ("not_registered", "Not VAT-registered")],
                                 help_text="Invoicing is blocked until the company states whether it charges VAT (and, if so, a VAT rate exists)")
     seeded_events = models.JSONField(default=list, blank=True)

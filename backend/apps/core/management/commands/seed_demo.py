@@ -31,16 +31,20 @@ METHODS = ["cash", "bank_transfer", "telebirr", "cheque", "pos"]
 
 
 class Command(BaseCommand):
-    help = "Create a DEMO organization (login admin / DemoPass-12345). Not for production."
+    help = "Create a DEMO organization. Not for production. Its administrator record has no login: open the company as the platform owner (Administrator)."
 
     def handle(self, *a, **o):
         today = date.today()
         y = today.year
         org = o.get("org") or Organization.objects.filter(slug="demo").first()
         if not org:
-            call_command("bootstrap_org", name="Demo Mall Co", slug="demo", admin="admin", password="DemoPass-12345",
+            call_command("bootstrap_org", name="Demo Mall Co", slug="demo", admin="demo-admin", password="x",
                          fy_start=f"{y}-01-01")
             org = Organization.objects.get(slug="demo")
+            # the seeding needs an administrator record to put its entries under, but it is not a login: no password, inactive
+            from apps.core.models import User
+            ghost = User.objects.get(username="demo-admin")
+            ghost.set_unusable_password(); ghost.is_active = False; ghost.save()
             org.is_demo = True
             org.save(update_fields=["is_demo"])
         if Property.objects.filter(organization=org).exists():
@@ -162,7 +166,7 @@ class Command(BaseCommand):
             d += timedelta(days=1)
         self.stdout.write(self.style.SUCCESS(
             f"Demo data created: {len(leased)} leases, {Invoice.objects.filter(organization=org).count()} invoices, "
-            f"{Reservation.objects.filter(organization=org).count()} reservations. Login: admin / DemoPass-12345"))
+            f"{Reservation.objects.filter(organization=org).count()} reservations."))
         from .seed_demo_ops import Command as OpsCommand
         OpsCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))
         from .seed_demo_hr import Command as HrCommand

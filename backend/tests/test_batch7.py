@@ -208,7 +208,7 @@ def test_excel_exports_match_the_reports(api, org, tenant):
     reg = xlsx_rows(api.get("/api/v1/export/asset-register/?fmt=xlsx"))
     assert reg[5][1] == "Lift" and reg[-1][5] == 60000.0
     st = xlsx_rows(api.get(f"/api/v1/export/tenant-statement/?fmt=xlsx&tenant={tenant.id}"))
-    assert st[-1][1] == "Closing balance" and st[-1][5] == 600.0
+    assert st[-1][1] == "Closing balance" and st[-1][-1] == 600.0
     for k in ("income-statement", "balance-sheet", "invoices", "payables-aging", "stock"):
         assert api.get(f"/api/v1/export/{k}/?fmt=xlsx").status_code == 200, k
 

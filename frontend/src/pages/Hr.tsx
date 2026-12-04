@@ -167,12 +167,34 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
   </Modal>);
 }
 
+export function PensionSettings() {
+  const d = useLoad(() => api("/hr/pension-settings/"), []);
+  const [edit, setEdit] = useState(false);
+  const x = d.data;
+  return (<Card><div className="p-4 text-sm space-y-1 mb-3">
+    <div className="font-semibold">{tr("Pension settings")}</div>
+    <ErrorBox msg={d.error} />
+    {x && <>
+      <div>{tr("Employee pension (withheld from pay)")}: <b>{x.employee_percent}%</b> {tr("of basic salary")}</div>
+      <div>{tr("Employer pension (paid by the company on top)")}: <b>{x.employer_percent}%</b> {tr("of basic salary")}</div>
+      <div>{tr("Employee pension reduces taxable income")}: <b>{x.reduces_taxable ? tr("Yes") : tr("No")}</b></div>
+      <div className="text-xs text-muted pt-1">{tr("Posted to")}: {x.accounts.map((a: any) => `${tr(a.label)} ${a.code} ${tr(a.name)}`).join(" · ")}</div>
+      <div className="text-xs text-muted">{tr("A change applies to payrolls approved from now on; a draft payroll is recalculated with the new percentages when it is approved.")}</div>
+      <Button small onClick={() => setEdit(true)}>{tr("Edit")}</Button></>}
+    {edit && x && <FormModal title={tr("Pension settings")} initial={x} onClose={() => setEdit(false)} fields={[
+      { k: "employee_percent", label: tr("Employee pension (% of basic salary)"), type: "number", step: "1", required: true },
+      { k: "employer_percent", label: tr("Employer pension (% of basic salary)"), type: "number", step: "1", required: true },
+      { k: "reduces_taxable", label: tr("Employee pension reduces taxable income"), type: "checkbox" }]}
+      onSubmit={async (v) => { await api("/hr/pension-settings/", { method: "PUT", body: { employee_percent: Number(v.employee_percent), employer_percent: Number(v.employer_percent), reduces_taxable: !!v.reduces_taxable } }); d.reload(); }} />}
+  </div></Card>);
+}
+
 function TaxTable() {
   const d = useLoad(() => api("/hr/tax-brackets/"), []);
   const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState(""); const [eff, setEff] = useState("");
   const cur = rows || d.data || [];
   const set = (i: number, k: string, v: string) => setRows(cur.map((r: any, j: number) => (j === i ? { ...r, [k]: v } : r)));
-  return (<div className="max-w-3xl"><div className="text-sm text-muted mb-3">{tr("Monthly income-tax table: tax = taxable pay × rate − deduction, using the highest bracket whose lower limit the pay reaches. The values shown are a starting point only:")}{" "}<b>{tr("have your accountant confirm them against the current law before running a real payroll.")}</b>{" "}{tr("Pension percentages are under System Administration → Settings → Payroll.")}</div>
+  return (<div className="max-w-3xl"><PensionSettings /><div className="text-sm text-muted mb-3">{tr("Monthly income-tax table: tax = taxable pay × rate − deduction, using the highest bracket whose lower limit the pay reaches. The values shown are a starting point only:")}{" "}<b>{tr("have your accountant confirm them against the current law before running a real payroll.")}</b>{" "}{tr("Pension percentages are under System Administration → Settings → Payroll.")}</div>
     <ErrorBox msg={err || d.error} />
     <div className="text-sm mb-2">{tr("Table in force today: effective from")}{" "}<b>{d.data?.[0]?.effective_from || "—"}</b>{d.data?.[0]?.is_default && <span className="ml-2 text-warning">{tr("· built-in starting table, not yet confirmed")}</span>}{tr(". Payroll always reads the table saved here: a draft payroll is recalculated from it when approved, and an older month keeps the table that applied to it.")}</div>
     <Card><Table head={[tr("Pay from"), tr("Rate %"), tr("Deduction")]}>{cur.map((r: any, i: number) => <tr key={i}>

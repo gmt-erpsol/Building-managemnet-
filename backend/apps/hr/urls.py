@@ -12,5 +12,6 @@ router.register("hr/attendance", views.AttendanceViewSet)
 router.register("hr/payroll", views.PayrollViewSet)
 urlpatterns = router.urls + [
     path("hr/tax-brackets/", views.TaxBracketView.as_view()),
+    path("hr/pension-settings/", views.PensionSettingsView.as_view()),
     path("hr/summary/", views.HrSummary.as_view()),
 ]

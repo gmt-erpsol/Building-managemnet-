@@ -18,6 +18,7 @@ python -m pip install --quiet -r requirements.txt
 python manage.py makemigrations --noinput
 python manage.py migrate --noinput
 python manage.py seed_demo_hr || true      # sample HR records for demo companies only
+python manage.py remove_demo_admin || true
 python manage.py check
 
 echo "== Frontend =="

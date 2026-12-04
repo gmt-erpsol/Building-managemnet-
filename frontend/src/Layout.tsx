@@ -275,7 +275,6 @@ export default function Layout() {
       {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{tr(sidebar)}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
-        {user?.default_password && <button onClick={() => navigate("/account")} className="shrink-0 bg-danger text-white text-xs font-medium px-3 py-1.5 text-center hover:brightness-110">{tr("This account still uses the installation password (“admin”). Click here to change it now.")}</button>}
         <header className="shell-head h-14 sm:h-16 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 md:px-6 relative z-30 pt-[env(safe-area-inset-top)]">
           <button className="md:hidden p-2.5 rounded-xl hover:bg-surface2 shrink-0" onClick={() => setOpen(true)} aria-label={tr("Menu")}><Menu size={20} /></button>
           <nav aria-label={tr("Breadcrumb")} className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">

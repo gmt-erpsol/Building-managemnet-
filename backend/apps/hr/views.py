@@ -175,6 +175,36 @@ class AttendanceViewSet(_Hr):
         super().perform_destroy(instance)
 
 
+class PensionSettingsView(APIView):
+    """The company's pension rules (employee and employer share, and whether employee pension reduces taxable pay) and the accounts they post to."""
+    permission_classes = _Hr.permission_classes
+    module_key = "hr"
+    write_roles = PAY
+
+    KEYS = {"employee_percent": "hr.pension_employee_percent", "employer_percent": "hr.pension_employer_percent", "reduces_taxable": "hr.pension_reduces_taxable"}
+
+    def get(self, request):
+        from apps.accounting.models import AccountMapping
+        from apps.core.settings_store import get_setting
+        org = request.user.organization
+        maps = {m.key: m.account for m in AccountMapping.objects.filter(organization=org, key__in=["pension_expense", "pension_employee_payable", "pension_employer_payable"]).select_related("account")}
+        label = {"pension_expense": "Employer pension expense", "pension_employee_payable": "Employee pension payable", "pension_employer_payable": "Employer pension payable"}
+        return Response({**{k: get_setting(org, v) for k, v in self.KEYS.items()},
+                         "accounts": [{"key": k, "label": label[k], "code": a.code, "name": a.name} for k, a in maps.items()]})
+
+    def put(self, request):
+        from apps.core.settings_store import set_settings
+        if request.user.role not in (Role.COMPANY_ADMIN, *PAY) and not request.user.is_superuser:
+            raise DomainError("Only finance or the company administrator can change the pension settings.")
+        vals = {self.KEYS[k]: request.data[k] for k in self.KEYS if k in request.data}
+        if not vals:
+            raise DomainError("Nothing to change.")
+        changed = set_settings(request.user.organization, vals)
+        if changed:
+            record_audit(request.user, "settings.update", None, organization=request.user.organization, changes={k: {"from": a, "to": b} for k, (a, b) in changed.items()})
+        return self.get(request)
+
+
 class TaxBracketView(APIView):
     permission_classes = _Hr.permission_classes
     module_key = "hr"

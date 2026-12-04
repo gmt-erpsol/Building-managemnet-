@@ -36,14 +36,16 @@ EVENTS = {
         sample={"receivable": "1150", "revenue": "1000", "tax": "150"}, required=["receivable"]),
     "payroll.approve": dict(module="hr", label="Payroll approved (salaries, income tax, pension)",
         roles={"salary": _r("Gross salaries and allowances"), "employer_pension": _r("Employer pension contribution"), "paye": _r("Employment income tax withheld"),
-               "pension": _r("Pension payable (employee + employer)"), "deductions": _r("Other deductions withheld"), "net": _r("Net salaries payable")},
-        sample={"salary": "10000", "employer_pension": "770", "paye": "1500", "pension": "1470", "deductions": "200", "net": "7600"}, required=["salary", "net"]),
+               "pension": _r("Pension payable (employee + employer, older combined account)"), "employee_pension": _r("Employee pension withheld from pay (payable)"),
+               "employer_pension_payable": _r("Employer pension payable"), "deductions": _r("Other deductions withheld"), "net": _r("Net salaries payable")},
+        sample={"salary": "10000", "employer_pension": "770", "paye": "1500", "pension": "1470", "employee_pension": "700", "employer_pension_payable": "770", "deductions": "200", "net": "7600"}, required=["salary", "net"]),
     "payroll.pay": dict(module="hr", label="Net salaries paid to employees",
         roles={"payable": _r("Net salaries paid"), "settlement": _r("Cash or bank paid", True, "bank")},
         sample={"payable": "7600", "settlement": "7600"}, required=["payable"]),
     "payroll.remit": dict(module="hr", label="Income tax and pension paid to the authorities",
-        roles={"paye": _r("Employment income tax paid"), "pension": _r("Pension contributions paid"), "settlement": _r("Cash or bank paid", True, "bank")},
-        sample={"paye": "1500", "pension": "1470", "settlement": "2970"}, required=["settlement"]),
+        roles={"paye": _r("Employment income tax paid"), "pension": _r("Pension contributions paid (older combined account)"), "employee_pension": _r("Employee pension paid over"),
+               "employer_pension_payable": _r("Employer pension paid over"), "settlement": _r("Cash or bank paid", True, "bank")},
+        sample={"paye": "1500", "pension": "1470", "employee_pension": "700", "employer_pension_payable": "770", "settlement": "2970"}, required=["settlement"]),
     "tenant.credit_note": dict(module="billing", label="Tenant credit note",
         roles={"revenue": _r("Revenue reversed (net)", True, "rental_income"), "tax": _r("Tax reversed", True, "vat_payable"), "receivable": _r("Total credited")},
         sample={"receivable": "1150", "revenue": "1000", "tax": "150"}, required=["receivable"]),
@@ -173,9 +175,10 @@ DR, CR = "debit", "credit"
 _DEFAULTS = [
     ("tenant.invoice", "Tenant invoice", {}, [(DR, "receivable", "tenant_receivable"), (CR, "revenue", ""), (CR, "tax", "")]),
     ("payroll.approve", "Payroll approved", {}, [(DR, "salary", "salary_expense"), (DR, "employer_pension", "pension_expense"), (CR, "paye", "paye_payable"),
-                                                 (CR, "pension", "pension_payable"), (CR, "deductions", "accrued_expenses"), (CR, "net", "salaries_payable")]),
+                                                 (CR, "employee_pension", "pension_employee_payable"), (CR, "employer_pension_payable", "pension_employer_payable"),
+                                                 (CR, "deductions", "accrued_expenses"), (CR, "net", "salaries_payable")]),
     ("payroll.pay", "Net salaries paid", {}, [(DR, "payable", "salaries_payable"), (CR, "settlement", "")]),
-    ("payroll.remit", "Income tax and pension remitted", {}, [(DR, "paye", "paye_payable"), (DR, "pension", "pension_payable"), (CR, "settlement", "")]),
+    ("payroll.remit", "Income tax and pension remitted", {}, [(DR, "paye", "paye_payable"), (DR, "employee_pension", "pension_employee_payable"), (DR, "employer_pension_payable", "pension_employer_payable"), (CR, "settlement", "")]),
     ("tenant.credit_note", "Tenant credit note", {}, [(DR, "revenue", ""), (DR, "tax", ""), (CR, "receivable", "tenant_receivable")]),
     ("tenant.payment", "Tenant payment", {}, [(DR, "settlement", ""), (DR, "withholding", "withholding_receivable"), (CR, "receivable", "tenant_receivable")]),
     ("tenant.deposit.received", "Security deposit received", {}, [(DR, "settlement", ""), (CR, "deposit", "tenant_deposits")]),
@@ -242,12 +245,46 @@ def get_settings(org) -> AccountingSettings:
     s = AccountingSettings.objects.filter(organization=org).first()
     if s is None:
         s = AccountingSettings.objects.create(organization=org)
-    missing = {e for e, *_ in _DEFAULTS} - set(s.seeded_events or [])
-    if missing:
+    done = set(s.seeded_events or [])
+    if {e for e, *_ in _DEFAULTS} - done:
         from .seed import ensure_extra_accounts
         ensure_extra_accounts(org)
         seed_default_rules(org, s)
+    if PENSION_SPLIT not in set(s.seeded_events or []):
+        upgrade_pension_rules(org, s)
     return s
+
+
+PENSION_SPLIT = "payroll.pension_split"
+
+
+def upgrade_pension_rules(org, settings):
+    """Companies set up before employee and employer pension had their own accounts: switch the UNTOUCHED default payroll rules to the two new
+    accounts. Skipped while a payroll is approved but its tax and pension are not yet paid over (that payroll's liability sits in the old
+    combined account and must be settled the old way). Rules the company changed itself are never touched."""
+    done = set(settings.seeded_events or [])
+    if PENSION_SPLIT in done:
+        return
+    from apps.hr.models import PayrollRun
+    if PayrollRun.objects.filter(organization=org, remit_journal__isnull=True).exclude(status="draft").exists():
+        return                                    # try again later, after that payroll has been remitted
+    from .seed import ensure_extra_accounts
+    ensure_extra_accounts(org)
+    if AccountMapping.objects.filter(organization=org, key__in=["pension_employee_payable", "pension_employer_payable"]).count() < 2:
+        return                                    # the account codes 2271 / 2272 are used for something else: the company maps them in Accounting → Accounts
+    for event, side in (("payroll.approve", CR), ("payroll.remit", DR)):
+        for r in PostingRule.objects.filter(organization=org, event=event, is_default=True, status="active"):
+            lines = list(r.lines.all())
+            old = next((l for l in lines if l.role == "pension" and l.account_key == "pension_payable"), None)
+            if old is None or any(l.role == "employee_pension" for l in lines):
+                continue
+            old.role, old.account_key = "employee_pension", "pension_employee_payable"
+            old.save(update_fields=["role", "account_key"])
+            PostingRuleLine.objects.create(rule=r, side=side, role="employer_pension_payable", account_key="pension_employer_payable", order=old.order + 1)
+            log_change(org, None, "posting_rule", r.name, "update", {"pension": "one combined account"}, {"pension": "employee and employer pension on their own accounts"})
+    done.add(PENSION_SPLIT)
+    settings.seeded_events = sorted(done)
+    settings.save(update_fields=["seeded_events"])
 
 
 def log_change(org, user, kind, target, action, before=None, after=None):
@@ -283,6 +320,8 @@ def seed_default_rules(org, settings=None):
             for i, (side, role, key) in enumerate(lines):
                 PostingRuleLine.objects.create(rule=r, side=side, role=role, account_key=key, order=i)
         done.add(event)
+        if event == "payroll.remit":
+            done.add(PENSION_SPLIT)               # a brand-new company already gets the split rules
     settings.seeded_events = sorted(done)
     settings.save(update_fields=["seeded_events"])
     return settings

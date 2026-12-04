@@ -14,8 +14,6 @@ export function PlatformHome() {
   const open = (c: any) => { setCompany(c.id); window.location.href = "/"; };
   return (<div className="space-y-4">
     <PageHeader title={tr("Platform")}><Link to="/companies"><Button><Plus size={15} />{tr("New company")}</Button></Link></PageHeader>
-    {user?.default_password && <Link to="/account" className="block rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
-      <b>{tr("You are still using the installation password.")}</b>{" "}{tr("Change it now: anyone who knows the default can control every company.")}{" "}<u>{tr("Change password")}</u></Link>}
     <div className="text-sm text-muted max-w-3xl">{tr("You are signed in as the platform owner. You create the companies, decide which modules each may use, create their administrators and control how the whole application looks. Company data (properties, books, tenants) is only visible after you open a company.")}</div>
     <ErrorBox msg={list.error} />
     <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
@@ -47,7 +45,6 @@ export function OwnAccount() {
     <Card className="p-5 max-w-lg">
       <div className="flex items-center gap-2 font-semibold mb-1"><KeyRound size={16} />{tr("Change password")}</div>
       <div className="text-sm text-muted mb-3">{tr("Signed in as")}{" "}<b className="text-fg">{tr(user?.username)}</b>{tr(". Any length and any characters are allowed.")}</div>
-      {user?.default_password && <div className="mb-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{tr("This account still uses the installation password. Please change it.")}</div>}
       <form onSubmit={submit} className="space-y-3">
         <Input label={tr("Current password")} type="password" autoComplete="current-password" required value={f.current} onChange={(e: any) => setF({ ...f, current: e.target.value })} />
         <Input label={tr("New password")} type="password" autoComplete="new-password" required value={f.next} onChange={(e: any) => setF({ ...f, next: e.target.value })} />

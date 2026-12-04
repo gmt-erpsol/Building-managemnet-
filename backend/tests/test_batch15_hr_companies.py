@@ -48,7 +48,7 @@ def test_payroll_tax_pension_and_posting(org, api):
     assert api.post(f"/api/v1/hr/payroll/{pid}/pay/", {"date": "2026-03-31", "method": "bank_transfer"}, format="json").status_code == 200
     assert tb(org, "2250", "credit") == tb(org, "2250", "debit")                                        # salaries payable cleared
     assert api.post(f"/api/v1/hr/payroll/{pid}/remit/", {"date": "2026-04-05"}, format="json").status_code == 200
-    assert tb(org, "2260", "credit") == tb(org, "2260", "debit") and tb(org, "2270", "credit") == tb(org, "2270", "debit")
+    assert tb(org, "2260", "credit") == tb(org, "2260", "debit") and all(tb(org, c, "credit") == tb(org, c, "debit") for c in ("2270", "2271", "2272")) and tb(org, "2271", "credit") > 0 and tb(org, "2272", "credit") > 0
     assert api.post(f"/api/v1/hr/payroll/{pid}/remit/", {}, format="json").status_code == 400          # only once
     assert acc.trial_balance(org)["balanced"]
 

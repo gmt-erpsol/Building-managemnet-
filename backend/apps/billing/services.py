@@ -8,7 +8,7 @@ from django.db.models import F, Sum
 from apps.accounting import rules
 from apps.accounting import services as acc
 from apps.accounting.services import D, ZERO
-from apps.accounting.tax import calc_tax, ensure_tax_ready, price_split, tax_account, tax_rate_for
+from apps.accounting.tax import absorbed_split, calc_tax, ensure_tax_ready, price_split, tax_account, tax_rate_for
 from apps.accounting.models import AccountType
 from apps.core.exceptions import DomainError
 from apps.core.ledger_util import ensure_mapped_account
@@ -24,9 +24,10 @@ def _property_of(lease):
 
 
 @transaction.atomic
-def create_invoice(*, org, tenant, issue_date, due_date, lines, lease=None, memo="", user=None, vat=True) -> Invoice:
+def create_invoice(*, org, tenant, issue_date, due_date, lines, lease=None, memo="", user=None, vat=True, vat_absorbed=False) -> Invoice:
     """lines: [{description, amount (net, tax-exclusive), account_key}] -> invoice + balanced journal.
-    Dr tenant receivable (gross) / Cr revenue (net, by account key) / Cr tax payable."""
+    Dr tenant receivable (gross) / Cr revenue (net, by account key) / Cr tax payable.
+    vat_absorbed: the line amounts are what the tenant pays; the VAT is worked out on them and paid by the landlord out of them."""
     lines = [l for l in lines if D(l["amount"]) > 0]
     if not lines:
         raise DomainError("An invoice needs at least one line with an amount.")
@@ -39,7 +40,10 @@ def create_invoice(*, org, tenant, issue_date, due_date, lines, lease=None, memo
     revenue = defaultdict(lambda: ZERO)
     tax_by_acct = defaultdict(lambda: ZERO)
     for l in lines:
-        net, tax, rate = price_split(org, l["amount"], issue_date, applicable=vat)  # honours the company's tax-inclusive / exclusive setting
+        if vat and vat_absorbed:
+            net, tax, rate = absorbed_split(org, l["amount"], issue_date)
+        else:
+            net, tax, rate = price_split(org, l["amount"], issue_date, applicable=vat)  # honours the company's tax-inclusive / exclusive setting
         InvoiceLine.objects.create(invoice=inv, description=l["description"], amount=net, tax_amount=tax,
                                    tax_percent=rate.rate_percent if rate else 0,
                                    account_key=l.get("account_key", "rental_income"))
@@ -196,7 +200,7 @@ def generate_invoices(org, as_of: date, user=None, use_run_date=False):
             continue
         inv = create_invoice(org=org, tenant=lease.tenant, lease=lease, issue_date=_invoice_day(org, it.period_start, as_of, use_run_date),
                              due_date=it.due_date + timedelta(days=lease.grace_days), lines=lines, user=user,
-                             memo=f"Lease {lease.contract_no}", vat=lease.vat_applicable)
+                             memo=f"Lease {lease.contract_no}", vat=lease.vat_applicable, vat_absorbed=rules.get_settings(org).rent_vat_absorbed)
         it.invoice = inv
         it.save(update_fields=["invoice"])
         created.append(inv)
@@ -293,17 +297,18 @@ def tenant_statement(org, tenant, start=None, end=None):
     for i in Invoice.objects.filter(organization=org, tenant=tenant):
         credit = i.kind == Invoice.Kind.CREDIT_NOTE
         rows.append({"date": i.issue_date, "type": "Credit note" if credit else "Invoice", "ref": i.number,
-                     "debit": ZERO if credit else i.total, "credit": i.total if credit else ZERO, "memo": i.memo})
+                     "debit": ZERO if credit else i.total, "credit": i.total if credit else ZERO, "memo": i.memo,
+                     "net": i.subtotal, "tax": i.tax_amount})
     for p in Payment.objects.filter(organization=org, tenant=tenant, purpose="rent"):
         rows.append({"date": p.date, "type": "Payment", "ref": p.number, "debit": ZERO, "credit": p.amount,
-                     "memo": f"{p.get_method_display()} {p.reference}".strip()})
+                     "memo": f"{p.get_method_display()} {p.reference}".strip(), "net": ZERO, "tax": ZERO})
     allocs = Allocation.objects.filter(invoice__organization=org, invoice__tenant=tenant, credit_note__isnull=True).select_related("payment", "invoice")
     for al in allocs:
         if al.payment_id and al.payment.purpose == "rent":
             continue                                            # already shown as the receipt itself
         kind = "Advance applied" if al.payment_id else "Deposit applied to arrears"
         rows.append({"date": al.date or al.invoice.issue_date, "type": kind, "ref": al.payment.number if al.payment_id else al.invoice.number,
-                     "debit": ZERO, "credit": al.amount, "memo": f"to {al.invoice.number}"})
+                     "debit": ZERO, "credit": al.amount, "memo": f"to {al.invoice.number}", "net": ZERO, "tax": ZERO})
     rows.sort(key=lambda r: (r["date"], r["ref"]))
     bal, opening, out = ZERO, ZERO, []
     for r in rows:

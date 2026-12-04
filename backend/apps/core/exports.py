@@ -73,9 +73,9 @@ def tenant_statement(org, q):
         raise DomainError("Choose a tenant.")
     start, end = _d(q.get("start")), _d(q.get("end"))
     d = bill.tenant_statement(org, t, start, end)
-    rows = [["", "Opening balance", "", "", "", d["opening_balance"]]] + [[r["date"], r["type"], r["ref"], r["debit"], r["credit"], r["balance"]] for r in d["rows"]]
-    return (f"Tenant statement - {d['tenant']}", f"{start or 'start'} to {end or date.today()}", ["Date", "Type", "Reference", "Debit", "Credit", "Balance"],
-            rows, ["", "Closing balance", "", "", "", d["closing_balance"]])
+    rows = [["", "Opening balance", "", "", "", "", "", d["opening_balance"]]] + [[r["date"], r["type"], r["ref"], r["net"], r["tax"], r["debit"], r["credit"], r["balance"]] for r in d["rows"]]
+    return (f"Tenant statement - {d['tenant']}", f"{start or 'start'} to {end or date.today()}", ["Date", "Type", "Reference", "Amount excl. VAT", "VAT", "Debit", "Credit", "Balance"],
+            rows, ["", "Closing balance", "", "", "", "", "", d["closing_balance"]])
 
 
 def payables_aging(org, q):
