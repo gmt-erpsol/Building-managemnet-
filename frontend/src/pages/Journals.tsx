@@ -4,6 +4,7 @@ import { api, fetchAll, money } from "../api";
 const PAGE = 50;
 import { useApp } from "../auth";
 import { isoLocal, Badge, Button, Card, ErrorBox, Input, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, useLoad, fmtDate } from "../ui";
+import { tr } from "../i18n";
 
 const blank = () => ({ account: "", debit: "", credit: "", description: "" });
 
@@ -43,24 +44,24 @@ export default function Journals() {
     <div>
       <PageHeader title={t("nav.journals")}><Button onClick={() => setOpen(true)}><Plus size={16} />{t("acc.newjournal")}</Button></PageHeader>
       <form className="flex flex-wrap items-center gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(qIn.trim()); }}>
-        <input className="tv-input max-w-xs" placeholder="Search number or memo…" value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label="Search journals" />
-        <select className="tv-input max-w-[10rem]" value={st} onChange={(e) => { setPage(1); setSt(e.target.value); }} aria-label="Status"><option value="">All statuses</option><option value="draft">Draft</option><option value="posted">Posted</option><option value="reversed">Reversed</option></select>
-        <Button type="submit" variant="ghost">Search</Button>
-        <span className="ml-auto text-xs text-muted num">{total} entries · page {page} of {Math.max(1, Math.ceil(total / PAGE))}</span>
-        <Button small variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</Button><Button small variant="ghost" disabled={page * PAGE >= total} onClick={() => setPage(page + 1)}>Older</Button>
+        <input className="tv-input max-w-xs" placeholder={tr("Search number or memo…")} value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label={tr("Search journals")} />
+        <select className="tv-input max-w-[10rem]" value={st} onChange={(e) => { setPage(1); setSt(e.target.value); }} aria-label={tr("Status")}><option value="">{tr("All statuses")}</option><option value="draft">{tr("Draft")}</option><option value="posted">{tr("Posted")}</option><option value="reversed">{tr("Reversed")}</option></select>
+        <Button type="submit" variant="ghost">{tr("Search")}</Button>
+        <span className="ml-auto text-xs text-muted num">{tr("{0} entries · page {1} of {2}", total, page, Math.max(1, Math.ceil(total / PAGE)))}</span>
+        <Button small variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>{tr("Newer")}</Button><Button small variant="ghost" disabled={page * PAGE >= total} onClick={() => setPage(page + 1)}>{tr("Older")}</Button>
       </form>
       <ErrorBox msg={list.error || rowErr} />
       <Card><Table head={[t("acc.number"), t("common.date"), t("acc.memo"), t("common.status"), t("common.actions")]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
         {list.data?.map((j: any) => (<Fragment key={j.id}>
           <tr className="hover:bg-surface2/60 cursor-pointer" onClick={() => setExpanded(expanded === j.id ? null : j.id)}>
-            <Td className="num font-medium">{j.number || "—"}</Td><Td className="num">{fmtDate(j.date)}</Td><Td className="max-w-xs truncate">{j.memo}</Td>
+            <Td className="num font-medium">{j.number || "—"}</Td><Td className="num">{fmtDate(j.date)}</Td><Td className="max-w-xs truncate">{tr(j.memo)}</Td>
             <Td><Badge tone={STATUS_TONE[j.status]}>{pretty(j.status)}</Badge></Td>
             <Td><div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
               {j.status === "draft" && <><Button small onClick={() => act(j.id, "post")}>{t("acc.post")}</Button>
                 <Button small variant="danger" onClick={() => del(j.id)}><Trash2 size={13} /></Button></>}
               {j.status === "posted" && <Button small variant="ghost" onClick={() => act(j.id, "reverse")}>{t("acc.reverse")}</Button>}</div></Td></tr>
           {expanded === j.id && <tr><td colSpan={5} className="bg-surface2/50 px-6 py-3"><table className="w-full text-xs">
-            <tbody>{j.lines.map((l: any) => <tr key={l.id}><td className="py-1">{aname(l.account)}</td><td className="text-muted">{l.description}</td>
+            <tbody>{j.lines.map((l: any) => <tr key={l.id}><td className="py-1">{aname(l.account)}</td><td className="text-muted">{tr(l.description)}</td>
               <td className="text-right num w-32">{Number(l.debit) ? money(l.debit) : ""}</td><td className="text-right num w-32">{Number(l.credit) ? money(l.credit) : ""}</td></tr>)}</tbody></table></td></tr>}
         </Fragment>))}
       </Table></Card>
@@ -71,15 +72,15 @@ export default function Journals() {
           <div className="space-y-2">{lines.map((l, i) => (
             <div key={i} className="grid grid-cols-12 gap-2 items-end max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:p-2">
               <div className="col-span-12 sm:col-span-5"><Select label={<span className={i ? "sm:hidden" : ""}>{t("acc.account")}</span>} value={l.account} onChange={(e: any) => setL(i, "account", e.target.value)}>
-                <option value="">—</option>{accts.data?.map((a: any) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}</Select></div>
+                <option value="">—</option>{accts.data?.map((a: any) => <option key={a.id} value={a.id}>{tr(a.code)} {tr(a.name)}</option>)}</Select></div>
               <div className="col-span-6 sm:col-span-3"><Input label={<span className={i ? "sm:hidden" : ""}>{t("acc.debit")}</span>} type="number" step="0.01" min="0" value={l.debit} onChange={(e: any) => setL(i, "debit", e.target.value)} /></div>
               <div className="col-span-6 sm:col-span-3"><Input label={<span className={i ? "sm:hidden" : ""}>{t("acc.credit")}</span>} type="number" step="0.01" min="0" value={l.credit} onChange={(e: any) => setL(i, "credit", e.target.value)} /></div>
-              <button type="button" aria-label="Remove line" disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, j) => j !== i))} className="col-span-12 sm:col-span-1 max-sm:justify-self-end p-2 text-muted hover:text-danger disabled:opacity-30"><Trash2 size={16} /></button>
+              <button type="button" aria-label={tr("Remove line")} disabled={lines.length <= 2} onClick={() => setLines(lines.filter((_, j) => j !== i))} className="col-span-12 sm:col-span-1 max-sm:justify-self-end p-2 text-muted hover:text-danger disabled:opacity-30"><Trash2 size={16} /></button>
             </div>))}</div>
           <div className="flex items-center justify-between text-sm"><Button small variant="ghost" onClick={() => setLines([...lines, blank()])}>{t("acc.addline")}</Button>
             <div className="flex items-center gap-4 num"><span>{t("acc.debit")}: <b>{money(td)}</b></span><span>{t("acc.credit")}: <b>{money(tc)}</b></span>
               <Badge tone={balanced ? "green" : "red"}>{balanced ? t("acc.balanced") : t("acc.unbalanced")}</Badge></div></div>
-          <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />Post immediately (posted journals can only be reversed)</label>
+          <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />{tr("Post immediately (posted journals can only be reversed)")}</label>
           <ErrorBox msg={err} />
           <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>{t("common.cancel")}</Button><Button type="submit" disabled={!balanced}>{t("common.save")}</Button></div>
         </form></Modal>}

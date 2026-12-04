@@ -49,7 +49,15 @@ export async function api(path: string, opts: { method?: string; body?: any } = 
     else { clearTokens(); window.location.href = "/login"; }
   }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; }
+  catch {   // the server (or the dev proxy) answered with a web page, not data: never show "Unexpected token '<'"
+    const detail = res.status === 401 || res.status === 403 ? "You do not have access to this."
+      : res.status === 404 ? "This information is not available (404). Ask your administrator."
+      : res.status >= 500 ? "The server had a problem. Please try again; if it keeps happening tell your administrator."
+      : "The server sent an answer the app could not read. Please try again.";
+    throw new ApiError(res.ok ? 502 : res.status, { detail });
+  }
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }

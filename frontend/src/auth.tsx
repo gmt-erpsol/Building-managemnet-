@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { Fragment, createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { api, clearTokens, getToken, login as loginRequest } from "./api";
-import { translate } from "./i18n";
+import { activateLang, onLangLoaded, translate } from "./i18n";
 import { AppearanceConfig, applyAppearance, fetchAppearance } from "./appearance";
 
 const cachedAppearance = (): AppearanceConfig | null => { try { return JSON.parse(localStorage.getItem("tv_appearance") || "null"); } catch { return null; } };
@@ -37,7 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return () => mq.removeEventListener("change", apply);
     }
   }, [theme]);
+  const [langTick, setLangTick] = useState(0);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  // load the sentence file for the chosen language, then redraw every screen in it
+  useEffect(() => { const off = onLangLoaded(() => setLangTick((n) => n + 1)); activateLang(lang); return off; }, [lang]);
   // company brand colour (System Administration → Settings)
   const brand = user?.settings?.["brand.primary_color"];
   useEffect(() => {
@@ -80,5 +83,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const t = (key: string) => translate(lang, key);
   const has = (m: string) => !!user?.modules?.includes(m) && user?.access?.[m] !== "none" && !user?.no_read?.includes(m);
 
-  return <C.Provider value={{ user, ready, lang, theme, login, logout, setLang, setTheme, t, has, appearance, reloadAppearance }}>{children}</C.Provider>;
+  return <C.Provider value={{ user, ready, lang, theme, login, logout, setLang, setTheme, t, has, appearance, reloadAppearance }}><Fragment key={langTick}>{children}</Fragment></C.Provider>;
 }

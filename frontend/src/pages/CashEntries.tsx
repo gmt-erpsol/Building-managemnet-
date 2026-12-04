@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Button, Card, ErrorBox, FormModal, PageHeader, Table, Td, fmtDate, today, toast, useLoad } from "../ui";
+import { tr } from "../i18n";
 
 /** Cash and bank receipts, payments, expenses and transfers that are not tenant, guest or supplier documents. The posting rule decides the entry. */
 export default function CashEntries() {
@@ -20,9 +21,9 @@ export default function CashEntries() {
       { k: "vat", label: t("cash.vat"), type: "checkbox" as const }, { k: "inclusive", label: t("cash.inclusive"), type: "checkbox" as const }];
   return (<div><PageHeader title={t("nav.cash")} />
     <ErrorBox msg={accts.error || recent.error} />
-    <div className="flex flex-wrap gap-2 mb-4">{KINDS.map(([k, l]) => <Button key={k} onClick={() => setKind(k)}>{l}</Button>)}</div>
-    <Card><Table head={[t("common.date"), "No.", t("common.description"), t("cash.rule")]} empty={!recent.data?.length ? t("common.none") : ""}>
-      {recent.data?.map((j: any) => <tr key={j.id}><Td>{fmtDate(j.date)}</Td><Td className="num">{j.number}</Td><Td>{j.memo}</Td><Td>{j.posting_trace?.rule?.name || "—"}</Td></tr>)}</Table></Card>
+    <div className="flex flex-wrap gap-2 mb-4">{KINDS.map(([k, l]) => <Button key={k} onClick={() => setKind(k)}>{tr(l)}</Button>)}</div>
+    <Card><Table head={[t("common.date"), tr("No."), t("common.description"), t("cash.rule")]} empty={!recent.data?.length ? t("common.none") : ""}>
+      {recent.data?.map((j: any) => <tr key={j.id}><Td>{fmtDate(j.date)}</Td><Td className="num">{tr(j.number)}</Td><Td>{tr(j.memo)}</Td><Td>{j.posting_trace?.rule?.name || "—"}</Td></tr>)}</Table></Card>
     {kind && <FormModal title={KINDS.find(([k]) => k === kind)![1]} onClose={() => setKind("")} fields={[{ k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true }, ...fields,
       { k: "building", label: t("sites.building"), type: "select", options: (blds.data || []).map((b: any) => [String(b.id), b.name] as [string, string]) },
       { k: "memo", label: t("common.description"), required: true }, { k: "date", label: t("common.date"), type: "date", def: today() }]}

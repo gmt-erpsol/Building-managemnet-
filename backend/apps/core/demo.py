@@ -16,7 +16,7 @@ from .models import (ApprovalPolicy, AuditLog, CustomRole, ModuleEntitlement, Or
                      record_audit)
 
 CONFIRM = "CLEAR DEMO DATA"
-DEMO_STAFF = ["finance", "buyer", "tech", "store", "leasing", "reception"]
+DEMO_STAFF = ["finance", "buyer", "tech", "store", "leasing", "reception", "hr"]
 # the company's own configuration survives a clear
 KEEP = {Organization, ModuleEntitlement, User, CustomRole, RolePermission, ApprovalPolicy, SystemSetting, AuditLog}
 WATCH = [("properties", "Building"), ("leasing", "Tenant"), ("leasing", "Lease"), ("billing", "Invoice"), ("hotel", "Hotel"), ("procurement", "Supplier"),

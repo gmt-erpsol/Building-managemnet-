@@ -37,6 +37,7 @@ import { PlatformHome, OwnAccount } from "./pages/Platform";
 import { AppearanceEditor } from "./pages/Appearance";
 import { PageHeader } from "./ui";
 import HotelBoard from "./pages/HotelBoard";
+import { tr } from "./i18n";
 
 export default function App() {
   const { user, ready, t } = useApp();
@@ -47,9 +48,9 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<PlatformHome />} />
-        <Route path="companies" element={<><PageHeader title="Companies" /><Companies /></>} />
+        <Route path="companies" element={<><PageHeader title={tr("Companies")} /><Companies /></>} />
         <Route path="users" element={<Users />} />
-        <Route path="appearance" element={<><PageHeader title="Appearance" /><AppearanceEditor /></>} />
+        <Route path="appearance" element={<><PageHeader title={tr("Appearance")} /><AppearanceEditor /></>} />
         <Route path="account" element={<OwnAccount />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
@@ -59,13 +60,13 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="account" element={<OwnAccount />} />
-        {user.is_platform_owner && <Route path="companies" element={<><PageHeader title="Companies" /><Companies /></>} />}
-        {user.is_platform_owner && <Route path="appearance" element={<><PageHeader title="Appearance" /><AppearanceEditor /></>} />}
+        {user.is_platform_owner && <Route path="companies" element={<><PageHeader title={tr("Companies")} /><Companies /></>} />}
+        {user.is_platform_owner && <Route path="appearance" element={<><PageHeader title={tr("Appearance")} /><AppearanceEditor /></>} />}
         <Route path="structure" element={<Structure />} />
         <Route path="users" element={<Users />} />
         <Route path="admin" element={<SystemAdmin />} />
-        <Route path="company" element={<><PageHeader title="Company profile" /><CompanyProfile /></>} />
-        <Route path="approvals" element={<div><h1 className="text-xl md:text-2xl font-semibold mb-4">Approvals</h1><ApprovalsList /></div>} />
+        <Route path="company" element={<><PageHeader title={tr("Company profile")} /><CompanyProfile /></>} />
+        <Route path="approvals" element={<div><h1 className="text-xl md:text-2xl font-semibold mb-4">{tr("Approvals")}</h1><ApprovalsList /></div>} />
         <Route path="portfolio" element={<Portfolio />} />
         <Route path="stacking" element={<Stacking />} />
         <Route path="properties" element={<Navigate to="/structure" replace />} />
@@ -83,7 +84,7 @@ export default function App() {
         <Route path="hotel/board" element={<HotelBoard />} />
         <Route path="hotel/housekeeping" element={<Housekeeping />} />
         <Route path="hotel/guests" element={<Guests />} />
-        <Route path="hotel/setup" element={<><PageHeader title="Hotel setup" /><HotelSetup /></>} />
+        <Route path="hotel/setup" element={<><PageHeader title={tr("Hotel setup")} /><HotelSetup /></>} />
         <Route path="hotel/reports" element={<HotelReports />} />
         <Route path="utilities" element={<Meters />} />
         <Route path="hr" element={<Hr />} />

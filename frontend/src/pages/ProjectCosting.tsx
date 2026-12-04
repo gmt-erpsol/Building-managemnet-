@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Select, Stat, Table, Td, fmtDate, pretty, today, toast, useLoad } from "../ui";
+import { tr } from "../i18n";
 
 const money = (v: any) => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const n = (v: any) => (v === "" || v === undefined || v === null ? undefined : Number(v));
@@ -27,16 +28,16 @@ export default function ProjectCosting() {
   const targets: [string, string][] = [...(blds.data || []).map((b: any) => [`building:${b.id}`, `Building ${b.name}`] as [string, string]),
     ...(floors.data || []).map((f: any) => [`floor:${f.id}`, `Floor ${f.name || f.level}`] as [string, string]), ...(ccs.data || []).map((c: any) => [`cost_center:${c.id}`, `Cost centre ${c.code}`] as [string, string])];
   const parseTarget = (s: string) => { const [k, id] = s.split(":"); return { [k]: Number(id) }; };
-  const Break = ({ title, rows }: { title: string; rows: any[] }) => (<Card><div className="p-3 text-sm font-semibold">{title}</div><Table head={[t("common.name"), t("common.amount")]} empty={!rows?.length ? t("common.none") : ""}>
+  const Break = ({ title, rows }: { title: string; rows: any[] }) => (<Card><div className="p-3 text-sm font-semibold">{tr(title)}</div><Table head={[t("common.name"), t("common.amount")]} empty={!rows?.length ? t("common.none") : ""}>
     {rows?.map((x: any) => <tr key={x.name}><Td>{pretty(x.name)}</Td><Td right>{money(x.amount)}</Td></tr>)}</Table></Card>);
 
   return (<div><PageHeader title={t("nav.costing")} />
     <ErrorBox msg={projects.error || rep.error} />
-    <div className="max-w-sm mb-4"><Select label={t("cost.project")} value={pid} onChange={(e: any) => setPid(e.target.value)}><option value="">—</option>{projects.data?.map((p: any) => <option key={p.id} value={p.id}>{p.code} {p.name}</option>)}</Select></div>
+    <div className="max-w-sm mb-4"><Select label={t("cost.project")} value={pid} onChange={(e: any) => setPid(e.target.value)}><option value="">—</option>{projects.data?.map((p: any) => <option key={p.id} value={p.id}>{tr(p.code)} {tr(p.name)}</option>)}</Select></div>
     {r && <>
       <div className="grid gap-3 sm:grid-cols-4 mb-3">
         <Stat label={t("cost.original")} value={money(r.original_budget)} /><Stat label={t("cost.revised")} value={money(r.revised_budget)} /><Stat label={t("cost.committed")} value={money(r.committed_open)} />
-        <Stat label={t("cost.actual")} value={money(r.actual)} /><Stat label={t("cost.remaining")} value={money(r.remaining_budget)} /><Stat label={t("cost.etc")} value={money(r.estimate_to_complete)} sub={r.etc_is_manual ? "manual" : "automatic"} />
+        <Stat label={t("cost.actual")} value={money(r.actual)} /><Stat label={t("cost.remaining")} value={money(r.remaining_budget)} /><Stat label={t("cost.etc")} value={money(r.estimate_to_complete)} sub={r.etc_is_manual ? tr("manual") : tr("automatic")} />
         <Stat label={t("cost.forecast")} value={money(r.forecast_final_cost)} /><Stat label={t("cost.variance")} value={money(r.budget_variance)} tone={Number(r.budget_variance) < 0 ? "red" : "green"} /></div>
       <div className="flex flex-wrap gap-2 mb-4"><Button onClick={() => setModal("cost")}>{t("cost.record")}</Button><Button variant="ghost" onClick={() => setModal("etc")}>{t("cost.setEtc")}</Button>
         {project && ["completed"].includes(project.status) && <Button variant="ghost" onClick={() => api(`/construction/projects/${pid}/review-capitalization/`, { method: "POST", body: {} }).then(() => { toast(t("ui.saved"), "success"); reload(); }).catch((e) => toast(e.message, "error"))}>{t("cost.review")}</Button>}
@@ -47,7 +48,7 @@ export default function ProjectCosting() {
         <Break title={t("cost.byPhase")} rows={r.by_phase} /><Break title={t("cost.byBuilding")} rows={r.by_building} /><Break title={t("cost.byFloor")} rows={r.by_floor} /></div>
       <div className="text-xs text-muted my-2">{t("cost.unallocated")}: {money(r.unallocated)}</div>
       <Card><Table head={[t("common.date"), t("common.description"), t("cost.category"), t("common.amount"), t("cost.capital"), ""]} empty={!costs.data?.length ? t("common.none") : ""}>
-        {costs.data?.map((c: any) => <tr key={c.id}><Td>{fmtDate(c.date)}</Td><Td>{c.description}</Td><Td>{pretty(c.category)}</Td><Td right>{money(c.amount)}</Td><Td>{c.capitalizable ? "Capital" : "Expense"}</Td>
+        {costs.data?.map((c: any) => <tr key={c.id}><Td>{fmtDate(c.date)}</Td><Td>{tr(c.description)}</Td><Td>{pretty(c.category)}</Td><Td right>{money(c.amount)}</Td><Td>{c.capitalizable ? tr("Capital") : tr("Expense")}</Td>
           <Td right><Button small variant="ghost" onClick={() => { setTarget(c); setModal("allocate"); }}>{t("cost.allocate")}</Button></Td></tr>)}</Table></Card></>}
     {modal === "cost" && <FormModal title={t("cost.record")} onClose={() => setModal("")} fields={[{ k: "description", label: t("common.description"), required: true }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true },
       { k: "cost_code", label: t("setup.costCodes"), type: "select", options: (codes.data || []).map((c: any) => [String(c.id), `${c.code} ${c.name}`]) }, { k: "category", label: t("cost.category"), type: "select", options: ["materials", "labour", "equipment", "contractor", "professional", "permits", "transport", "site_overhead", "general_overhead", "contingency", "other"].map((x) => [x, pretty(x)] as [string, string]), hint: t("cost.codeDefault") },
@@ -57,8 +58,8 @@ export default function ProjectCosting() {
     {modal === "etc" && <FormModal title={t("cost.setEtc")} onClose={() => setModal("")} fields={[{ k: "amount", label: t("cost.etc"), type: "number", step: "0.01", required: true }]} onSubmit={(v) => post("etc", { amount: n(v.amount) })} />}
     {modal === "allocate" && target && <FormModal title={`${t("cost.allocate")} — ${target.description}`} onClose={() => setModal("")} fields={[
       { k: "method", label: t("cost.method"), type: "select", def: "direct", options: [["direct", "Direct (one target)"], ["percent", "Percentage"], ["quantity", "Quantity"], ["area", "By area"]] },
-      { k: "t1", label: `${t("cost.target")} 1`, type: "select", required: true, options: targets }, { k: "p1", label: "% / qty 1", type: "number", step: "0.01" },
-      { k: "t2", label: `${t("cost.target")} 2`, type: "select", options: targets }, { k: "p2", label: "% / qty 2", type: "number", step: "0.01" }]}
+      { k: "t1", label: `${t("cost.target")} 1`, type: "select", required: true, options: targets }, { k: "p1", label: tr("% / qty 1"), type: "number", step: "0.01" },
+      { k: "t2", label: `${t("cost.target")} 2`, type: "select", options: targets }, { k: "p2", label: tr("% / qty 2"), type: "number", step: "0.01" }]}
       onSubmit={(v) => { const key = v.method === "quantity" ? "quantity" : "percent"; const al = [{ ...parseTarget(v.t1), [key]: n(v.p1) }, ...(v.t2 ? [{ ...parseTarget(v.t2), [key]: n(v.p2) }] : [])];
         return post("allocate", { cost: target.id, method: v.method, allocations: al }); }} />}
     {modal === "capitalize" && <FormModal title={t("cost.capitalize")} onClose={() => setModal("")} fields={[{ k: "date", label: t("common.date"), type: "date", def: today() },

@@ -11,7 +11,7 @@ from apps.core.exceptions import DomainError
 from apps.core.models import Organization, record_audit
 from apps.core.settings_store import get_setting
 
-from .models import Employee, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
+from .models import Employee, EmployeeComponent, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
 
 D = Decimal
 ZERO = D("0.00")
@@ -71,6 +71,17 @@ def month_factor(emp, year, month):
     return D((b - a).days + 1) / D(n) if b >= a else D(0)
 
 
+def component_amounts(emp, basic_full=None):
+    """The employee's active pay components at the full-month amount: [(component, amount)]. A percent component is a share of basic salary."""
+    out = []
+    for ec in EmployeeComponent.objects.filter(employee=emp, component__is_active=True).select_related("component").order_by("component__kind", "component__name"):
+        c = ec.component
+        base = D(emp.basic_salary if basic_full is None else basic_full)
+        amt = q2(base * D(ec.amount) / 100) if c.calc == "percent_basic" else q2(ec.amount)
+        out.append((c, amt))
+    return out
+
+
 def calc(org, emp, overtime=0, other_deduction=0, on=None, factor=1) -> dict:
     """Pay figures for one employee for one month."""
     ee_pct, er_pct = D(get_setting(org, "hr.pension_employee_percent")), D(get_setting(org, "hr.pension_employer_percent"))
@@ -79,18 +90,82 @@ def calc(org, emp, overtime=0, other_deduction=0, on=None, factor=1) -> dict:
     overtime, other_deduction = q2(overtime or 0), q2(other_deduction or 0)
     if overtime < 0 or other_deduction < 0:
         raise DomainError("Overtime and other deductions cannot be negative.")
-    gross = basic + tax_all + free_all + overtime
-    ee = q2(basic * ee_pct / 100) if emp.pension_applies else ZERO
-    er = q2(basic * er_pct / 100) if emp.pension_applies else ZERO
-    taxable = basic + tax_all + overtime
+    # the company's own pay components (earning / deduction, taxable or not), applied automatically
+    comp_rows, earn_tax, earn_free, earn_pension, ded_pre, ded_post = [], ZERO, ZERO, ZERO, ZERO, ZERO
+    for c, full in component_amounts(emp):
+        amt = q2(full * factor)
+        if amt == 0:
+            continue
+        comp_rows.append({"id": c.id, "name": c.name, "kind": c.kind, "taxable": c.taxable, "amount": str(amt)})
+        if c.kind == "earning":
+            if c.taxable:
+                earn_tax += amt
+            else:
+                earn_free += amt
+            if c.pension_applies:
+                earn_pension += amt
+        elif c.taxable:
+            ded_pre += amt
+        else:
+            ded_post += amt
+    comp_earn, comp_ded = earn_tax + earn_free, ded_pre + ded_post
+    gross = basic + tax_all + free_all + overtime + comp_earn
+    ee = q2((basic + earn_pension) * ee_pct / 100) if emp.pension_applies else ZERO
+    er = q2((basic + earn_pension) * er_pct / 100) if emp.pension_applies else ZERO
+    taxable = basic + tax_all + overtime + earn_tax - ded_pre
     if get_setting(org, "hr.pension_reduces_taxable"):
         taxable -= ee
+    taxable = max(ZERO, taxable)
     tax = tax_for(org, taxable, on)
-    net = gross - tax - ee - other_deduction
+    net = gross - tax - ee - other_deduction - comp_ded
     if net < 0:
         raise DomainError(f"{emp.full_name}: deductions are larger than the pay.")
     return dict(basic=q2(basic), allowance_taxable=q2(tax_all), allowance_nontaxable=q2(free_all), overtime=overtime, other_deduction=other_deduction,
+                component_earnings=q2(comp_earn), component_deductions=q2(comp_ded), components=comp_rows,
                 gross=q2(gross), taxable_income=q2(taxable), income_tax=tax, employee_pension=ee, employer_pension=er, net_pay=q2(net))
+
+
+def save_employee_components(emp, rows):
+    """Store the employee's amount for each pay component sent as [{component: id, amount: n}]. Components not sent are left as they are."""
+    if rows is None:
+        return
+    if not isinstance(rows, list):
+        raise DomainError("Pay components must be a list.")
+    from .models import PayComponent
+    valid = {c.id: c for c in PayComponent.objects.filter(organization=emp.organization)}
+    for r in rows:
+        try:
+            cid, amt = int(r["component"]), D(str(r.get("amount") or 0))
+        except Exception:
+            raise DomainError("Every pay component needs a number.")
+        if cid not in valid:
+            raise DomainError("Unknown pay component.")
+        if amt < 0:
+            raise DomainError(f"{valid[cid].name} cannot be negative.")
+        if valid[cid].calc == "percent_basic" and amt > 100:
+            raise DomainError(f"{valid[cid].name} is a percent and cannot be more than 100.")
+        EmployeeComponent.objects.update_or_create(employee=emp, component_id=cid, defaults={"organization": emp.organization, "amount": amt})
+
+
+def give_defaults_to_employee(emp):
+    """A new employee starts with each active component's default amount (HR can change it on the record)."""
+    from .models import PayComponent
+    for c in PayComponent.objects.filter(organization=emp.organization, is_active=True, default_amount__gt=0):
+        EmployeeComponent.objects.get_or_create(employee=emp, component=c, defaults={"organization": emp.organization, "amount": c.default_amount})
+
+
+def give_component_to_everyone(comp):
+    """A new component appears on every current employee's record at its default amount."""
+    if comp.default_amount > 0:
+        for e in Employee.objects.filter(organization=comp.organization).exclude(status="terminated"):
+            EmployeeComponent.objects.get_or_create(employee=e, component=comp, defaults={"organization": comp.organization, "amount": comp.default_amount})
+
+
+def component_used_in_payroll(comp):
+    for rows in PayrollLine.objects.filter(organization=comp.organization).exclude(components=[]).values_list("components", flat=True):
+        if any(r.get("id") == comp.id for r in rows):
+            return True
+    return False
 
 
 def _totals(run):
@@ -99,7 +174,7 @@ def _totals(run):
     run.income_tax = sum((l.income_tax for l in ls), ZERO)
     run.employee_pension = sum((l.employee_pension for l in ls), ZERO)
     run.employer_pension = sum((l.employer_pension for l in ls), ZERO)
-    run.other_deductions = sum((l.other_deduction for l in ls), ZERO)
+    run.other_deductions = sum((l.other_deduction + l.component_deductions for l in ls), ZERO)
     run.net_pay = sum((l.net_pay for l in ls), ZERO)
     run.save(update_fields=["gross", "income_tax", "employee_pension", "employer_pension", "other_deductions", "net_pay"])
 

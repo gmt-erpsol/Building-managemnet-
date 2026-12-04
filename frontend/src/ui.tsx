@@ -1,10 +1,11 @@
 import { Attachments, DocPicker, uploadPending, type Pending } from "./Attachments";
-import { Children, ReactElement, ReactNode, cloneElement, isValidElement, useCallback, useEffect, useMemo, useState } from "react";
+import { Children, ReactElement, ReactNode, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { X, FileSpreadsheet, FileText, CheckCircle2, AlertCircle, Info, Inbox, Search, Columns3, ArrowUp, ArrowDown, ArrowUpDown, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { useApp } from "./auth";
 import { api, downloadFile } from "./api";
+import { srcOf, tr, trMsg } from "./i18n";
 export { fmtDate } from "./calendar";
 
 export function useLoad<T = any>(fn: () => Promise<T>, deps: any[] = []) {
@@ -16,7 +17,7 @@ export function useLoad<T = any>(fn: () => Promise<T>, deps: any[] = []) {
     let live = true;
     setLoading(true);
     fn().then((d) => live && (setData(d), setError("")))
-      .catch((e) => live && setError(e.message || "Error"))
+      .catch((e) => live && setError(e.message || tr("Error")))
       .finally(() => live && setLoading(false));
     return () => { live = false; };
     // eslint-disable-next-line
@@ -33,14 +34,22 @@ export const PageHeader = ({ title, children }: { title: string; children?: Reac
   const { user } = useApp();
   return (
   <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-    <div><h1 className="tv-title text-xl md:text-2xl font-bold tracking-tight">{title}</h1>{user?.organization_name && <div className="text-xs text-muted">{user.organization_name}</div>}</div>
+    <div><h1 className="tv-title text-xl md:text-2xl font-bold tracking-tight">{tr(title)}</h1>{user?.organization_name && <div className="text-xs text-muted">{tr(user.organization_name)}</div>}</div>
     <div className="flex flex-wrap gap-2 items-center">{children}</div>
   </div>
   );
 };
 
 type BtnProps = { children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "danger"; type?: "button" | "submit"; disabled?: boolean; small?: boolean };
+/** True inside a screen whose module this person may only VIEW: buttons that change data are not drawn at all. */
+export const ReadOnlyCtx = createContext(false);
+export const useReadOnly = () => useContext(ReadOnlyCtx);
+const labelText = (n: ReactNode): string => Array.isArray(n) ? n.map(labelText).join(" ") : (typeof n === "string" || typeof n === "number") ? String(n) : (n && typeof n === "object" && "props" in (n as any)) ? labelText((n as any).props?.children) : "";
+const SAFE_LABEL = /^(view|print|export|download|search|filter|refresh|reload|close|cancel|back|open|details?|show|hide|clear|reset|next|previous|prev|more|apply|today|preview|expand|collapse|copy|see|report|list|ok|done|go|find|statement|history|year|month|week|day|all|yes|no)\b/i;
 export const Button = ({ children, onClick, variant = "primary", type = "button", disabled, small }: BtnProps) => {
+  const ro = useReadOnly();
+  const label = srcOf(labelText(children).replace(/\s+/g, " ").trim());
+  if (ro && !SAFE_LABEL.test(label.replace(/^[+\s]+/, ""))) return null;
   const base = "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ";
   const size = small ? "px-2.5 py-1.5 sm:py-1 text-xs " : "px-4 py-2.5 sm:py-2 text-sm ";
   const v = variant === "primary" ? "btn-primary text-primary-fg hover:brightness-110"
@@ -51,15 +60,15 @@ export const Button = ({ children, onClick, variant = "primary", type = "button"
 const field = "w-full rounded-lg bg-surface2 border border-line px-3 py-2.5 sm:py-2 text-base sm:text-sm outline-none transition duration-150 placeholder:text-muted/60 hover:border-muted/40 focus:border-primary focus:ring-4 focus:ring-primary/20 invalid:border-danger/60";
 const Req = ({ on }: { on?: boolean }) => (on ? <span className="text-danger ml-0.5" aria-hidden>*</span> : null);
 export const Input = ({ label, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{label}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
     <input {...p} className={field + " mt-1 " + (p.className || "")} /></label>
 );
 export const Select = ({ label, children, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{label}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
     <select {...p} className={field + " mt-1"}>{children}</select></label>
 );
 export const TextArea = ({ label, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{label}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
     <textarea {...p} rows={3} className={field + " mt-1"} /></label>
 );
 
@@ -83,7 +92,7 @@ export const STATUS_COLOR: Record<string, string> = {
   occupied: "#247c72", available: "#c49a55", reserved: "#7d8fa3", under_negotiation: "#d49b35",
   under_construction: "#8a9490", under_renovation: "#c9763f", under_maintenance: "#c9763f", unavailable: "#c74f4f", closed: "#9b3a3a",
 };
-export const pretty = (s: string) => (s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+export const pretty = (s: string) => tr((s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -92,11 +101,11 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
+      <div role="dialog" aria-modal="true" aria-label={tr(title)} onMouseDown={(e) => e.stopPropagation()}
         className={`bg-surface border border-line rounded-t-2xl sm:rounded-2xl card-shadow w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden modal-in`}>
         <div className="flex items-center justify-between p-4 border-b border-line shrink-0">
-          <h2 className="font-semibold">{title}</h2>
-          <button aria-label="Close" onClick={onClose} className="p-2.5 sm:p-1.5 -m-1 sm:m-0 rounded-lg hover:bg-surface2 transition"><X size={18} /></button>
+          <h2 className="font-semibold">{tr(title)}</h2>
+          <button aria-label={tr("Close")} onClick={onClose} className="p-2.5 sm:p-1.5 -m-1 sm:m-0 rounded-lg hover:bg-surface2 transition"><X size={18} /></button>
         </div>
         <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain min-h-0 flex-1">{children}</div>
       </div>
@@ -104,13 +113,13 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 export const ErrorBox = ({ msg }: { msg: string }) =>
-  msg ? <div className="rounded-lg bg-danger/10 text-danger text-sm px-3 py-2 border border-danger/30">{msg}</div> : null;
+  msg ? <div className="rounded-lg bg-danger/10 text-danger text-sm px-3 py-2 border border-danger/30">{trMsg(msg)}</div> : null;
 
-export const Skeleton = ({ h = "h-24" }: { h?: string }) => <div className={`shimmer ${h} rounded-xl`} role="status" aria-label="Loading" />;
+export const Skeleton = ({ h = "h-24" }: { h?: string }) => <div className={`shimmer ${h} rounded-xl`} role="status" aria-label={tr("Loading")} />;
 
 export function EmptyState({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (<div className="py-10 text-center fade-in"><div className="mx-auto w-12 h-12 rounded-2xl bg-primary/10 text-primary grid place-items-center mb-3"><Inbox size={22} /></div>
-    <div className="font-medium">{title}</div>{hint && <div className="text-sm text-muted mt-1 max-w-sm mx-auto">{hint}</div>}{children && <div className="mt-4">{children}</div>}</div>);
+    <div className="font-medium">{tr(title)}</div>{hint && <div className="text-sm text-muted mt-1 max-w-sm mx-auto">{tr(hint)}</div>}{children && <div className="mt-4">{children}</div>}</div>);
 }
 
 /* ---------- Table: every table gets sorting, search, pagination, column control and row selection automatically ---------- */
@@ -140,8 +149,8 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
   useEffect(() => { setPage(0); }, [q, sort]);
   if (!smart) {
     return (<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted border-b border-line">
-      {head.map((h, i) => <th key={i} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">{h}</th>)}</tr></thead>
-      <tbody className="divide-y divide-line">{children}</tbody></table>{empty && <EmptyState title={empty} />}</div>);
+      {head.map((h, i) => <th key={i} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">{tr(h)}</th>)}</tr></thead>
+      <tbody className="divide-y divide-line">{children}</tbody></table>{empty && <EmptyState title={tr(empty)} />}</div>);
   }
   const pages = Math.max(1, Math.ceil(shown.length / PAGE)); const pg = Math.min(page, pages - 1);
   const slice = shown.slice(pg * PAGE, pg * PAGE + PAGE);
@@ -155,32 +164,32 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
     <div>
       {tools && <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-2">
         <div className="relative w-full sm:w-auto"><Search size={14} className="absolute left-2.5 top-3 sm:top-2.5 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label="Filter rows" className="pl-8 pr-3 py-2 sm:py-1.5 rounded-lg bg-surface2 border border-line text-base sm:text-sm outline-none focus:border-primary w-full sm:w-48" /></div>
-        <span className="text-xs text-muted">{shown.length} {t("ui.of")} {rows.length}</span>
-        {sel.size > 0 && <span className="flex items-center gap-2 text-xs"><b>{sel.size} {t("ui.selected")}</b>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label={tr("Filter rows")} className="pl-8 pr-3 py-2 sm:py-1.5 rounded-lg bg-surface2 border border-line text-base sm:text-sm outline-none focus:border-primary w-full sm:w-48" /></div>
+        <span className="text-xs text-muted">{tr(shown.length)} {t("ui.of")} {tr(rows.length)}</span>
+        {sel.size > 0 && <span className="flex items-center gap-2 text-xs"><b>{tr(sel.size)} {t("ui.selected")}</b>
           <Button small variant="ghost" onClick={() => csv(data.filter((x) => sel.has(rid(x))))}>{t("ui.exportSel")}</Button>
           <Button small variant="ghost" onClick={() => setSel(new Set())}>{t("ui.clear")}</Button></span>}
         <div className="ml-auto flex items-center gap-1.5 relative">
-          <Button small variant="ghost" onClick={() => csv(shown)}><FileSpreadsheet size={13} />CSV</Button>
+          <Button small variant="ghost" onClick={() => csv(shown)}><FileSpreadsheet size={13} />{tr("CSV")}</Button>
           <Button small variant="ghost" onClick={() => setMenu(!menu)}><Columns3 size={13} />{t("ui.columns")}</Button>
           {menu && <div className="pop-in absolute right-0 top-9 z-20 glass rounded-xl card-shadow p-2 min-w-44" onMouseLeave={() => setMenu(false)}>
-            {head.map((h, i) => h && <label key={i} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-surface2 cursor-pointer"><input type="checkbox" checked={!hidden.includes(i)} onChange={() => toggleCol(i)} disabled={!hidden.includes(i) && vis.length <= 1} />{h}</label>)}</div>}
+            {head.map((h, i) => h && <label key={i} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-surface2 cursor-pointer"><input type="checkbox" checked={!hidden.includes(i)} onChange={() => toggleCol(i)} disabled={!hidden.includes(i) && vis.length <= 1} />{tr(h)}</label>)}</div>}
         </div></div>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm tv-stack">
           <thead><tr className="text-left text-muted border-b border-line">
-            <th className="w-8 px-3 tv-sel"><input type="checkbox" aria-label="Select all rows on this page" checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((x) => (allOn ? n.delete(rid(x)) : n.add(rid(x)))); return n; })} /></th>
+            <th className="w-8 px-3 tv-sel"><input type="checkbox" aria-label={tr("Select all rows on this page")} checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((x) => (allOn ? n.delete(rid(x)) : n.add(rid(x)))); return n; })} /></th>
             {vis.map((i) => <th key={i} aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">
               {head[i] ? <button className="inline-flex items-center gap-1 hover:text-fg transition" onClick={() => setSort(sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 })}>
-                {head[i]}{sort?.col === i ? (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={11} className="opacity-30" />}</button> : null}</th>)}</tr></thead>
+                {tr(head[i])}{sort?.col === i ? (sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />) : <ArrowUpDown size={11} className="opacity-30" />}</button> : null}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {slice.map((x) => cloneElement(x.r, { className: `${x.r.props.className || ""} ${sel.has(rid(x)) ? "bg-primary/10" : ""}` },
-              <td key="sel" className="px-3 w-8 tv-sel"><input type="checkbox" aria-label="Select row" checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
+              <td key="sel" className="px-3 w-8 tv-sel"><input type="checkbox" aria-label={tr("Select row")} checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
               ...vis.map((i) => cloneElement(x.c[i], { key: i, "data-label": head[i] || "" }))))}
           </tbody></table></div>
-      {!shown.length && <EmptyState title={rows.length ? t("ui.nomatch") : empty || "Nothing here yet"} />}
+      {!shown.length && <EmptyState title={rows.length ? t("ui.nomatch") : empty || tr("Nothing here yet")} />}
       {pages > 1 && <div className="flex items-center justify-between px-3 py-2 text-xs text-muted border-t border-line">
-        <span>{t("ui.page")} {pg + 1} {t("ui.of")} {pages}</span><span className="flex gap-1.5"><Button small variant="ghost" disabled={pg === 0} onClick={() => setPage(pg - 1)}>{t("ui.prev")}</Button><Button small variant="ghost" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>{t("ui.next")}</Button></span></div>}
+        <span>{t("ui.page")} {pg + 1} {t("ui.of")} {tr(pages)}</span><span className="flex gap-1.5"><Button small variant="ghost" disabled={pg === 0} onClick={() => setPage(pg - 1)}>{t("ui.prev")}</Button><Button small variant="ghost" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>{t("ui.next")}</Button></span></div>}
     </div>
   );
 }
@@ -210,29 +219,29 @@ export function CountUp({ value }: { value: string }) {
     const step = (t: number) => { const p = Math.min(1, (t - t0) / 600); setV(target * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
   }, [value]);  // eslint-disable-line
-  if (!m) return <>{value}</>;
+  if (!m) return <>{tr(value)}</>;
   const dec = (m[2].split(".")[1] || "").length; const grouped = m[2].includes(",");
   const txt = v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: grouped });
-  return <>{m[1]}{txt}{m[3]}</>;
+  return <>{tr(m[1])}{tr(txt)}{tr(m[3])}</>;
 }
 
 export const Stat = ({ label, value, sub, tone, icon: Icon }: { label: string; value: string; sub?: string; tone?: string; icon?: any }) => (
-  <Card className="p-3.5 hover-lift"><div className="flex items-start justify-between gap-2"><div className="text-[11px] uppercase tracking-wide text-muted">{label}</div>
+  <Card className="p-3.5 hover-lift"><div className="flex items-start justify-between gap-2"><div className="text-[11px] uppercase tracking-wide text-muted">{tr(label)}</div>
     {Icon && <span className="w-7 h-7 rounded-lg bg-primary/10 text-primary grid place-items-center shrink-0"><Icon size={15} /></span>}</div>
     <div className={`mt-1 text-xl font-semibold num ${tone || ""}`}><CountUp value={value} /></div>
-    {sub && <div className="text-xs text-muted mt-0.5">{sub}</div>}</Card>
+    {sub && <div className="text-xs text-muted mt-0.5">{tr(sub)}</div>}</Card>
 );
 
 export function Tabs({ tabs, value, onChange }: { tabs: [string, string][]; value: string; onChange: (v: string) => void }) {
   return (<div className="flex gap-1 mb-4 border-b border-line overflow-x-auto">
     {tabs.map(([k, l]) => <button key={k} onClick={() => onChange(k)}
-      role="tab" aria-selected={value === k} className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition duration-200 ${value === k ? "border-primary text-primary font-medium" : "border-transparent text-muted hover:text-fg"}`}>{l}</button>)}
+      role="tab" aria-selected={value === k} className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition duration-200 ${value === k ? "border-primary text-primary font-medium" : "border-transparent text-muted hover:text-fg"}`}>{tr(l)}</button>)}
   </div>);
 }
 
 /** Run an API action, show errors in an alert (kept simple for front-desk style one-click operations). */
 export async function act(fn: () => Promise<any>, then?: () => void) {
-  try { await fn(); then && then(); } catch (e: any) { toast(e.message || "Something went wrong", "error"); }
+  try { await fn(); then && then(); } catch (e: any) { toast(e.message || tr("Something went wrong"), "error"); }
 }
 
 /* ---------- Toasts (module-level so any code, including act(), can raise one) ---------- */
@@ -247,15 +256,15 @@ export function ToastHost() {
   }, []);
   const Ico = { success: CheckCircle2, error: AlertCircle, info: Info };
   const col = { success: "text-success", error: "text-danger", info: "text-primary" };
-  return (<div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 w-[min(92vw,360px)]" role="region" aria-live="polite" aria-label="Notifications">
+  return (<div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 w-[min(92vw,360px)]" role="region" aria-live="polite" aria-label={tr("Notifications")}>
     {items.map((t) => { const I = Ico[t.kind]; return (
       <div key={t.id} role={t.kind === "error" ? "alert" : "status"} className="toast-in glass rounded-xl px-3.5 py-3 flex gap-2.5 items-start card-shadow">
-        <I size={18} className={`${col[t.kind]} shrink-0 mt-0.5`} /><div className="text-sm flex-1">{t.msg}</div>
-        <button aria-label="Dismiss" className="text-muted hover:text-fg" onClick={() => setItems((x) => x.filter((y) => y.id !== t.id))}><X size={14} /></button></div>); })}
+        <I size={18} className={`${col[t.kind]} shrink-0 mt-0.5`} /><div className="text-sm flex-1">{trMsg(t.msg)}</div>
+        <button aria-label={tr("Dismiss")} className="text-muted hover:text-fg" onClick={() => setItems((x) => x.filter((y) => y.id !== t.id))}><X size={14} /></button></div>); })}
   </div>);
 }
 
-export type Field = { k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string;
+export type Field = { k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string; disabled?: boolean;
   /** Pick-list the company may extend with "Add new" (see backend core/options.py), e.g. "unit_type", "payment_frequency". */ addable?: string };
 
 /** A drop-down whose list the company can extend: the last entry is "Add new...", which asks for a name (and, for billing frequency, the months one period lasts). */
@@ -269,20 +278,20 @@ export function OptionSelect({ group, label, value, onChange, required, fallback
   const needMonths = group === "payment_frequency";
   const add = async () => {
     setBusy(true); setErr("");
-    try { const r = await api("/options/", { method: "POST", body: { group, label: name, ...(needMonths ? { months } : {}) } }); await load(); onChange(r.value); setAdding(false); setName(""); setMonths(""); toast("Added to the list.", "success"); }
+    try { const r = await api("/options/", { method: "POST", body: { group, label: name, ...(needMonths ? { months } : {}) } }); await load(); onChange(r.value); setAdding(false); setName(""); setMonths(""); toast(tr("Added to the list."), "success"); }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
   return (<div>
-    <Select label={label} required={required} value={adding ? "__new__" : value ?? ""} onChange={(e: any) => { if (e.target.value === "__new__") setAdding(true); else { setAdding(false); onChange(e.target.value); } }}>
-      <option value="">—</option>{list.map(([a, b]) => <option key={a} value={a}>{b}</option>)}
-      {value && !values.has(value) && !adding && <option value={value}>{value}</option>}
-      <option value="__new__">➕ Add new…</option></Select>
-    {hint && <div className="text-[11px] text-muted mt-0.5">{hint}</div>}
+    <Select label={tr(label)} required={required} value={adding ? "__new__" : value ?? ""} onChange={(e: any) => { if (e.target.value === "__new__") setAdding(true); else { setAdding(false); onChange(e.target.value); } }}>
+      <option value="">—</option>{list.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}
+      {value && !values.has(value) && !adding && <option value={value}>{tr(value)}</option>}
+      <option value="__new__">{tr("➕ Add new…")}</option></Select>
+    {hint && <div className="text-[11px] text-muted mt-0.5">{tr(hint)}</div>}
     {adding && <div className="mt-2 rounded-lg border border-line p-2 space-y-2">
-      <Input label="Name of the new choice" value={name} onChange={(e: any) => setName(e.target.value)} />
-      {needMonths && <Input label="Months in one billing period" type="number" min="1" max="120" value={months} onChange={(e: any) => setMonths(e.target.value)} />}
-      {err && <div className="text-xs text-danger">{err}</div>}
-      <div className="flex gap-2 justify-end"><Button type="button" small variant="ghost" onClick={() => { setAdding(false); setErr(""); }}>Cancel</Button><Button type="button" small onClick={add} disabled={busy || !name.trim()}>Add</Button></div></div>}
+      <Input label={tr("Name of the new choice")} value={name} onChange={(e: any) => setName(e.target.value)} />
+      {needMonths && <Input label={tr("Months in one billing period")} type="number" min="1" max="120" value={months} onChange={(e: any) => setMonths(e.target.value)} />}
+      {err && <div className="text-xs text-danger">{tr(err)}</div>}
+      <div className="flex gap-2 justify-end"><Button type="button" small variant="ghost" onClick={() => { setAdding(false); setErr(""); }}>{tr("Cancel")}</Button><Button type="button" small onClick={add} disabled={busy || !name.trim()}>{tr("Add")}</Button></div></div>}
   </div>);
 }
 
@@ -296,27 +305,27 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide, doc
     e.preventDefault(); setErr(""); setBusy(true);
     try {
       const rec = await onSubmit(v);
-      if (docs && pend.length && rec?.id) { const bad = await uploadPending(docs, rec.id, pend); if (bad) toast(`${bad} document(s) could not be attached. Open the record and use the paperclip to retry.`, "error"); }
+      if (docs && pend.length && rec?.id) { const bad = await uploadPending(docs, rec.id, pend); if (bad) toast(tr("{0} document(s) could not be attached. Open the record and use the paperclip to retry.", bad), "error"); }
       toast(t("ui.saved"), "success"); onClose(); } catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
   return (
-    <Modal title={title} onClose={onClose} wide={wide}>
+    <Modal title={tr(title)} onClose={onClose} wide={wide}>
       <form onSubmit={submit} className="space-y-3">
-        {(initial?.company_name || user?.organization_name) && <div className="text-xs text-muted">Company: <b className="text-fg">{initial?.company_name || user?.organization_name}</b></div>}
+        {(initial?.company_name || user?.organization_name) && <div className="text-xs text-muted">{tr("Company:")}{" "}<b className="text-fg">{initial?.company_name || user?.organization_name}</b></div>}
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((f) => {
-            const p: any = { label: f.label, value: v[f.k] ?? "", required: f.required, onChange: (e: any) => setV({ ...v, [f.k]: f.type === "checkbox" ? e.target.checked : e.target.value }) };
+            const p: any = { label: f.label, value: v[f.k] ?? "", required: f.required, disabled: f.disabled, onChange: (e: any) => setV({ ...v, [f.k]: f.type === "checkbox" ? e.target.checked : e.target.value }) };
             const cls = f.type === "textarea" ? "sm:col-span-2" : "";
             return <div key={f.k} className={cls}>
-              {f.type === "select" && f.addable ? <OptionSelect group={f.addable} label={f.label} required={f.required} value={v[f.k]} fallback={f.options} onChange={(x) => setV((o: any) => ({ ...o, [f.k]: x }))} />
-                : f.type === "select" ? <Select {...p}><option value="">—</option>{f.options?.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</Select>
+              {f.type === "select" && f.addable ? <OptionSelect group={f.addable} label={tr(f.label)} required={f.required} value={v[f.k]} fallback={f.options} onChange={(x) => setV((o: any) => ({ ...o, [f.k]: x }))} />
+                : f.type === "select" ? <Select {...p}><option value="">—</option>{f.options?.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}</Select>
                 : f.type === "textarea" ? <TextArea {...p} />
-                : f.type === "checkbox" ? <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={!!v[f.k]} onChange={p.onChange} />{f.label}</label>
+                : f.type === "checkbox" ? <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={!!v[f.k]} onChange={p.onChange} />{tr(f.label)}</label>
                 : <Input {...p} type={f.type || "text"} step={f.step} />}
-              {f.hint && <div className="text-[11px] text-muted mt-0.5">{f.hint}</div>}</div>;
+              {f.hint && <div className="text-[11px] text-muted mt-0.5">{tr(f.hint)}</div>}</div>;
           })}
         </div>
-        {docs && (initial?.id ? <div className="rounded-xl border border-line p-3"><div className="text-sm font-medium mb-2">Documents</div><Attachments target={docs} id={initial.id} /></div> : <DocPicker target={docs} items={pend} setItems={setPend} />)}
+        {docs && (initial?.id ? <div className="rounded-xl border border-line p-3"><div className="text-sm font-medium mb-2">{tr("Documents")}</div><Attachments target={docs} id={initial.id} /></div> : <DocPicker target={docs} items={pend} setItems={setPend} />)}
         <ErrorBox msg={err} />
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button><Button type="submit" disabled={busy}>{busy ? t("ui.saving") : t("common.save")}</Button></div>
       </form>
@@ -334,14 +343,14 @@ export function ExportButtons({ kind, params = {} }: { kind: string; params?: Re
       const q = new URLSearchParams({ fmt });
       Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") q.set(k, String(v)); });
       await downloadFile(`/export/${kind}/?${q}`, `${kind}.${fmt}`);
-    } catch (e: any) { setErr(e.message || "Export failed"); }
+    } catch (e: any) { setErr(e.message || tr("Export failed")); }
     setBusy("");
   };
   return (
     <span className="inline-flex items-center gap-2">
-      <Button variant="ghost" small disabled={!!busy} onClick={() => go("xlsx")}><FileSpreadsheet size={14} className="inline mr-1" />{busy === "xlsx" ? "…" : "Excel"}</Button>
-      <Button variant="ghost" small disabled={!!busy} onClick={() => go("pdf")}><FileText size={14} className="inline mr-1" />{busy === "pdf" ? "…" : "PDF"}</Button>
-      {err && <span className="text-xs text-red-400">{err}</span>}
+      <Button variant="ghost" small disabled={!!busy} onClick={() => go("xlsx")}><FileSpreadsheet size={14} className="inline mr-1" />{busy === "xlsx" ? "…" : tr("Excel")}</Button>
+      <Button variant="ghost" small disabled={!!busy} onClick={() => go("pdf")}><FileText size={14} className="inline mr-1" />{busy === "pdf" ? "…" : tr("PDF")}</Button>
+      {err && <span className="text-xs text-red-400">{tr(err)}</span>}
     </span>
   );
 }
@@ -365,8 +374,8 @@ export function FooterBar({ s: given }: { s: Record<string, any> }) {
   const hl = s["brand.footer_color"] || "var(--c-primary)";
   const m = /^(.*?)(Powered by )(.*)$/i.exec(left);
   return (<footer className="shrink-0 px-4 md:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted" role="contentinfo">
-    <span>{m ? <>{m[1]}{m[2]}<b className="tracking-wide" style={{ color: hl }}>{m[3]}</b></> : left}</span>
-    {right && (link ? <a href={link} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline" style={{ color: hl }}>{right}</a> : <span className="font-semibold" style={{ color: hl }}>{right}</span>)}
+    <span>{m ? <>{tr(m[1])}{tr(m[2])}<b className="tracking-wide" style={{ color: hl }}>{tr(m[3])}</b></> : left}</span>
+    {right && (link ? <a href={link} target="_blank" rel="noopener noreferrer" className="font-semibold hover:underline" style={{ color: hl }}>{tr(right)}</a> : <span className="font-semibold" style={{ color: hl }}>{tr(right)}</span>)}
   </footer>);
 }
 
@@ -374,5 +383,6 @@ export function FooterBar({ s: given }: { s: Record<string, any> }) {
 
 /** Delete button for records nothing else depends on. The server refuses (with a plain reason) when the record is in use. */
 export function DeleteBtn({ path, what, onDone }: { path: string; what: string; onDone: () => void }) {
-  return <Button small variant="ghost" onClick={() => { if (!window.confirm(`Delete ${what}? This cannot be undone.`)) return; act(() => api(path, { method: "DELETE" }), () => { toast("Deleted", "success"); onDone(); }); }}><Trash2 size={13} />Delete</Button>;
+  if (useReadOnly()) return null;
+  return <Button small variant="ghost" onClick={() => { if (!window.confirm(tr("Delete {0}? This cannot be undone.", what))) return; act(() => api(path, { method: "DELETE" }), () => { toast(tr("Deleted"), "success"); onDone(); }); }}><Trash2 size={13} />{tr("Delete")}</Button>;
 }

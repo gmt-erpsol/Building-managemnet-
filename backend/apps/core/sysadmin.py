@@ -117,7 +117,13 @@ class PermissionView(Admin):
         _check_role(org, code)
         rows = {r.module: r.level for r in RolePermission.objects.filter(organization=org, role_code=code)}
         licensed = set(ModuleEntitlement.objects.filter(organization=org, enabled=True).values_list("module", flat=True))
-        return Response({"role": code, "modules": [{"module": m, "label": MODULE_LABELS[m], "licensed": m in licensed, "level": rows.get(m, "default")} for m in MODULE_KEYS],
+        from .permissions import READ_DEFAULT
+        cr = CustomRole.objects.filter(organization=org, code=code).first()
+        base = cr.base_role if cr else code
+        def standard(m):    # what "Standard" means for this role in this module: it can read it (or not); changes follow the role's own duties
+            allowed = READ_DEFAULT.get(m, set())
+            return "read" if base in {str(x.value) if hasattr(x, "value") else str(x) for x in allowed} else "none"
+        return Response({"role": code, "modules": [{"module": m, "label": MODULE_LABELS[m], "licensed": m in licensed, "level": rows.get(m, "default"), "standard": standard(m)} for m in MODULE_KEYS],
                          "levels": [{"value": v, "label": l} for v, l in PERMISSION_LEVELS]})
 
     @transaction.atomic

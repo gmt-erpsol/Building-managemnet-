@@ -3,16 +3,16 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
   Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown } from "lucide-react";
-import { FooterBar, ToastHost, useLoad } from "./ui";
+import { FooterBar, ReadOnlyCtx, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
 import { api, fetchAll, setCompany } from "./api";
 import { useScope } from "./scope";
 import { useApp } from "./auth";
-import { LANGS } from "./i18n";
+import { LANGS, tr } from "./i18n";
 
 export const Logo = ({ compact }: { compact?: boolean }) => (
   <div className="flex items-center gap-2.5">
-    <svg height="30" viewBox="70 55 430 250" aria-label="Triple Vox" role="img" style={{ width: 52, flex: "none" }}>
+    <svg height="30" viewBox="70 55 430 250" aria-label={tr("Triple Vox")} role="img" style={{ width: 52, flex: "none" }}>
 <path d="M95 68H182C228 70 252 100 250 140L218 290H128L170 172C158 146 120 138 80 136C78 100 84 74 95 68Z" fill="#1b7fd0"/>
 <path d="M190 68L358 65L344 130H258C238 110 214 92 190 68Z" fill="#22b24c"/>
 <path d="M232 148H268L282 232L298 148H316L292 290H262Z" fill="currentColor"/>
@@ -20,7 +20,7 @@ export const Logo = ({ compact }: { compact?: boolean }) => (
 <path d="M404 146H440L455 190L470 146H486L462 215L488 290H450L433 248L416 290H382L418 216Z" fill="currentColor"/>
     </svg>
     {!compact && <div className="leading-tight">
-      <div className="text-[9px] text-muted uppercase tracking-wider">Property &amp; Hospitality</div>
+      <div className="text-[9px] text-muted uppercase tracking-wider">{tr("Property & Hospitality")}</div>
     </div>}
   </div>
 );
@@ -48,16 +48,16 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
   const go = (it?: Item) => { if (it) { nav(it.to); onClose(); } };
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Go to page" onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-lg glass rounded-2xl card-shadow overflow-hidden modal-in">
+      <div role="dialog" aria-modal="true" aria-label={tr("Go to page")} onMouseDown={(e) => e.stopPropagation()} className="w-full max-w-lg glass rounded-2xl card-shadow overflow-hidden modal-in">
         <div className="flex items-center gap-2 px-4 border-b border-line"><Search size={16} className="text-muted" />
-          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder={t("shell.goto")} aria-label="Go to a page"
+          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setSel(0); }} placeholder={t("shell.goto")} aria-label={tr("Go to a page")}
             onKeyDown={(e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(list.length - 1, x + 1)); } if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); } if (e.key === "Enter") go(list[sel]); }}
             className="flex-1 bg-transparent py-3.5 outline-none text-sm" /></div>
         <ul className="max-h-80 overflow-auto p-1.5" role="listbox">
           {list.map((it, i) => (<li key={it.to} role="option" aria-selected={i === sel}><button onMouseEnter={() => setSel(i)} onClick={() => go(it)}
-            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-left ${i === sel ? "bg-primary/15 text-primary" : ""}`}><it.icon size={16} />{it.label}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-left ${i === sel ? "bg-primary/15 text-primary" : ""}`}><it.icon size={16} />{tr(it.label)}
             {i === sel && <CornerDownLeft size={14} className="ml-auto opacity-60" />}</button></li>))}
-          {!list.length && <li className="px-3 py-6 text-center text-sm text-muted">Nothing matches “{q}”.</li>}
+          {!list.length && <li className="px-3 py-6 text-center text-sm text-muted">{tr("Nothing matches “{0}”.", q)}</li>}
         </ul></div></div>);
 }
 
@@ -75,23 +75,23 @@ function Bell_({ nav }: { nav: (to: string) => void }) {
   const markAll = () => { const s = Object.fromEntries(items.map((i) => [i.id, i.count])); localStorage.setItem("tv_notif_seen", JSON.stringify(s)); setSeen(s); };
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => { setOpen(!open); if (!open) n.reload(); }} aria-label={`Notifications${unread.length ? `, ${unread.length} new` : ""}`} aria-haspopup="menu" aria-expanded={open}
+      <button onClick={() => { setOpen(!open); if (!open) n.reload(); }} aria-label={tr("Notifications{0}", unread.length ? `, ${unread.length} new` : "")} aria-haspopup="menu" aria-expanded={open}
         className="relative h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2/60 transition"><Bell size={18} />
-        {unread.length > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] grid place-items-center pulse-dot">{unread.length}</span>}</button>
+        {unread.length > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] grid place-items-center pulse-dot">{tr(unread.length)}</span>}</button>
       {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-80 glass rounded-xl card-shadow z-50 overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-line"><b className="text-sm">{t("shell.notifications")}</b>
           {unread.length > 0 && <button onClick={markAll} className="text-xs text-primary hover:underline">{t("shell.allread")}</button>}</div>
-        <div className="px-2 py-2 border-b border-line"><div className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">Routine work</div>
+        <div className="px-2 py-2 border-b border-line"><div className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">{tr("Routine work")}</div>
           {([["/approvals", "Approvals", ShieldCheck, ""], ["/penalties", "Penalties", AlertTriangle, "billing"], ["/sms", "SMS messages", MessageSquare, "sms"], ["/portal-accounts", "Portal logins", KeyRound, "portals"]] as [string, string, any, string][])
             .filter((r) => !r[3] || has(r[3])).map(([to, label, Ic]) => <button key={to} role="menuitem" onClick={() => { nav(to); setOpen(false); }}
-              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><Ic size={15} className="text-muted" />{label}</button>)}</div>
+              className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><Ic size={15} className="text-muted" />{tr(label)}</button>)}</div>
         <ul className="max-h-80 overflow-auto">{items.map((i) => (
           <li key={i.id}><button role="menuitem" onClick={() => { nav(i.to); setOpen(false); }} className="w-full text-left px-4 py-3 hover:bg-surface2 flex gap-3 items-start transition">
             <span className={`mt-1 w-2 h-2 rounded-full bg-current ${SEV[i.severity]} ${seen[i.id] === i.count ? "opacity-30" : ""}`} aria-hidden />
-            <span className="flex-1 text-sm"><span className={seen[i.id] === i.count ? "text-muted" : "font-medium"}>{i.title}</span>
-              <span className="block text-xs text-muted">{i.detail || ""}</span></span><b className="num text-sm">{i.count}</b></button></li>))}
-          {!items.length && <li className="px-4 py-8 text-center text-sm text-muted">{n.loading ? "Loading…" : t("shell.caughtup")}</li>}</ul>
-        <div className="px-4 py-2 text-[11px] text-muted border-t border-line">Alerts are calculated from your live data; they clear when the cause is fixed.</div></div>}
+            <span className="flex-1 text-sm"><span className={seen[i.id] === i.count ? "text-muted" : "font-medium"}>{tr(i.title)}</span>
+              <span className="block text-xs text-muted">{i.detail || ""}</span></span><b className="num text-sm">{tr(i.count)}</b></button></li>))}
+          {!items.length && <li className="px-4 py-8 text-center text-sm text-muted">{n.loading ? tr("Loading…") : t("shell.caughtup")}</li>}</ul>
+        <div className="px-4 py-2 text-[11px] text-muted border-t border-line">{tr("Alerts are calculated from your live data; they clear when the cause is fixed.")}</div></div>}
     </div>);
 }
 
@@ -99,11 +99,11 @@ function LangMenu({ lang, setLang, label }: { lang: string; setLang: (l: string)
   const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { const c = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", c); return () => document.removeEventListener("mousedown", c); }, []);
   return (<div className="relative" ref={ref}>
-    <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm">
-      <Languages size={16} className="text-muted" /><span className="hidden xl:inline font-medium uppercase">{lang}</span></button>
+    <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={tr(label)} title={tr(label)} className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm">
+      <Languages size={16} className="text-muted" /><span className="hidden xl:inline font-medium uppercase">{tr(lang)}</span></button>
     {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-48 glass rounded-xl card-shadow p-1.5 z-50">{LANGS.map((l) => (
       <button key={l.code} role="menuitemradio" aria-checked={lang === l.code} onClick={() => { setLang(l.code); setOpen(false); }}
-        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-left hover:bg-surface2 ${lang === l.code ? "text-primary font-medium" : ""}`}>{l.label}{lang === l.code && <span aria-hidden>✓</span>}</button>))}</div>}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm text-left hover:bg-surface2 ${lang === l.code ? "text-primary font-medium" : ""}`}>{tr(l.label)}{lang === l.code && <span aria-hidden>✓</span>}</button>))}</div>}
   </div>);
 }
 
@@ -118,9 +118,9 @@ function QuickCreate({ has, nav }: { has: (m: string) => boolean; nav: (to: stri
   if (!items.length) return null;
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label="Create" className="btn-primary text-primary-fg rounded-xl h-9 min-w-9 px-2.5 xl:px-3.5 text-sm font-medium flex items-center justify-center gap-1.5 active:scale-[.97] transition hover:brightness-110"><Plus size={15} /><span className="hidden xl:inline">{t("shell.create")}</span></button>
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} aria-label={tr("Create")} className="btn-primary text-primary-fg rounded-xl h-9 min-w-9 px-2.5 xl:px-3.5 text-sm font-medium flex items-center justify-center gap-1.5 active:scale-[.97] transition hover:brightness-110"><Plus size={15} /><span className="hidden xl:inline">{t("shell.create")}</span></button>
       {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">{items.map(([, l, I, to]) => (
-        <button key={to} role="menuitem" onClick={() => { nav(to); setOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><I size={15} className="text-primary" />{l}</button>))}</div>}
+        <button key={to} role="menuitem" onClick={() => { nav(to); setOpen(false); }} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><I size={15} className="text-primary" />{tr(l)}</button>))}</div>}
     </div>);
 }
 
@@ -157,18 +157,18 @@ export default function Layout() {
   const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem("tv_nav_collapsed", c ? "0" : "1"); return !c; });
 
   const groups = useMemo(() => {
-    const platform: { title: string; items: Item[] } = { title: "Platform", items: [
-      { to: platformMode ? "/" : "/platform", label: "Platform home", icon: Crown, module: "" },
-      { to: "/companies", label: "Companies", icon: Building2, module: "" },
-      { to: "/users", label: "Company administrators", icon: UserCog, module: "" },
-      { to: "/appearance", label: "Appearance", icon: PaletteIcon, module: "" },
-      { to: "/account", label: "My account", icon: KeyRound, module: "" }] };
+    const platform: { title: string; items: Item[] } = { title: tr("Platform"), items: [
+      { to: platformMode ? "/" : "/platform", label: tr("Platform home"), icon: Crown, module: "" },
+      { to: "/companies", label: tr("Companies"), icon: Building2, module: "" },
+      { to: "/users", label: tr("Company administrators"), icon: UserCog, module: "" },
+      { to: "/appearance", label: tr("Appearance"), icon: PaletteIcon, module: "" },
+      { to: "/account", label: tr("My account"), icon: KeyRound, module: "" }] };
     if (platformMode) return [platform];
     const g: { title: string; items: Item[] }[] = [
       { title: "", items: [{ to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, module: "" }] },
       { title: t("nav.company"), items: [
-        ...(user?.role === "company_admin" ? [{ to: "/company", label: "Company profile", icon: Building, module: "" }] : []),
-        { to: "/portfolio", label: "Property portfolio", icon: Building2, module: "properties" },
+        ...(user?.role === "company_admin" ? [{ to: "/company", label: tr("Company profile"), icon: Building, module: "" }] : []),
+        { to: "/portfolio", label: tr("Property portfolio"), icon: Building2, module: "properties" },
         { to: "/structure", label: t("nav.structure"), icon: Network, module: "properties" },
         { to: "/buildings", label: t("nav.buildings"), icon: Layers, module: "properties" },
         { to: "/units", label: t("nav.units"), icon: DoorOpen, module: "properties" },
@@ -188,24 +188,24 @@ export default function Layout() {
         { to: "/hotel/housekeeping", label: t("nav.housekeeping"), icon: SprayCan, module: "hotel" },
         { to: "/hotel/guests", label: t("nav.guests"), icon: UserRound, module: "hotel" },
         { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" },
-        { to: "/hotel/setup", label: "Hotel setup", icon: Settings2, module: "hotel" }] },
+        { to: "/hotel/setup", label: tr("Hotel setup"), icon: Settings2, module: "hotel" }] },
       { title: t("nav.operations"), items: [
         { to: "/utilities", label: t("nav.utilities"), icon: Gauge, module: "utilities" },
         { to: "/maintenance", label: t("nav.workorders"), icon: Wrench, module: "maintenance" },
         { to: "/construction", label: t("nav.projects"), icon: HardHat, module: "construction" }] },
-      { title: "People & payroll", items: [
-        { to: "/hr", label: "Human resources", icon: Briefcase, module: "hr" }] },
+      { title: tr("People & payroll"), items: [
+        { to: "/hr", label: tr("Human resources"), icon: Briefcase, module: "hr" }] },
       { title: t("nav.procurement"), items: [
         { to: "/procurement/suppliers", label: t("nav.suppliers"), icon: Truck, module: "procurement" },
         { to: "/procurement/orders", label: t("nav.orders"), icon: ShoppingCart, module: "procurement" },
         { to: "/procurement/bills", label: t("nav.bills"), icon: FileText, module: "procurement" }] },
-      { title: "Stock & assets", items: [
-        { to: "/procurement/stores", label: "Items & units", icon: Package, module: "procurement" },
+      { title: tr("Stock & assets"), items: [
+        { to: "/procurement/stores", label: tr("Items & units"), icon: Package, module: "procurement" },
         { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
-        { to: "/stock/entry", label: "Stock entry (GRN / GRIV)", icon: Plus, module: "procurement" },
+        { to: "/stock/entry", label: tr("Stock entry (GRN / GRIV)"), icon: Plus, module: "procurement" },
         { to: "/stock-operations", label: t("nav.stockops"), icon: Package, module: "procurement" },
         { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "finance" },
-        { to: "/accounting/depreciation-setup", label: "Depreciation setup", icon: Landmark, module: "finance" }] },
+        { to: "/accounting/depreciation-setup", label: tr("Depreciation setup"), icon: Landmark, module: "finance" }] },
       { title: t("nav.accounting"), items: [
         { to: "/construction-costing", label: t("nav.costing"), icon: Hammer, module: "construction" },
         { to: "/accounting/cash", label: t("nav.cash"), icon: BookOpen, module: "accounting" },
@@ -215,8 +215,8 @@ export default function Layout() {
         { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "finance" },
         { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "finance" },
         { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "finance" }] },
-      { title: "Communication", items: [
-        { to: "/approvals", label: "Approvals", icon: ShieldCheck, module: "" },
+      { title: tr("Communication"), items: [
+        { to: "/approvals", label: tr("Approvals"), icon: ShieldCheck, module: "" },
         { to: "/penalties", label: t("nav.penalties"), icon: AlertTriangle, module: "billing" },
         { to: "/sms", label: t("nav.sms"), icon: MessageSquare, module: "sms" },
         { to: "/portal-accounts", label: t("nav.portals"), icon: KeyRound, module: "portals" }] },
@@ -230,9 +230,11 @@ export default function Layout() {
 
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })));
   const here = flat.find((i) => (i.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(i.to)));
+  const mod = here?.module === "finance" ? "accounting" : here?.module;
+  const readOnlyHere = !!mod && user?.role !== "company_admin" && !user?.is_platform_owner && user?.access?.[mod] === "read";   // this role may only VIEW this module: write buttons are not drawn
 
   const sidebar = (
-    <aside className={`h-full shell-side rounded-none flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[236px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label="Main navigation">
+    <aside className={`h-full shell-side rounded-none flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[236px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label={tr("Main navigation")}>
       <div className="h-14 flex items-center px-3.5 border-b border-line"><Logo compact={collapsed} /></div>
       <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-2">
         {groups.map((g, i) => {
@@ -244,16 +246,16 @@ export default function Layout() {
             <div key={i}>
               {g.title && !collapsed && (
                 <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium uppercase tracking-[.08em] text-left transition ${shut ? "text-muted hover:text-fg hover:bg-surface2" : "text-fg bg-surface2/60"}`}>
-                  <span className="text-left leading-tight">{g.title}</span><ChevronRight size={13} className={`shrink-0 transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
+                  <span className="text-left leading-tight">{tr(g.title)}</span><ChevronRight size={13} className={`shrink-0 transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
               {g.title && collapsed && <div className="mx-3 my-1 border-t border-line" />}
               {!shut && <div className="space-y-0.5 mt-0.5">
                 {g.items.map((it) => (
-                  <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={it.label}
+                  <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={tr(it.label)}
                     className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
                     {({ isActive }) => (<>
                       {isActive && <span className="nav-bar absolute -left-2 top-2 bottom-2 w-[3px] rounded-r" />}
-                      <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{it.label}</span>}
-                      {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{it.label}</span>}
+                      <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{tr(it.label)}</span>}
+                      {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{tr(it.label)}</span>}
                     </>)}
                   </NavLink>))}
               </div>}
@@ -261,67 +263,66 @@ export default function Layout() {
         })}
       </nav>
       <button onClick={toggleCollapsed} className="hidden md:flex items-center justify-center h-10 border-t border-line text-muted hover:text-fg transition"
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}</button>
+        aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}>{collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}</button>
     </aside>
   );
 
   return (
     <div className="h-full flex relative isolate">
       <div className="fixed inset-0 -z-10"><Atmosphere subtle particles={0} grid={false} /></div>
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:top-2 focus:left-2 focus:bg-surface focus:px-3 focus:py-2 focus:rounded-lg">Skip to content</a>
-      <div className="hidden md:block h-full">{sidebar}</div>
-      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{sidebar}</div>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:top-2 focus:left-2 focus:bg-surface focus:px-3 focus:py-2 focus:rounded-lg">{tr("Skip to content")}</a>
+      <div className="hidden md:block h-full">{tr(sidebar)}</div>
+      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{tr(sidebar)}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
-        {user?.default_password && <button onClick={() => navigate("/account")} className="shrink-0 bg-danger text-white text-xs font-medium px-3 py-1.5 text-center hover:brightness-110">
-          This account still uses the installation password (“admin”). Click here to change it now.</button>}
+        {user?.default_password && <button onClick={() => navigate("/account")} className="shrink-0 bg-danger text-white text-xs font-medium px-3 py-1.5 text-center hover:brightness-110">{tr("This account still uses the installation password (“admin”). Click here to change it now.")}</button>}
         <header className="shell-head h-14 sm:h-16 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 md:px-6 relative z-30 pt-[env(safe-area-inset-top)]">
-          <button className="md:hidden p-2.5 rounded-xl hover:bg-surface2 shrink-0" onClick={() => setOpen(true)} aria-label="Menu"><Menu size={20} /></button>
-          <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">
-            <span className="hidden 2xl:inline truncate max-w-[12rem]">{platformMode ? "Platform" : user?.organization_name}</span>
-            {here?.group && <><ChevronRight size={13} className="hidden 2xl:inline shrink-0" /><span className="hidden xl:inline truncate max-w-[10rem]">{here.group}</span></>}
-            {here && <><ChevronRight size={13} className="hidden xl:inline shrink-0" /><span className="text-fg font-semibold text-base truncate" aria-current="page">{here.label}</span></>}
+          <button className="md:hidden p-2.5 rounded-xl hover:bg-surface2 shrink-0" onClick={() => setOpen(true)} aria-label={tr("Menu")}><Menu size={20} /></button>
+          <nav aria-label={tr("Breadcrumb")} className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">
+            <span className="hidden 2xl:inline truncate max-w-[12rem]">{platformMode ? tr("Platform") : user?.organization_name}</span>
+            {here?.group && <><ChevronRight size={13} className="hidden 2xl:inline shrink-0" /><span className="hidden xl:inline truncate max-w-[10rem]">{tr(here.group)}</span></>}
+            {here && <><ChevronRight size={13} className="hidden xl:inline shrink-0" /><span className="text-fg font-semibold text-base truncate" aria-current="page">{tr(here.label)}</span></>}
           </nav>
           <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
             {user?.is_platform_owner && (user?.acting_company
-              ? <button onClick={() => { setCompany(null); window.location.href = "/"; }} title="Leave this company and return to the platform console" className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm text-primary font-medium">
-                  <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">Working in {user.organization_name}</span><span className="hidden sm:inline md:hidden">Platform</span></button>
-              : <span className="pill rounded-xl h-9 px-2.5 hidden md:flex items-center gap-1.5 text-sm text-muted"><Crown size={14} className="text-primary" />Platform owner</span>)}
-            <button onClick={() => setPal(true)} aria-label="Search pages" title="Search (Ctrl K)" className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
+              ? <button onClick={() => { setCompany(null); window.location.href = "/"; }} title={tr("Leave this company and return to the platform console")} className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm text-primary font-medium">
+                  <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">{tr("Working in {0}", user.organization_name)}</span><span className="hidden sm:inline md:hidden">{tr("Platform")}</span></button>
+              : <span className="pill rounded-xl h-9 px-2.5 hidden md:flex items-center gap-1.5 text-sm text-muted"><Crown size={14} className="text-primary" />{tr("Platform owner")}</span>)}
+            <button onClick={() => setPal(true)} aria-label={tr("Search pages")} title={tr("Search (Ctrl K)")} className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
               <Search size={16} /><span className="hidden 2xl:inline flex-1 text-left truncate">{t("nav.search")}</span><kbd className="hidden 2xl:inline text-[10px] border border-line rounded px-1">Ctrl K</kbd></button>
             {has("properties") && (blds.data?.length || 0) > 1 && <label className="hidden xl:flex items-center gap-1.5 text-sm pill rounded-xl h-9 px-2.5"><Building size={15} className="text-muted shrink-0" />
-              <select aria-label="Building" value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
-                <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{p.name}</option>)}</select></label>}
+              <select aria-label={tr("Building")} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
+                <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{tr(p.name)}</option>)}</select></label>}
             <QuickCreate has={has} nav={navigate} />{!platformMode && <Bell_ nav={navigate} />}
             <div className="hidden sm:block"><LangMenu lang={lang} setLang={setLang} label={t("common.language")} /></div>
             <div className="hidden lg:block"><ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
             <button className="hidden sm:grid lg:hidden pill rounded-xl h-9 w-9 place-items-center" aria-label={t("common.theme")}
               onClick={() => setTheme(theme === "blue_dark" ? "white_light" : theme === "white_light" ? "system" : "blue_dark")}>{theme === "blue_dark" ? <Moon size={16} /> : theme === "white_light" ? <Sun size={16} /> : <Monitor size={16} />}</button>
             <div className="relative" ref={menuRef}>
-              <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label="Account" className="flex items-center gap-1 rounded-full hover:bg-surface2/60 transition p-0.5">
+              <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={tr("Account")} className="flex items-center gap-1 rounded-full hover:bg-surface2/60 transition p-0.5">
                 <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-primary text-white grid place-items-center text-sm font-semibold">{(user?.username || "?")[0].toUpperCase()}</span>
                 <ChevronDown size={14} className="text-muted hidden xl:block mr-1" /></button>
               {menu && <div role="menu" className="pop-in absolute right-0 mt-2 w-56 glass rounded-xl card-shadow p-1.5 z-50">
                 <div className="sm:hidden px-3 py-2 border-b border-line mb-1 space-y-2">
-                  {user?.organization_name && <div className="text-xs text-muted flex items-center gap-1.5"><Building size={13} /><b className="text-fg truncate">{user.organization_name}</b></div>}
-                  <label className="flex items-center gap-2 text-xs text-muted"><Languages size={14} /><select aria-label={t("common.language")} value={lang} onChange={(e) => setLang(e.target.value)} className="flex-1 bg-surface2 border border-line rounded-lg px-2 py-1.5 text-base text-fg">{LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></label>
+                  {user?.organization_name && <div className="text-xs text-muted flex items-center gap-1.5"><Building size={13} /><b className="text-fg truncate">{tr(user.organization_name)}</b></div>}
+                  <label className="flex items-center gap-2 text-xs text-muted"><Languages size={14} /><select aria-label={t("common.language")} value={lang} onChange={(e) => setLang(e.target.value)} className="flex-1 bg-surface2 border border-line rounded-lg px-2 py-1.5 text-base text-fg">{LANGS.map((l) => <option key={l.code} value={l.code}>{tr(l.label)}</option>)}</select></label>
                   <ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
-                <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{user?.username}</div><div className="text-xs text-muted capitalize">{user?.is_platform_owner ? "Platform owner" : (user?.role || "").replace(/_/g, " ")}</div></div>
-                <button role="menuitem" onClick={() => { navigate("/account"); setMenu(false); }} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><KeyRound size={15} />Change password</button>
+                <div className="px-3 py-2 border-b border-line mb-1"><div className="font-medium text-sm">{tr(user?.username)}</div><div className="text-xs text-muted capitalize">{user?.is_platform_owner ? tr("Platform owner") : (user?.role || "").replace(/_/g, " ")}</div></div>
+                <button role="menuitem" onClick={() => { navigate("/account"); setMenu(false); }} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><KeyRound size={15} />{tr("Change password")}</button>
                 <button role="menuitem" onClick={logout} className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-surface2 text-left"><LogOut size={15} />{t("common.logout")}</button></div>}
             </div>
           </div>
         </header>
         <div className="relative flex-1 min-h-0 flex flex-col">
-          <main id="main" className="flex-1 overflow-auto overscroll-contain p-3 pb-16 sm:p-4 sm:pb-16 md:p-6 md:pb-16"><div key={loc.pathname} className="page-in"><Outlet /></div></main>
+          <main id="main" className="flex-1 overflow-auto overscroll-contain p-3 pb-16 sm:p-4 sm:pb-16 md:p-6 md:pb-16"><div key={loc.pathname} className="page-in"><ReadOnlyCtx.Provider value={readOnlyHere}>{readOnlyHere && <div className="mb-3 rounded-lg border border-line bg-surface2 px-3 py-2 text-xs text-muted">{tr("You can view this section but not change it.")}</div>}<Outlet /></ReadOnlyCtx.Provider></div></main>
           {/* which company this screen belongs to: bottom right, above the footer */}
           {!platformMode && user?.organization_name && (
-            <div className="hidden md:block pointer-events-none absolute bottom-3 right-4 z-20 print:hidden" aria-label="Company">
+            <div className="hidden md:block pointer-events-none absolute bottom-3 right-4 z-20 print:hidden" aria-label={tr("Company")}>
               <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface/95 backdrop-blur px-3 py-2 shadow-lg max-w-[16rem]">
                 {user.organization_logo
                   ? <img src={user.organization_logo} alt="" className="h-7 w-7 shrink-0 rounded-full object-contain bg-white" />
                   : <span className="h-7 w-7 shrink-0 grid place-items-center rounded-full bg-primary/15 text-primary"><Building size={15} /></span>}
-                <span className="truncate text-sm font-semibold text-primary" title={user.organization_name}>{user.organization_name}</span>
+                <span className="truncate text-sm font-semibold text-primary" title={tr(user.organization_name)}>{tr(user.organization_name)}</span>
               </div>
             </div>)}
         </div>

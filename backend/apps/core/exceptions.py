@@ -21,4 +21,10 @@ def api_exception_handler(exc, context):
         exc = DRFValidationError(detail="A number in the request is not valid.")
     elif isinstance(exc, ValueError) and any(m in str(exc) for m in ("isoformat", "out of range", "month must be", "day is out of")):
         exc = DRFValidationError(detail="A date in the request is not valid. Dates are written YYYY-MM-DD.")   # one clean 400 for every screen
-    return exception_handler(exc, context)
+    resp = exception_handler(exc, context)
+    if resp is None:     # an unexpected fault: answer in JSON (never a web page) and keep the details in the server log
+        import logging
+        from rest_framework.response import Response
+        logging.getLogger("tv.api").exception("Unhandled error in %s", getattr(context.get("view"), "__class__", type("x", (), {})).__name__, exc_info=exc)
+        return Response({"detail": "The server had a problem. Please try again; if it keeps happening tell your administrator."}, status=500)
+    return resp

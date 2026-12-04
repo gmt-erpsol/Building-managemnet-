@@ -165,3 +165,5 @@ class Command(BaseCommand):
             f"{Reservation.objects.filter(organization=org).count()} reservations. Login: admin / DemoPass-12345"))
         from .seed_demo_ops import Command as OpsCommand
         OpsCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))
+        from .seed_demo_hr import Command as HrCommand
+        HrCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))

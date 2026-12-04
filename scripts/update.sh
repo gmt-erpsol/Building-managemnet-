@@ -14,6 +14,7 @@ main() {
   # every app has a migrations/__init__.py, so plain makemigrations covers all apps (including new ones)
   python manage.py makemigrations
   python manage.py migrate --noinput
+  python manage.py seed_demo_hr || true      # sample HR records for every demo company that has none yet (never touches real companies)
   if [ "${2:-}" = "--fast" ]; then
     echo "UPDATE COMPLETE (tests skipped: --fast). Run the full tests now and then with: bash scripts/test.sh"
   else

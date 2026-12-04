@@ -3,7 +3,7 @@ from rest_framework import serializers
 from apps.core.api import OrgModelSerializer
 
 from . import services
-from .models import AttendanceRecord, Department, Employee, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
+from .models import AttendanceRecord, Department, Employee, EmployeeComponent, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
 
 
 class DepartmentSerializer(OrgModelSerializer):
@@ -21,6 +21,8 @@ class EmployeeSerializer(OrgModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True, default="")
     employee_no = serializers.CharField(required=False, allow_blank=True)
     leave = serializers.SerializerMethodField()
+    component_values = serializers.SerializerMethodField()
+    pension_preview = serializers.SerializerMethodField()
 
     class Meta:
         model = Employee
@@ -29,6 +31,21 @@ class EmployeeSerializer(OrgModelSerializer):
 
     def get_leave(self, e):
         return services.leave_balance(e)
+
+    def get_component_values(self, e):
+        """Every active pay component of the company with this employee's amount (0 when none has been set): the extra fields of the employee record."""
+        vals = {ec.component_id: ec.amount for ec in EmployeeComponent.objects.filter(employee=e)}
+        return [{"component": c.id, "name": c.name, "kind": c.kind, "calc": c.calc, "taxable": c.taxable, "amount": vals.get(c.id, 0)}
+                for c in PayComponent.objects.filter(organization_id=e.organization_id, is_active=True)]
+
+    def get_pension_preview(self, e):
+        """Monthly pension on a full month: employee share (withheld) and employer share (paid on top)."""
+        from apps.core.settings_store import get_setting
+        ee, er = services.D(get_setting(e.organization, "hr.pension_employee_percent")), services.D(get_setting(e.organization, "hr.pension_employer_percent"))
+        base = services.D(e.basic_salary) + sum((a for c, a in services.component_amounts(e) if c.kind == "earning" and c.pension_applies), services.ZERO)
+        on = e.pension_applies
+        return {"applies": on, "employee_percent": ee, "employer_percent": er,
+                "employee": services.q2(base * ee / 100) if on else services.ZERO, "employer": services.q2(base * er / 100) if on else services.ZERO}
 
     def validate(self, a):
         org = self.context["request"].user.organization
@@ -93,3 +110,18 @@ class RunSerializer(serializers.ModelSerializer):
         if r.status == "draft":
             out += table_warnings(r.organization, date(r.year, r.month, monthrange(r.year, r.month)[1]))
         return out
+
+
+class PayComponentSerializer(OrgModelSerializer):
+    class Meta:
+        model = PayComponent
+        fields = ["id", "name", "kind", "calc", "taxable", "pension_applies", "default_amount", "is_active"]
+
+    def validate(self, a):
+        if a.get("default_amount") is not None and a["default_amount"] < 0:
+            raise serializers.ValidationError({"default_amount": "Cannot be negative."})
+        if a.get("calc") == "percent_basic" and (a.get("default_amount") or 0) > 100:
+            raise serializers.ValidationError({"default_amount": "A percent cannot be more than 100."})
+        if a.get("kind") == "deduction":
+            a["pension_applies"] = False
+        return a

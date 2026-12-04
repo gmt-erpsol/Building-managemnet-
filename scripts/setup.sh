@@ -17,6 +17,7 @@ python -m pip install --quiet -r requirements.txt
 # migrations are committed to git; this only creates new ones if you changed a model
 python manage.py makemigrations --noinput
 python manage.py migrate --noinput
+python manage.py seed_demo_hr || true      # sample HR records for demo companies only
 python manage.py check
 
 echo "== Frontend =="

@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useApp } from "../auth";
 import { COLOR_FIELDS, Colors, DEFAULTS, Mode, PRESETS, contrast, diff, full, isHex, onColor } from "../appearance";
 import { Badge, Button, Card, act, toast } from "../ui";
+import { tr } from "../i18n";
 
 /** A miniature of the application drawn with the colours being edited, so both themes can be judged side by side before saving. */
 function MiniApp({ c }: { c: Colors }) {
@@ -15,7 +16,7 @@ function MiniApp({ c }: { c: Colors }) {
     <div aria-hidden style={{ background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9 }}>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ width: 96, padding: 8, color: c.side_text, background: `linear-gradient(180deg, ${c.side_bg}, color-mix(in srgb, ${c.side_bg} 84%, #000))`, borderRight: `1px solid color-mix(in srgb, ${c.side_text} 14%, transparent)` }}>
-          <div style={{ fontWeight: 700, letterSpacing: 1.2, marginBottom: 9, fontSize: 8.5 }}>TRIPLE VOX</div>
+          <div style={{ fontWeight: 700, letterSpacing: 1.2, marginBottom: 9, fontSize: 8.5 }}>{tr("TRIPLE VOX")}</div>
           {nav.map((n, i) => (
             <div key={n} style={{ display: "flex", alignItems: "center", gap: 5, padding: "4px 5px", borderRadius: 6, marginBottom: 2,
               background: i === 0 ? `color-mix(in srgb, ${c.side_active} 16%, transparent)` : "transparent", boxShadow: i === 0 ? `inset 0 0 0 1px color-mix(in srgb, ${c.side_active} 30%, transparent)` : "none", fontWeight: i === 0 ? 700 : 400 }}>
@@ -23,23 +24,23 @@ function MiniApp({ c }: { c: Colors }) {
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
           <div style={{ background: head, borderBottom: c.head_bg ? `1px solid ${line}` : "none", padding: "7px 10px", display: "flex", alignItems: "center", gap: 6 }}>
-            <b style={{ flex: 1, fontSize: 10 }}>Dashboard</b>
-            <span style={{ ...card, padding: "2px 18px 2px 6px", color: c.muted }}>Search</span>
+            <b style={{ flex: 1, fontSize: 10 }}>{tr("Dashboard")}</b>
+            <span style={{ ...card, padding: "2px 18px 2px 6px", color: c.muted }}>{tr("Search")}</span>
             <span style={{ width: 15, height: 15, borderRadius: 99, background: c.primary, display: "grid", placeItems: "center", color: onColor(c.primary), fontWeight: 700 }}>A</span>
           </div>
           <div style={{ flex: 1, padding: 9, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gridTemplateRows: "auto 1fr", gap: 6, minHeight: 0 }}>
             {[["Occupancy", "92%"], ["Collected", "1.2M"], ["Overdue", "84k"]].map(([a, b]) => (
-              <div key={a} style={card}><div style={{ color: c.muted }}>{a}</div><div style={{ fontSize: 14, fontWeight: 700 }}>{b}</div></div>))}
+              <div key={a} style={card}><div style={{ color: c.muted }}>{tr(a)}</div><div style={{ fontSize: 14, fontWeight: 700 }}>{tr(b)}</div></div>))}
             <div style={{ ...card, gridColumn: "span 2", display: "flex", alignItems: "flex-end", gap: 4 }}>
               {[40, 62, 50, 78, 66, 90, 74].map((h, i) => <span key={i} style={{ flex: 1, height: `${h}%`, borderRadius: 3, background: i % 3 === 2 ? c.accent : c.primary }} />)}</div>
             <div style={{ ...card, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-              <span style={{ color: c.muted }}>Next step</span>
-              <span style={{ background: c.primary, color: onColor(c.primary), borderRadius: 6, padding: "4px 6px", textAlign: "center", fontWeight: 600 }}>Receive payment</span></div>
+              <span style={{ color: c.muted }}>{tr("Next step")}</span>
+              <span style={{ background: c.primary, color: onColor(c.primary), borderRadius: 6, padding: "4px 6px", textAlign: "center", fontWeight: 600 }}>{tr("Receive payment")}</span></div>
           </div>
         </div>
       </div>
       <div style={{ background: foot, color: c.foot_text, borderTop: c.foot_bg ? `1px solid ${line}` : "none", padding: "4px 10px", display: "flex", justifyContent: "space-between" }}>
-        <span>© {new Date().getFullYear()}, Powered by TRIPLEVOX ENGINEERING PLC</span><span>TripleVox Engineering PLC</span></div>
+        <span>{tr("© {0}, Powered by TRIPLEVOX ENGINEERING PLC", new Date().getFullYear())}</span><span>{tr("TripleVox Engineering PLC")}</span></div>
     </div>);
 }
 
@@ -47,13 +48,13 @@ function ColorRow({ f, value, std, set, bg }: { f: { k: string; label: string; h
   const same = f.optional && !value;
   return (
     <div className="flex items-center gap-2 py-1.5">
-      <input type="color" value={isHex(value) ? value : bg} disabled={same} aria-label={f.label} onChange={(e) => set(e.target.value)}
+      <input type="color" value={isHex(value) ? value : bg} disabled={same} aria-label={tr(f.label)} onChange={(e) => set(e.target.value)}
         className="h-8 w-10 rounded-md border border-line bg-transparent cursor-pointer disabled:opacity-30 p-0.5" />
-      <div className="flex-1 min-w-0"><div className="text-sm leading-tight">{f.label}</div>{f.hint && <div className="text-[11px] text-muted leading-tight">{f.hint}</div>}</div>
+      <div className="flex-1 min-w-0"><div className="text-sm leading-tight">{tr(f.label)}</div>{f.hint && <div className="text-[11px] text-muted leading-tight">{tr(f.hint)}</div>}</div>
       {f.optional
-        ? <label className="flex items-center gap-1 text-[11px] text-muted whitespace-nowrap"><input type="checkbox" checked={!!same} onChange={(e) => set(e.target.checked ? "" : bg)} />same as page</label>
-        : <input value={value} onChange={(e) => set(e.target.value)} aria-label={`${f.label} code`} spellCheck={false} maxLength={7} className={`tv-input !w-24 !py-1 text-xs font-mono ${isHex(value) ? "" : "!border-danger"}`} />}
-      <button type="button" title="Back to the standard colour" aria-label={`Reset ${f.label}`} disabled={(value || "").toLowerCase() === (std || "").toLowerCase()} onClick={() => set(std)}
+        ? <label className="flex items-center gap-1 text-[11px] text-muted whitespace-nowrap"><input type="checkbox" checked={!!same} onChange={(e) => set(e.target.checked ? "" : bg)} />{tr("same as page")}</label>
+        : <input value={value} onChange={(e) => set(e.target.value)} aria-label={tr("{0} code", f.label)} spellCheck={false} maxLength={7} className={`tv-input !w-24 !py-1 text-xs font-mono ${isHex(value) ? "" : "!border-danger"}`} />}
+      <button type="button" title={tr("Back to the standard colour")} aria-label={tr("Reset {0}", f.label)} disabled={(value || "").toLowerCase() === (std || "").toLowerCase()} onClick={() => set(std)}
         className="h-7 w-7 grid place-items-center rounded-md text-muted hover:text-fg hover:bg-surface2 disabled:opacity-25"><RotateCcw size={13} /></button>
     </div>);
 }
@@ -63,8 +64,8 @@ function Checks({ c }: { c: Colors }) {
     ["Sidebar text", contrast(c.side_text, c.side_bg)], ["Active menu item on sidebar", contrast(c.side_active, c.side_bg)], ["Footer text", contrast(c.foot_text, c.foot_bg || c.bg)], ["Main colour on page", contrast(c.primary, c.bg)]];
   const bad = rows.filter(([n, r]) => r < (n === "Active menu item on sidebar" || n === "Main colour on page" ? 3 : 4.5));
   return bad.length
-    ? <div className="mt-2 text-xs text-warning" role="status">Hard to read: {bad.map(([n, r]) => `${n} (${r.toFixed(1)}:1)`).join(" · ")}. Aim for 4.5:1 for text.</div>
-    : <div className="mt-2 text-xs text-success flex items-center gap-1" role="status"><Check size={13} />Every text colour is easy to read.</div>;
+    ? <div className="mt-2 text-xs text-warning" role="status">{tr("Hard to read: {0}. Aim for 4.5:1 for text.", bad.map(([n, r]) => `${n} (${r.toFixed(1)}:1)`).join(" · "))}</div>
+    : <div className="mt-2 text-xs text-success flex items-center gap-1" role="status"><Check size={13} />{tr("Every text colour is easy to read.")}</div>;
 }
 
 export function AppearanceEditor() {
@@ -103,14 +104,14 @@ export function AppearanceEditor() {
     setBusy(true);
     await act(async () => {
       await api("/platform/appearance/save/", { method: "PUT", body: { company: isCompany ? Number(scope) : null, preset, light: store("light", draft.light), dark: store("dark", draft.dark) } });
-      await refresh(); toast(`Appearance saved for ${label}.`, "success");
+      await refresh(); toast(tr("Appearance saved for {0}.", label), "success");
     });
     setBusy(false);
   };
   const reset = async () => {
-    if (!window.confirm(isCompany ? `Remove the own look of ${label}? It will follow the look of all companies again.` : "Put the standard colours back for all companies?")) return;
+    if (!window.confirm(isCompany ? tr("Remove the own look of {0}? It will follow the look of all companies again.", label) : tr("Put the standard colours back for all companies?"))) return;
     setBusy(true);
-    await act(async () => { await api(`/platform/appearance/save/${isCompany ? `?company=${scope}` : ""}`, { method: "DELETE" }); await refresh(); toast(isCompany ? "This company follows the common look again." : "Standard colours restored.", "success"); });
+    await act(async () => { await api(`/platform/appearance/save/${isCompany ? `?company=${scope}` : ""}`, { method: "DELETE" }); await refresh(); toast(isCompany ? tr("This company follows the common look again.") : tr("Standard colours restored."), "success"); });
     setBusy(false);
   };
   const download = () => {
@@ -119,26 +120,26 @@ export function AppearanceEditor() {
   };
   const upload = (f?: File | null) => {
     if (!f) return;
-    f.text().then((t) => { try { const j = JSON.parse(t); setDraft({ light: full("light", { ...(isCompany ? common?.light : {}), ...(j.light || {}) }), dark: full("dark", { ...(isCompany ? common?.dark : {}), ...(j.dark || {}) }) }); setPreset(j.preset || "Custom"); toast("File loaded. Check the preview, then save.", "success"); } catch { toast("This file is not a valid appearance file.", "error"); } });
+    f.text().then((t) => { try { const j = JSON.parse(t); setDraft({ light: full("light", { ...(isCompany ? common?.light : {}), ...(j.light || {}) }), dark: full("dark", { ...(isCompany ? common?.dark : {}), ...(j.dark || {}) }) }); setPreset(j.preset || "Custom"); toast(tr("File loaded. Check the preview, then save."), "success"); } catch { toast(tr("This file is not a valid appearance file."), "error"); } });
   };
   return (
     <div className="space-y-4">
-      <div className="text-sm text-muted max-w-3xl">Choose how the application looks. Pick <b>All companies</b> for the common look, or one company to give it its <b>own look</b> (only the colours you change are stored for it; everything else follows the common look). Light and dark are designed separately; each person still picks light or dark with the theme switch. Nothing changes until you press Save. Every saved look is also kept as a small file you can download and load again.</div>
+      <div className="text-sm text-muted max-w-3xl">{tr("Choose how the application looks. Pick")}{" "}<b>{tr("All companies")}</b>{" "}{tr("for the common look, or one company to give it its")}{" "}<b>{tr("own look")}</b>{" "}{tr("(only the colours you change are stored for it; everything else follows the common look). Light and dark are designed separately; each person still picks light or dark with the theme switch. Nothing changes until you press Save. Every saved look is also kept as a small file you can download and load again.")}</div>
 
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm font-semibold">Apply changes to</label>
+          <label className="text-sm font-semibold">{tr("Apply changes to")}</label>
           <select value={scope} onChange={(e) => setScope(e.target.value)} className="rounded-lg bg-surface2 border border-line px-3 py-1.5 text-sm">
-            <option value="all">All companies (common look)</option>
-            {companies.map((c) => <option key={c.id} value={String(c.id)}>{c.name}{c.own_look ? " · has its own look" : ""}</option>)}</select>
-          {isCompany && <Badge tone={own ? "blue" : "gray"}>{own ? `Own look: ${own.preset || "Custom"}` : "Follows the common look"}</Badge>}
-          <div className="ml-auto flex gap-2"><Button variant="ghost" onClick={download}>Download as file</Button>
-            <label className="inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-sm cursor-pointer hover:border-primary">Load from file<input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label></div>
+            <option value="all">{tr("All companies (common look)")}</option>
+            {companies.map((c) => <option key={c.id} value={String(c.id)}>{tr(c.name)}{c.own_look ? tr(" · has its own look") : ""}</option>)}</select>
+          {isCompany && <Badge tone={own ? "blue" : "gray"}>{own ? tr("Own look: {0}", own.preset || "Custom") : tr("Follows the common look")}</Badge>}
+          <div className="ml-auto flex gap-2"><Button variant="ghost" onClick={download}>{tr("Download as file")}</Button>
+            <label className="inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-sm cursor-pointer hover:border-primary">{tr("Load from file")}<input type="file" accept="application/json,.json" className="hidden" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label></div>
         </div>
       </Card>
 
       <Card className="p-4">
-        <div className="text-sm font-semibold mb-2">Ready-made looks</div>
+        <div className="text-sm font-semibold mb-2">{tr("Ready-made looks")}</div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {PRESETS.map((p) => {
             const l = full("light", p.light), d = full("dark", p.dark); const on = preset === p.name;
@@ -146,8 +147,8 @@ export function AppearanceEditor() {
               className={`text-left rounded-xl border p-2.5 transition hover:border-primary ${on ? "border-primary ring-2 ring-primary/30" : "border-line"}`}>
               <div className="flex h-7 rounded-md overflow-hidden mb-2 border border-line">
                 {[l.side_bg, l.bg, l.primary, l.accent, d.bg, d.side_bg].map((x, i) => <span key={i} className="flex-1" style={{ background: x }} />)}</div>
-              <div className="text-sm font-medium flex items-center gap-1">{p.name}{on && <Check size={13} className="text-primary" />}</div>
-              <div className="text-[11px] text-muted">{p.note}</div></button>);
+              <div className="text-sm font-medium flex items-center gap-1">{tr(p.name)}{on && <Check size={13} className="text-primary" />}</div>
+              <div className="text-[11px] text-muted">{tr(p.note)}</div></button>);
           })}
         </div>
       </Card>
@@ -155,23 +156,23 @@ export function AppearanceEditor() {
       <div className="grid gap-4 xl:grid-cols-2">
         {(["light", "dark"] as Mode[]).map((m) => (
           <Card key={m} className="p-4">
-            <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 font-semibold">{m === "light" ? <Sun size={16} /> : <Moon size={16} />}{m === "light" ? "Light theme" : "Dark theme"}</div>
-              <Badge tone="gray">{Object.keys(store(m, draft[m])).length} changed</Badge></div>
+            <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 font-semibold">{m === "light" ? <Sun size={16} /> : <Moon size={16} />}{m === "light" ? tr("Light theme") : tr("Dark theme")}</div>
+              <Badge tone="gray">{tr("{0} changed", tr(Object.keys(store(m, draft[m])).length))}</Badge></div>
             <MiniApp c={draft[m]} />
             <Checks c={draft[m]} />
             <div className="mt-3 grid gap-x-6 md:grid-cols-2">
               {COLOR_FIELDS.map((g) => (
-                <div key={g.group} className="mb-2"><div className="section-title mb-1">{g.group}</div>
+                <div key={g.group} className="mb-2"><div className="section-title mb-1">{tr(g.group)}</div>
                   {g.items.map((f) => <ColorRow key={f.k} f={f} value={draft[m][f.k] ?? ""} std={(isCompany ? baseOf(m) : DEFAULTS[m])[f.k]} bg={draft[m].bg} set={(v) => edit(m, f.k, v)} />)}</div>))}
             </div>
           </Card>))}
       </div>
 
       <div className="sticky bottom-0 -mx-1 px-1 py-3 flex flex-wrap items-center gap-2 bg-[color-mix(in_srgb,var(--c-bg)_92%,transparent)] backdrop-blur">
-        <Button onClick={save} disabled={busy || !dirty || bad}>Save for {isCompany ? label : "all companies"}</Button>
-        <Button variant="ghost" onClick={() => { setDraft(start()); setPreset(own?.preset || "Custom"); }} disabled={!dirty}>Discard changes</Button>
-        <Button variant="danger" onClick={reset} disabled={busy || !own}>{isCompany ? "Remove this company's own look" : "Restore standard colours"}</Button>
-        <span className="text-xs text-muted">{bad ? "A colour code is not valid (use six digits such as #1a2b3c)." : dirty ? "You have unsaved changes." : own ? `Saved look: ${own.preset || "Custom"}` : isCompany ? "This company follows the common look." : "Standard colours are in use."}</span>
+        <Button onClick={save} disabled={busy || !dirty || bad}>{tr("Save for {0}", isCompany ? label : tr("all companies"))}</Button>
+        <Button variant="ghost" onClick={() => { setDraft(start()); setPreset(own?.preset || "Custom"); }} disabled={!dirty}>{tr("Discard changes")}</Button>
+        <Button variant="danger" onClick={reset} disabled={busy || !own}>{isCompany ? tr("Remove this company's own look") : tr("Restore standard colours")}</Button>
+        <span className="text-xs text-muted">{bad ? tr("A colour code is not valid (use six digits such as #1a2b3c).") : dirty ? tr("You have unsaved changes.") : own ? tr("Saved look: {0}", own.preset || "Custom") : isCompany ? tr("This company follows the common look.") : tr("Standard colours are in use.")}</span>
       </div>
     </div>);
 }

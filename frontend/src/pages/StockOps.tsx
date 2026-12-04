@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Tabs, Td, fmtDate, pretty, today, useLoad } from "../ui";
+import { tr } from "../i18n";
 
 const money = (v: any) => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 type Op = { kind: string; item?: any; po?: any };
@@ -43,7 +44,7 @@ export default function StockOps() {
       { k: "project", label: t("stock.project"), type: "select", options: (projects.data || []).map((p: any) => [String(p.id), `${p.code} ${p.name}`]) },
       { k: "cost_center", label: t("setup.costCenters"), type: "select", options: (costCenters.data || []).map((c: any) => [String(c.id), `${c.code} ${c.name}`]) }, { k: "qty", label: t("stock.qty"), type: "number", step: "0.001", required: true }, ...common()]}
       onSubmit={(v) => post(`/procurement/items/${it.id}/issue/`, { ...v, qty: n(v.qty), project: n(v.project), cost_center: n(v.cost_center), purpose: v.project ? "construction" : v.purpose })} />;
-    if (op.kind === "landed") return <FormModal title={`${t("stock.landed")} — ${op.po.number}`} onClose={close} fields={[{ k: "grn", label: t("stock.grn"), type: "select", required: true, options: (op.po.receipts || []).map((g: any) => [String(g.id), g.number]) }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true }, { k: "description", label: t("common.description"), hint: "Freight, duty, handling…" }, { k: "date", label: t("common.date"), type: "date", def: today() }]}
+    if (op.kind === "landed") return <FormModal title={`${t("stock.landed")} — ${op.po.number}`} onClose={close} fields={[{ k: "grn", label: t("stock.grn"), type: "select", required: true, options: (op.po.receipts || []).map((g: any) => [String(g.id), g.number]) }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true }, { k: "description", label: t("common.description"), hint: tr("Freight, duty, handling…") }, { k: "date", label: t("common.date"), type: "date", def: today() }]}
       onSubmit={(v) => post("/procurement/orders/landed-cost/", { ...v, grn: n(v.grn), amount: n(v.amount) })} />;
     if (op.kind === "poreturn") return <FormModal title={`${t("stock.poReturn")} — ${op.po.number}`} onClose={close} fields={[wh(), ...op.po.lines.filter((l: any) => Number(l.received_qty) > 0).map((l: any) => ({ k: `q${l.id}`, label: `${l.description} (received ${l.received_qty})`, type: "number" as const, step: "0.001" })), ...common()]}
       onSubmit={(v) => post(`/procurement/orders/${op.po.id}/return/`, { warehouse: n(v.warehouse), date: v.date, reason: v.reason, lines: op.po.lines.filter((l: any) => Number(v[`q${l.id}`]) > 0).map((l: any) => ({ line: l.id, qty: Number(v[`q${l.id}`]) })) })} />;
@@ -59,16 +60,16 @@ export default function StockOps() {
     <Tabs value={tab} onChange={setTab} tabs={[["items", t("stock.items")], ["wh", t("stock.byWarehouse")], ["po", t("stock.purchases")], ["adv", t("stock.advances")]]} />
     <ErrorBox msg={items.error || whs.error} />
     {tab === "items" && <Card><Table head={[t("common.code"), t("common.name"), t("stock.onHand"), t("stock.value"), ""]}>
-      {items.data?.map((i: any) => <tr key={i.id}><Td className="num">{i.code}</Td><Td className="font-medium">{i.name}</Td><Td right>{i.qty_on_hand} {i.uom}</Td><Td right>{money(i.stock_value)}</Td>
+      {items.data?.map((i: any) => <tr key={i.id}><Td className="num">{tr(i.code)}</Td><Td className="font-medium">{tr(i.name)}</Td><Td right>{tr(i.qty_on_hand)} {tr(i.uom)}</Td><Td right>{money(i.stock_value)}</Td>
         <Td right><div className="flex gap-1 justify-end flex-wrap">{["issue", "transfer", "adjust", "writeoff", "return"].map((k) => <Button key={k} small variant="ghost" onClick={() => setOp({ kind: k, item: i })}>{t(`stock.${k}`)}</Button>)}</div></Td></tr>)}</Table></Card>}
     {tab === "wh" && <Card><Table head={[t("stock.warehouse"), t("common.code"), t("common.name"), t("stock.onHand"), t("stock.value")]}>
-      {(byWh.data?.rows || []).map((r: any, k: number) => <tr key={k}><Td>{r.warehouse}</Td><Td className="num">{r.code}</Td><Td>{r.item}</Td><Td right>{r.qty}</Td><Td right>{money(r.value)}</Td></tr>)}</Table></Card>}
+      {(byWh.data?.rows || []).map((r: any, k: number) => <tr key={k}><Td>{tr(r.warehouse)}</Td><Td className="num">{tr(r.code)}</Td><Td>{tr(r.item)}</Td><Td right>{tr(r.qty)}</Td><Td right>{money(r.value)}</Td></tr>)}</Table></Card>}
     {tab === "po" && <Card><Table head={[t("stock.po"), t("stock.supplier"), t("common.status"), t("stock.received"), ""]}>
-      {pos.data?.map((p: any) => <tr key={p.id}><Td className="num">{p.number}</Td><Td>{p.supplier_name}</Td><Td><Badge>{pretty(p.status)}</Badge></Td><Td right>{money(p.received_value)}</Td>
+      {pos.data?.map((p: any) => <tr key={p.id}><Td className="num">{tr(p.number)}</Td><Td>{tr(p.supplier_name)}</Td><Td><Badge>{pretty(p.status)}</Badge></Td><Td right>{money(p.received_value)}</Td>
         <Td right><div className="flex gap-1 justify-end"><Button small variant="ghost" onClick={() => setOp({ kind: "landed", po: p })}>{t("stock.landed")}</Button><Button small variant="ghost" onClick={() => setOp({ kind: "poreturn", po: p })}>{t("stock.poReturn")}</Button></div></Td></tr>)}</Table></Card>}
     {tab === "adv" && <><div className="mb-3"><Button onClick={() => setOp({ kind: "advance" })}>{t("stock.newAdvance")}</Button></div>
       <Card><Table head={[t("common.reference"), t("stock.supplier"), t("common.date"), t("common.amount"), t("stock.applied"), t("stock.balance"), ""]}>
-        {advances.data?.map((a: any) => <tr key={a.id}><Td className="num">{a.number}</Td><Td>{a.supplier_name}</Td><Td>{fmtDate(a.date)}</Td><Td right>{money(a.amount)}</Td><Td right>{money(a.applied)}</Td><Td right>{money(a.balance)}</Td>
+        {advances.data?.map((a: any) => <tr key={a.id}><Td className="num">{tr(a.number)}</Td><Td>{tr(a.supplier_name)}</Td><Td>{fmtDate(a.date)}</Td><Td right>{money(a.amount)}</Td><Td right>{money(a.applied)}</Td><Td right>{money(a.balance)}</Td>
           <Td right>{Number(a.balance) > 0 && <Button small variant="ghost" onClick={() => setOp({ kind: "applyadv", item: a })}>{t("stock.applyAdvance")}</Button>}</Td></tr>)}</Table></Card></>}
     {form()}
   </div>);

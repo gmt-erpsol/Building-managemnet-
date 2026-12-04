@@ -13,7 +13,7 @@ from apps.core.permissions import ModuleLicensed, OrgRolePermission
 
 from . import serializers as s
 from . import services
-from .models import AttendanceRecord, Department, Employee, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
+from .models import AttendanceRecord, Department, Employee, EmployeeComponent, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
 
 HR = (Role.HR_MANAGER,)
 PAY = (Role.FINANCE_MANAGER, Role.ACCOUNTANT)
@@ -59,10 +59,36 @@ class EmployeeViewSet(_Hr):
         with transaction.atomic():
             no = (serializer.validated_data.get("employee_no") or "").strip() or services.next_employee_no(self.request.user.organization)
             obj = serializer.save(organization=self.request.user.organization, employee_no=no)
+            services.save_employee_components(obj, self.request.data.get("components"))
+            services.give_defaults_to_employee(obj)
         record_audit(self.request.user, "create", obj)
+
+    def perform_update(self, serializer):
+        from django.db import transaction
+        with transaction.atomic():
+            obj = serializer.save()
+            services.save_employee_components(obj, self.request.data.get("components"))
+        record_audit(self.request.user, "update", obj)
 
     def perform_destroy(self, instance):
         raise DomainError("Employees are never deleted. Set the status to ‘Left the company’ and enter the end date.")
+
+
+class PayComponentViewSet(_Hr):
+    """The company's own salary components. HR and finance define them; every active one is added to the employee record and to each payroll."""
+    queryset = PayComponent.objects.all()
+    serializer_class = s.PayComponentSerializer
+    write_roles = HR + PAY
+
+    def perform_create(self, serializer):
+        obj = serializer.save(organization=self.request.user.organization)
+        services.give_component_to_everyone(obj)
+        record_audit(self.request.user, "create", obj)
+
+    def perform_destroy(self, instance):
+        if services.component_used_in_payroll(instance):
+            raise DomainError("This component was used in a payroll. Switch it off instead of deleting it: past payrolls keep their figures.")
+        super().perform_destroy(instance)
 
 
 class LeaveViewSet(_Hr):

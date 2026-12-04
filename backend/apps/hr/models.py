@@ -177,7 +177,49 @@ class PayrollLine(OrgScopedModel):
     employee_pension = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     employer_pension = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     net_pay = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    component_earnings = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Extra earnings from the company's pay components")
+    component_deductions = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Extra deductions from the company's pay components")
+    components = models.JSONField(default=list, blank=True, help_text="Each pay component applied to this line: name, kind, taxable and amount")
 
     class Meta:
         ordering = ["employee_no"]
         constraints = [models.UniqueConstraint(fields=["run", "employee"], name="one_line_per_employee")]
+
+
+class PayComponent(OrgScopedModel):
+    """An extra salary component the company defines (earning or deduction). Every active component appears on the employee record and
+    is applied automatically in every monthly payroll."""
+    class Kind(models.TextChoices):
+        EARNING = "earning", "Earning (added to pay)"
+        DEDUCTION = "deduction", "Deduction (taken from pay)"
+
+    class Calc(models.TextChoices):
+        FIXED = "fixed", "Fixed amount per month"
+        PERCENT = "percent_basic", "Percent of basic salary"
+
+    name = models.CharField(max_length=80)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.EARNING)
+    calc = models.CharField(max_length=14, choices=Calc.choices, default=Calc.FIXED)
+    taxable = models.BooleanField(default=True, help_text="Earning: subject to income tax. Deduction: taken off before income tax is worked out.")
+    pension_applies = models.BooleanField(default=False, help_text="Earning only: counts in the pay that pension is calculated on")
+    default_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0, help_text="Given to every current employee when the component is created")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["kind", "name"]
+        constraints = [models.UniqueConstraint(fields=["organization", "name"], name="uniq_pay_component_name"),
+                       models.CheckConstraint(condition=Q(default_amount__gte=0), name="pay_component_default_nonneg")]
+
+    def __str__(self):
+        return self.name
+
+
+class EmployeeComponent(OrgScopedModel):
+    """The amount (or percent of basic) of one pay component for one employee."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="components")
+    component = models.ForeignKey(PayComponent, on_delete=models.CASCADE, related_name="employee_values")
+    amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["employee", "component"], name="one_value_per_employee_component"),
+                       models.CheckConstraint(condition=Q(amount__gte=0), name="employee_component_nonneg")]

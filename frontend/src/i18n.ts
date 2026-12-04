@@ -277,4 +277,88 @@ import { extra } from "./i18n_extra";
 Object.assign(en, extra("en")); Object.assign(am, extra("am")); Object.assign(om, extra("om")); Object.assign(ti, extra("ti")); Object.assign(so, extra("so"));
 
 const DICT: Record<string, Record<string, string>> = { en, am, om, ti, so };
-export const translate = (lang: string, key: string) => DICT[lang]?.[key] ?? en[key] ?? key;
+
+// ---------------------------------------------------------------------------------------------------------
+// Sentence dictionary. The ENGLISH TEXT ITSELF is the key (with {0}, {1}… for the parts that change), so every
+// screen can be translated without inventing key names: tr("Delete {0}?", name).
+// One file per language in ./lang is loaded on demand; a missing entry falls back to English (never to a blank).
+// ---------------------------------------------------------------------------------------------------------
+type Dict = Record<string, string>;
+const STR: Record<string, Dict> = {};
+let CUR = "en";
+const listeners = new Set<() => void>();
+const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+
+export function currentLang() { return CUR; }
+export function onLangLoaded(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+/** Switch the active language and load its sentence file. Resolves when the texts are ready. */
+export async function activateLang(lang: string) {
+  CUR = lang;
+  if (lang !== "en" && !STR[lang]) {
+    try { STR[lang] = (await import(`./lang/${lang}.ts`)).default as Dict; } catch { STR[lang] = {}; }
+    compiled.delete(lang); reverse.delete(lang);
+  }
+  if (CUR === lang) listeners.forEach((f) => f());
+}
+
+const fill = (s: string, args: any[]) => (args.length ? s.replace(/\{(\d+)\}/g, (m, i) => {
+  const v = args[+i];
+  if (v === undefined || v === null) return m;
+  if (typeof v === "string" && CUR !== "en") return STR[CUR]?.[v] ?? v;         // parts such as a status word are translated too
+  return String(v);
+}) : s);
+
+/** Translate English UI text. Extra arguments replace {0}, {1}… (their order may differ between languages). */
+export function tr(s: any, ...args: any[]): any {
+  if (typeof s !== "string" || !s) return s;
+  const d = CUR === "en" ? null : STR[CUR];
+  const hit = d && (d[s] ?? d[norm(s)] ?? (/^[a-z][a-z_ ]*$/.test(s) ? d[s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())] : undefined));   // "in_progress" finds "In progress"
+  return fill(hit ?? s, args);
+}
+
+const reverse = new Map<string, Map<string, string>>();
+/** The English source of a label that is already translated (used to recognise a button's meaning in any language). */
+export function srcOf(s: string): string {
+  if (CUR === "en" || !s) return s;
+  let m = reverse.get(CUR);
+  if (!m) { m = new Map(); for (const [k, v] of Object.entries(STR[CUR] || {})) if (!/\{\d+\}/.test(k) && !m.has(v)) m.set(v, k); reverse.set(CUR, m); }
+  return m.get(s) ?? s;
+}
+
+type Tpl = { re: RegExp; out: string };
+const compiled = new Map<string, Tpl[]>();
+function templates(lang: string): Tpl[] {
+  let c = compiled.get(lang);
+  if (c) return c;
+  c = [];
+  const d = STR[lang] || {};
+  for (const k of Object.keys(d)) {
+    if (!/\{\d+\}/.test(k)) continue;
+    const re = new RegExp("^" + k.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\d+\}/g, "(.+?)") + "$", "s");
+    c.push({ re, out: d[k] });
+  }
+  c.sort((a, b) => b.re.source.length - a.re.source.length);   // most specific first
+  compiled.set(lang, c);
+  return c;
+}
+
+/** Translate a message that arrives already built (server errors, exception text): exact sentence first, then sentence patterns with {0}. */
+export function trMsg(msg: string): string {
+  if (typeof msg !== "string" || !msg || CUR === "en") return msg;
+  const d = STR[CUR] || {};
+  const hit = d[msg] ?? d[norm(msg)];
+  if (hit && !/\{\d+\}/.test(hit)) return hit;
+  for (const t of templates(CUR)) {
+    const m = t.re.exec(msg);
+    if (m) return t.out.replace(/\{(\d+)\}/g, (_x, i) => { const a = m[+i + 1] ?? ""; return d[a] ?? a; });
+  }
+  return msg;
+}
+
+/** Old-style keys (t("nav.units")): the reviewed sentence dictionary wins, the older per-key drafts are the fallback, then English. */
+export const translate = (lang: string, key: string) => {
+  const en_ = en[key];
+  if (lang !== "en" && en_ !== undefined) { const h = STR[lang]?.[en_]; if (h) return h; }
+  return DICT[lang]?.[key] ?? en_ ?? key;
+};

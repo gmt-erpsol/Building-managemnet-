@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Input, Modal, PageHeader, Select, Stat, Table, Tabs, Td, act, fmtDate, pretty, today, toast, useLoad } from "../ui";
+import { tr } from "../i18n";
 
 const STATUS: any = { draft: "gray", pending: "amber", active: "green", rejected: "red", retired: "gray" };
 
@@ -29,7 +30,7 @@ function Checklist({ go }: { go: (k: string) => void }) {
   const { t } = useApp();
   const { data, error } = useLoad(() => api("/accounting/setup-status/"), []);
   if (!data) return <ErrorBox msg={error} />;
-  const ok = (b: boolean) => <Badge tone={b ? "green" : "red"}>{b ? "OK" : t("setup.todo")}</Badge>;
+  const ok = (b: boolean) => <Badge tone={b ? "green" : "red"}>{b ? tr("OK") : t("setup.todo")}</Badge>;
   return (<div className="space-y-4">
     <div className="grid gap-3 sm:grid-cols-4">
       <Stat label={t("setup.accounts")} value={String(data.accounts)} /><Stat label={t("setup.activeRules")} value={String(data.active_rules)} />
@@ -38,9 +39,9 @@ function Checklist({ go }: { go: (k: string) => void }) {
       {([["1", t("setup.stepChart"), data.accounts > 0, "chart"], ["2", t("setup.stepYear"), data.fiscal_years > 0, "periods"], ["3", t("setup.stepDefaults"), !data.missing_default_accounts.length, "accounts"],
         ["4", t("setup.stepCc"), data.cost_centers > 0, "cc"], ["5", t("setup.stepTax"), data.tax_rates > 0, "tax"], ["6", t("setup.stepRules"), data.active_rules > 0 && !data.invalid_rules.length, "rules"],
         ["7", t("setup.stepCodes"), data.cost_codes > 0, "codes"], ["8", t("setup.stepTin"), !!data.settings.tin, "settings"]] as [string, string, boolean, string][]).map(([n, label, done, tabKey]) => (
-        <div key={n} className="flex items-center justify-between gap-2"><span>{n}. {label}</span><span className="flex items-center gap-2">{ok(done)}<Button small variant="ghost" onClick={() => go(tabKey)}>{t("setup.open")}</Button></span></div>))}
+        <div key={n} className="flex items-center justify-between gap-2"><span>{n}. {tr(label)}</span><span className="flex items-center gap-2">{ok(done)}<Button small variant="ghost" onClick={() => go(tabKey)}>{t("setup.open")}</Button></span></div>))}
       {data.missing_default_accounts.length > 0 && <div className="text-red-600">{t("setup.missing")}: {data.missing_default_accounts.join(", ")} <Button small variant="ghost" onClick={() => go("accounts")}>{t("setup.fix")}</Button></div>}
-      {data.invalid_rules.map((r: any) => <div key={r.id} className="text-red-600">{r.name}: {r.errors.join(" ")}</div>)}
+      {data.invalid_rules.map((r: any) => <div key={r.id} className="text-red-600">{tr(r.name)}: {r.errors.join(" ")}</div>)}
     </div></Card></div>);
 }
 
@@ -53,11 +54,11 @@ function Defaults() {
     <p className="text-xs text-muted mb-2">{t("setup.defaultsHint")}</p>
     <p className="text-xs text-muted mb-2">{t("setup.methodHint")}</p>
     <div className="mb-3"><Button onClick={() => setAdd(true)}>{t("setup.newKey")}</Button></div>
-    {add && <FormModal title={t("setup.newKey")} onClose={() => setAdd(false)} fields={[{ k: "key", label: t("setup.key"), required: true, hint: "e.g. method_telebirr, method_cheque" },
+    {add && <FormModal title={t("setup.newKey")} onClose={() => setAdd(false)} fields={[{ k: "key", label: t("setup.key"), required: true, hint: tr("e.g. method_telebirr, method_cheque") },
       { k: "account", label: t("setup.account"), type: "select", required: true, options: data!.accts.filter((a: any) => a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) }]}
       onSubmit={async (v) => { await api("/accounting/mappings/", { method: "POST", body: { key: v.key.trim(), account: Number(v.account) } }); reload(); }} />}
     <Card><Table head={[t("setup.key"), t("setup.account"), ""]}>
-      {data?.maps.map((m: any) => (<tr key={m.id}><Td className="font-medium">{pretty(m.key)}</Td><Td>{m.account_code} {m.account_name}</Td>
+      {data?.maps.map((m: any) => (<tr key={m.id}><Td className="font-medium">{pretty(m.key)}</Td><Td>{tr(m.account_code)} {tr(m.account_name)}</Td>
         <Td right><Button small variant="ghost" onClick={() => setEdit(m)}>{t("common.edit")}</Button></Td></tr>))}</Table></Card>
     {edit && <FormModal title={pretty(edit.key)} initial={{ account: edit.account }} onClose={() => setEdit(null)}
       fields={[{ k: "account", label: t("setup.account"), type: "select", required: true, options: data!.accts.filter((a: any) => a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) }]}
@@ -75,11 +76,11 @@ function Rules() {
   const events = Array.from(new Set((data || []).map((r: any) => r.event))).sort() as string[];
   const doAct = (r: any, a: string) => act(() => api(`/accounting/rules/${r.id}/${a}/`, { method: "POST", body: {} }).then(() => toast(a, "success")), reload);
   return (<div><ErrorBox msg={error} />
-    <div className="flex gap-2 mb-3 items-end"><div className="w-64"><Select label={t("setup.event")} value={ev} onChange={(e: any) => setEv(e.target.value)}><option value="">{t("common.all")}</option>{events.map((e) => <option key={e}>{e}</option>)}</Select></div>
+    <div className="flex gap-2 mb-3 items-end"><div className="w-64"><Select label={t("setup.event")} value={ev} onChange={(e: any) => setEv(e.target.value)}><option value="">{t("common.all")}</option>{events.map((e) => <option key={e}>{tr(e)}</option>)}</Select></div>
       <Button onClick={() => setForm({})}>{t("setup.newRule")}</Button></div>
     <Card><Table head={[t("setup.event"), t("common.name"), t("setup.conditions"), "P", "v", t("setup.effective"), t("common.status"), ""]}>
-      {rows.map((r: any) => (<tr key={r.id}><Td className="num">{r.event}</Td><Td className="font-medium">{r.name}</Td>
-        <Td className="text-xs">{Object.entries(r.conditions || {}).map(([k, v]) => `${k}=${v}`).join(", ") || "—"}</Td><Td>{r.priority}</Td><Td>{r.version}</Td>
+      {rows.map((r: any) => (<tr key={r.id}><Td className="num">{tr(r.event)}</Td><Td className="font-medium">{tr(r.name)}</Td>
+        <Td className="text-xs">{Object.entries(r.conditions || {}).map(([k, v]) => `${k}=${v}`).join(", ") || "—"}</Td><Td>{tr(r.priority)}</Td><Td>{tr(r.version)}</Td>
         <Td className="text-xs">{r.effective_from ? fmtDate(r.effective_from) : "—"}{r.effective_to ? ` → ${fmtDate(r.effective_to)}` : ""}</Td>
         <Td><Badge tone={STATUS[r.status]}>{pretty(r.status)}</Badge></Td>
         <Td right><div className="flex gap-1 justify-end flex-wrap">
@@ -106,11 +107,11 @@ function RuleView({ rule, onClose }: { rule: any; onClose: () => void }) {
   };
   return (<Modal title={`${rule.name} (v${rule.version})`} onClose={onClose} wide>
     <Table head={[t("setup.side"), t("setup.role"), t("setup.account")]}>
-      {rule.lines.map((l: any) => <tr key={l.id}><Td>{pretty(l.side)}</Td><Td>{pretty(l.role)}</Td><Td>{l.account_code ? `${l.account_code} ${l.account_name}` : l.account_key ? `${pretty(l.account_key)} (default)` : t("setup.fromTransaction")}</Td></tr>)}</Table>
+      {rule.lines.map((l: any) => <tr key={l.id}><Td>{pretty(l.side)}</Td><Td>{pretty(l.role)}</Td><Td>{l.account_code ? `${l.account_code} ${l.account_name}` : l.account_key ? tr("{0} (default)", pretty(l.account_key)) : t("setup.fromTransaction")}</Td></tr>)}</Table>
     <div className="flex items-end gap-2 mt-3"><div className="w-40"><Input label={t("setup.simAmount")} type="number" value={amount} onChange={(e: any) => setAmount(e.target.value)} /></div><Button onClick={run}>{t("setup.simulate")}</Button></div>
     <ErrorBox msg={err} />
     {res && <div className="mt-3 text-sm">{res.ok ? <Table head={[t("setup.side"), t("setup.account"), t("common.amount")]}>
-      {res.lines.map((l: any, i: number) => <tr key={i}><Td>{pretty(l.side)}</Td><Td>{l.code} {l.name}</Td><Td className="num">{l.amount}</Td></tr>)}</Table> : <ErrorBox msg={(res.errors || []).join(" ")} />}
+      {res.lines.map((l: any, i: number) => <tr key={i}><Td>{pretty(l.side)}</Td><Td>{tr(l.code)} {tr(l.name)}</Td><Td className="num">{tr(l.amount)}</Td></tr>)}</Table> : <ErrorBox msg={(res.errors || []).join(" ")} />}
       <div className="text-xs text-muted mt-1">{t("setup.simNote")}</div></div>}
   </Modal>);
 }
@@ -136,18 +137,18 @@ function RuleForm({ onClose, onSaved }: { onClose: () => void; onSaved: () => vo
   };
   return (<Modal title={t("setup.newRule")} onClose={onClose} wide>
     <div className="grid gap-3 sm:grid-cols-3">
-      <Select label={t("setup.event")} value={event} onChange={(x: any) => setEvent(x.target.value)}><option value="">—</option>{data?.ev.events.map((x: any) => <option key={x.key} value={x.key}>{x.module}: {x.label}</option>)}</Select>
+      <Select label={t("setup.event")} value={event} onChange={(x: any) => setEvent(x.target.value)}><option value="">—</option>{data?.ev.events.map((x: any) => <option key={x.key} value={x.key}>{tr(x.module)}: {tr(x.label)}</option>)}</Select>
       <Input label={t("common.name")} value={name} onChange={(x: any) => setName(x.target.value)} />
       <Input label={t("setup.priority")} type="number" value={priority} onChange={(x: any) => setPriority(x.target.value)} />
     </div>
     <div className="mt-3 text-xs text-muted">{t("setup.conditionsHint")}</div>
     <div className="grid gap-2 sm:grid-cols-4 mt-1">{(data?.ev.condition_keys || []).map((k: string) => <Input key={k} label={pretty(k)} value={cond[k] || ""} onChange={(x: any) => setCond({ ...cond, [k]: x.target.value })} />)}</div>
     <div className="mt-3 space-y-2">{lines.map((l, i) => (<div key={i} className="grid gap-2 sm:grid-cols-4 items-end">
-      <Select label={t("setup.side")} value={l.side} onChange={(x: any) => setLine(i, { side: x.target.value })}><option value="debit">Debit</option><option value="credit">Credit</option></Select>
+      <Select label={t("setup.side")} value={l.side} onChange={(x: any) => setLine(i, { side: x.target.value })}><option value="debit">{tr("Debit")}</option><option value="credit">{tr("Credit")}</option></Select>
       <Select label={t("setup.role")} value={l.role} onChange={(x: any) => setLine(i, { role: x.target.value })}><option value="">—</option>{e?.roles.map((r: any) => <option key={r.key} value={r.key}>{r.label || pretty(r.key)}</option>)}</Select>
       <Select label={t("setup.account")} value={l.target} onChange={(x: any) => setLine(i, { target: x.target.value })}><option value="">—</option>
         <optgroup label={t("setup.defaults")}>{data?.maps.map((m: any) => <option key={m.key} value={"k:" + m.key}>{pretty(m.key)}</option>)}</optgroup>
-        <optgroup label={t("setup.fixedAccount")}>{data?.accts.map((a: any) => <option key={a.id} value={"a:" + a.id}>{a.code} {a.name}</option>)}</optgroup></Select>
+        <optgroup label={t("setup.fixedAccount")}>{data?.accts.map((a: any) => <option key={a.id} value={"a:" + a.id}>{tr(a.code)} {tr(a.name)}</option>)}</optgroup></Select>
       <Button small variant="ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</Button></div>))}
       <Button small variant="ghost" onClick={() => setLines([...lines, { side: "debit", role: "", target: "" }])}>+ {t("setup.addLine")}</Button></div>
     <ErrorBox msg={err} />
@@ -163,18 +164,18 @@ function Settings() {
   if (!data) return <ErrorBox msg={error} />;
   return (<div><Card><div className="p-4 text-sm space-y-1">
     <div>{t("setup.valuation")}: <b>{pretty(data.inventory_valuation)}</b> <span className="text-xs text-muted">({t("setup.fifoNote")})</span></div>
-    <div>{t("setup.reqApproval")}: <b>{data.require_rule_approval ? "Yes" : "No"}</b></div>
-    <div>{t("setup.reqReview")}: <b>{data.require_capitalization_review ? "Yes" : "No"}</b></div>
-    <div>{t("setup.assetLife")}: <b>{data.default_asset_life_months}</b></div>
-    <div>TIN: <b>{data.tin || "—"}</b></div>
-    <div>{t("setup.pricesIncl")}: <b>{data.prices_include_tax ? "Yes" : "No"}</b></div>
-    <div>VAT: <b className={data.vat_mode === "unset" ? "text-warning" : ""}>{data.vat_mode === "registered" ? "VAT-registered" : data.vat_mode === "not_registered" ? "Not VAT-registered" : "Not decided yet — the first invoice is blocked until you choose"}</b></div>
+    <div>{t("setup.reqApproval")}: <b>{data.require_rule_approval ? tr("Yes") : tr("No")}</b></div>
+    <div>{t("setup.reqReview")}: <b>{data.require_capitalization_review ? tr("Yes") : tr("No")}</b></div>
+    <div>{t("setup.assetLife")}: <b>{tr(data.default_asset_life_months)}</b></div>
+    <div>{tr("TIN:")}{" "}<b>{data.tin || "—"}</b></div>
+    <div>{t("setup.pricesIncl")}: <b>{data.prices_include_tax ? tr("Yes") : tr("No")}</b></div>
+    <div>{tr("VAT:")}{" "}<b className={data.vat_mode === "unset" ? "text-warning" : ""}>{data.vat_mode === "registered" ? "VAT-registered" : data.vat_mode === "not_registered" ? tr("Not VAT-registered") : tr("Not decided yet — the first invoice is blocked until you choose")}</b></div>
     <Button small onClick={() => setEdit(true)}>{t("common.edit")}</Button></div></Card>
     {edit && <FormModal title={t("setup.settings")} initial={data} onClose={() => setEdit(false)}
       fields={[{ k: "inventory_valuation", label: t("setup.valuation"), type: "select", options: [["weighted_average", "Weighted average"], ["fifo", "FIFO (first in, first out)"]] },
         { k: "require_rule_approval", label: t("setup.reqApproval"), type: "checkbox" }, { k: "require_capitalization_review", label: t("setup.reqReview"), type: "checkbox" },
-        { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: "TIN" }, { k: "prices_include_tax", label: t("setup.pricesIncl") + " (cannot be changed after the first invoice)", type: "checkbox" },
-        { k: "vat_mode", label: "VAT", type: "select", options: [["registered", "VAT-registered (a VAT rate must exist)"], ["not_registered", "Not VAT-registered"], ["unset", "Not decided yet"]] }]}
+        { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: tr("TIN") }, { k: "prices_include_tax", label: t("setup.pricesIncl") + " (cannot be changed after the first invoice)", type: "checkbox" },
+        { k: "vat_mode", label: tr("VAT"), type: "select", options: [["registered", "VAT-registered (a VAT rate must exist)"], ["not_registered", "Not VAT-registered"], ["unset", "Not decided yet"]] }]}
       onSubmit={async (v) => { await api("/accounting/settings/", { method: "PATCH", body: v }); reload(); }} />}
   </div>);
 }
@@ -184,7 +185,7 @@ function History() {
   const { data, error } = useLoad(() => api("/accounting/config-history/"), []);
   const rows = Array.isArray(data) ? data : data?.results || [];
   return (<div><ErrorBox msg={error} /><Card><Table head={[t("common.date"), t("setup.who"), t("setup.what"), t("setup.target"), t("setup.change")]}>
-    {rows.map((h: any) => <tr key={h.id}><Td className="text-xs">{fmtDate(h.created_at)}</Td><Td>{h.user_name || "—"}</Td><Td>{pretty(h.kind)} · {pretty(h.action)}</Td><Td>{h.target}</Td>
+    {rows.map((h: any) => <tr key={h.id}><Td className="text-xs">{fmtDate(h.created_at)}</Td><Td>{h.user_name || "—"}</Td><Td>{pretty(h.kind)} · {pretty(h.action)}</Td><Td>{tr(h.target)}</Td>
       <Td className="text-xs">{h.before ? JSON.stringify(h.before) : ""} → {h.after ? JSON.stringify(h.after) : ""}</Td></tr>)}</Table></Card></div>);
 }
 
@@ -198,15 +199,15 @@ function Crud({ path, head, cols, fields, title, toBody, hint, extra, tree, del 
   const [form, setForm] = useState<any>(null);
   const rows = data || [];
   return (<div><ErrorBox msg={error} />
-    {hint && <p className="text-xs text-muted mb-2">{hint}</p>}
+    {hint && <p className="text-xs text-muted mb-2">{tr(hint)}</p>}
     <div className="flex gap-2 mb-3 items-center"><Button onClick={() => setForm({})}>{t("common.add")}</Button>{extra && extra(reload)}
       {tree && <div className="ml-auto inline-flex rounded border border-line overflow-hidden text-sm" role="group" aria-label={t("setup.viewMode")}>
         {(["list", "tree"] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
           className={`px-3 py-1 ${mode === m ? "bg-primary text-white" : "text-muted hover:text-fg"}`}>{t(m === "list" ? "setup.listView" : "setup.treeView")}</button>)}</div>}</div>
     {tree && mode === "tree" ? <Card>{tree(rows, setForm)}</Card> : <Card><Table head={[...head, ""]} empty={!rows.length ? t("common.none") : ""}>
       {rows.map((r: any) => (<tr key={r.id}>{cols.map(([k, f]) => <Td key={k}>{f(r)}</Td>)}<Td right><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(r)}>{t("common.edit")}</Button>
-        {del && <Button small variant="danger" onClick={async () => { if (!confirm(`Delete "${r.name || r.code}"? This is recorded in the change history. Documents already issued keep the tax they were charged.`)) return; try { await api(`${path}${r.id}/`, { method: "DELETE" }); toast("Deleted.", "success"); reload(); } catch (x: any) { toast(x.message || "Could not delete.", "error"); } }}><Trash2 size={13} />Delete</Button>}</div></Td></tr>))}</Table></Card>}
-    {form && <FormModal title={title} initial={form} fields={fields(rows)} onClose={() => setForm(null)}
+        {del && <Button small variant="danger" onClick={async () => { if (!confirm(tr("Delete \"{0}\"? This is recorded in the change history. Documents already issued keep the tax they were charged.", r.name || r.code))) return; try { await api(`${path}${r.id}/`, { method: "DELETE" }); toast(tr("Deleted."), "success"); reload(); } catch (x: any) { toast(x.message || tr("Could not delete."), "error"); } }}><Trash2 size={13} />{tr("Delete")}</Button>}</div></Td></tr>))}</Table></Card>}
+    {form && <FormModal title={tr(title)} initial={form} fields={fields(rows)} onClose={() => setForm(null)}
       onSubmit={async (v) => { const body = toBody ? toBody(v) : v; await api(form.id ? `${path}${form.id}/` : path, { method: form.id ? "PATCH" : "POST", body }); reload(); }} />}
   </div>);
 }
@@ -218,11 +219,11 @@ function ChartTab() {
   const TYPES: [string, string][] = [["asset", "Asset"], ["liability", "Liability"], ["equity", "Equity"], ["revenue", "Revenue"], ["expense", "Expense"]];
   return <Crud path="/accounting/accounts/" title={t("nav.chart")} hint={t("setup.chartHint")}
     head={[t("common.code"), t("common.name"), t("acc.type"), t("setup.group"), t("setup.reportClass"), t("setup.parent"), t("setup.postable"), t("common.status")]}
-    cols={[["c", (a) => <b className="num">{a.code}</b>], ["n", (a) => a.name], ["t", (a) => <Badge>{pretty(a.type)}</Badge>], ["g", (a) => a.group || "—"], ["r", (a) => a.report_class || "—"],
+    cols={[["c", (a) => <b className="num">{tr(a.code)}</b>], ["n", (a) => a.name], ["t", (a) => <Badge>{pretty(a.type)}</Badge>], ["g", (a) => a.group || "—"], ["r", (a) => a.report_class || "—"],
       ["p", (a) => a.parent || "—"], ["po", (a) => yn(a.is_postable)], ["s", (a) => (a.is_active ? "Active" : "Inactive")]]}
     fields={(rows) => [{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true }, { k: "type", label: t("acc.type"), type: "select", options: TYPES, required: true },
       { k: "parent", label: t("setup.parent"), type: "select", options: rows.filter((r) => !r.is_postable || true).map((r) => [String(r.id), `${r.code} ${r.name}`]) },
-      { k: "group", label: t("setup.group"), hint: "e.g. Current assets" }, { k: "report_class", label: t("setup.reportClass"), hint: "e.g. Statement of financial position: Current assets" },
+      { k: "group", label: t("setup.group"), hint: tr("e.g. Current assets") }, { k: "report_class", label: t("setup.reportClass"), hint: tr("e.g. Statement of financial position: Current assets") },
       { k: "is_postable", label: t("setup.postable"), type: "checkbox", def: true }, { k: "is_active", label: t("common.active"), type: "checkbox", def: true }]}
     toBody={(v) => ({ ...v, parent: num(v.parent) })}
     tree={(rows, edit) => <AccountTree rows={rows} types={TYPES} edit={edit} />} />;
@@ -242,10 +243,10 @@ function AccountTree({ rows, types, edit }: { rows: any[]; types: [string, strin
     const ch = kids(a.id), key = "a:" + a.id, isOpen = !!open[key];
     return (<div key={a.id}>
       <div className="flex items-center gap-2 py-1 hover:bg-line/30 rounded" style={{ paddingLeft: depth * 20 + 8 }}>
-        {ch.length ? <button type="button" aria-expanded={isOpen} aria-label={a.name} onClick={() => toggle(key)} className="w-5 text-muted">{isOpen ? "▾" : "▸"}</button> : <span className="w-5" />}
-        <b className="num">{a.code}</b><span className={a.is_active ? "" : "text-muted line-through"}>{a.name}</span>
+        {ch.length ? <button type="button" aria-expanded={isOpen} aria-label={tr(a.name)} onClick={() => toggle(key)} className="w-5 text-muted">{isOpen ? "▾" : "▸"}</button> : <span className="w-5" />}
+        <b className="num">{tr(a.code)}</b><span className={a.is_active ? "" : "text-muted line-through"}>{tr(a.name)}</span>
         {!a.is_postable && <Badge>{t("setup.header")}</Badge>}{!a.is_active && <Badge>{t("setup.inactive")}</Badge>}
-        {ch.length > 0 && <span className="text-xs text-muted">({ch.length})</span>}
+        {ch.length > 0 && <span className="text-xs text-muted">({tr(ch.length)})</span>}
         <span className="ml-auto pr-2"><Button small variant="ghost" onClick={() => edit(a)}>{t("common.edit")}</Button></span>
       </div>
       {isOpen && ch.map((c) => node(c, depth + 1))}
@@ -259,13 +260,13 @@ function AccountTree({ rows, types, edit }: { rows: any[]; types: [string, strin
       const key = "t:" + tk;
       return (<div key={tk} className="mb-1">
         <button type="button" aria-expanded={!!open[key]} onClick={() => toggle(key)} className="flex items-center gap-2 w-full text-left py-1.5 px-2 font-semibold hover:bg-line/30 rounded">
-          <span className="w-5 text-muted">{open[key] ? "▾" : "▸"}</span>{tl}<span className="text-xs text-muted font-normal">({mine.length})</span></button>
+          <span className="w-5 text-muted">{open[key] ? "▾" : "▸"}</span>{tr(tl)}<span className="text-xs text-muted font-normal">({tr(mine.length)})</span></button>
         {open[key] && (mine.length === 0 ? <div className="pl-9 py-1 text-sm text-muted">{t("common.none")}</div> : groups.map((g) => {
           const items = roots.filter((r) => (r.group || "") === g), gk = `g:${tk}:${g}`;
           if (!g) return <div key="_">{items.map((a) => node(a, 1))}</div>;
           return (<div key={g}>
             <button type="button" aria-expanded={!!open[gk]} onClick={() => toggle(gk)} className="flex items-center gap-2 w-full text-left py-1 hover:bg-line/30 rounded" style={{ paddingLeft: 28 }}>
-              <span className="w-5 text-muted">{open[gk] ? "▾" : "▸"}</span><span className="font-medium">{g}</span><span className="text-xs text-muted">({items.length})</span></button>
+              <span className="w-5 text-muted">{open[gk] ? "▾" : "▸"}</span><span className="font-medium">{tr(g)}</span><span className="text-xs text-muted">({tr(items.length)})</span></button>
             {open[gk] && items.map((a) => node(a, 2))}</div>);
         }))}
       </div>);
@@ -283,12 +284,12 @@ function PeriodsTab() {
   return (<div><ErrorBox msg={years.error || periods.error} /><p className="text-xs text-muted mb-2">{t("setup.periodsHint")}</p>
     <div className="mb-3"><Button onClick={() => setForm(true)}>{t("setup.newYear")}</Button></div>
     <Card><Table head={[t("common.name"), t("setup.from"), t("setup.to"), t("common.status"), ""]}>
-      {years.data?.map((y: any) => <tr key={y.id}><Td className="font-medium">{y.name}</Td><Td>{fmtDate(y.start_date)}</Td><Td>{fmtDate(y.end_date)}</Td><Td><Badge tone={y.is_closed ? "red" : "green"}>{y.is_closed ? "Locked" : "Open"}</Badge></Td>
+      {years.data?.map((y: any) => <tr key={y.id}><Td className="font-medium">{tr(y.name)}</Td><Td>{fmtDate(y.start_date)}</Td><Td>{fmtDate(y.end_date)}</Td><Td><Badge tone={y.is_closed ? "red" : "green"}>{y.is_closed ? tr("Locked") : tr("Open")}</Badge></Td>
         <Td right><Button small variant="ghost" onClick={() => lockYear(y)}>{y.is_closed ? t("setup.unlock") : t("setup.lock")}</Button></Td></tr>)}</Table></Card>
     <div className="mt-4"><Card><Table head={[t("setup.period"), t("setup.from"), t("setup.to"), t("common.status"), ""]}>
-      {periods.data?.map((p: any) => <tr key={p.id}><Td>{p.name}</Td><Td>{fmtDate(p.start_date)}</Td><Td>{fmtDate(p.end_date)}</Td><Td><Badge tone={p.is_closed ? "red" : "green"}>{p.is_closed ? "Locked" : "Open"}</Badge></Td>
+      {periods.data?.map((p: any) => <tr key={p.id}><Td>{tr(p.name)}</Td><Td>{fmtDate(p.start_date)}</Td><Td>{fmtDate(p.end_date)}</Td><Td><Badge tone={p.is_closed ? "red" : "green"}>{p.is_closed ? tr("Locked") : tr("Open")}</Badge></Td>
         <Td right><Button small variant="ghost" onClick={() => lock(p)}>{p.is_closed ? t("setup.unlock") : t("setup.lock")}</Button></Td></tr>)}</Table></Card></div>
-    {form && <FormModal title={t("setup.newYear")} onClose={() => setForm(false)} fields={[{ k: "name", label: t("common.name"), required: true, hint: "e.g. FY2027" },
+    {form && <FormModal title={t("setup.newYear")} onClose={() => setForm(false)} fields={[{ k: "name", label: t("common.name"), required: true, hint: tr("e.g. FY2027") },
       { k: "start_date", label: t("setup.from"), type: "date", required: true }, { k: "end_date", label: t("setup.to"), type: "date", required: true }]}
       onSubmit={async (v) => { await api("/accounting/fiscal-years/", { method: "POST", body: { ...v, generate_periods: true } }); years.reload(); periods.reload(); }} />}
   </div>);
@@ -297,20 +298,20 @@ function PeriodsTab() {
 function CostCentersTab() {
   const { t } = useApp();
   return <Crud path="/accounting/cost-centers/" title={t("setup.costCenters")} hint={t("setup.ccHint")} head={[t("common.code"), t("common.name")]}
-    cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name]]} fields={() => [{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true }]} />;
+    cols={[["c", (r) => <b className="num">{tr(r.code)}</b>], ["n", (r) => r.name]]} fields={() => [{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true }]} />;
 }
 
 function TaxTab() {
   const { t } = useApp();
   const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
   return <Crud del path="/accounting/tax-rates/" title={t("setup.tax")} hint={t("setup.taxHint")}
-    head={[t("common.code"), t("common.name"), "%", t("setup.category"), t("setup.withholding"), "Threshold", t("setup.inclusive"), t("setup.from"), t("setup.to")]}
-    cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name], ["p", (r) => r.rate_percent], ["k", (r) => r.category || "—"], ["w", (r) => yn(r.is_withholding)], ["th", (r) => (r.is_withholding && Number(r.threshold) ? r.threshold : "—")], ["i", (r) => yn(r.is_inclusive)],
+    head={[t("common.code"), t("common.name"), "%", t("setup.category"), t("setup.withholding"), tr("Threshold"), t("setup.inclusive"), t("setup.from"), t("setup.to")]}
+    cols={[["c", (r) => <b className="num">{tr(r.code)}</b>], ["n", (r) => r.name], ["p", (r) => r.rate_percent], ["k", (r) => r.category || "—"], ["w", (r) => yn(r.is_withholding)], ["th", (r) => (r.is_withholding && Number(r.threshold) ? r.threshold : "—")], ["i", (r) => yn(r.is_inclusive)],
       ["f", (r) => fmtDate(r.effective_from)], ["e", (r) => (r.effective_to ? fmtDate(r.effective_to) : "—")]]}
-    fields={() => [{ k: "code", label: t("common.code"), required: true, hint: "VAT, WHT …" }, { k: "name", label: t("common.name"), required: true }, { k: "rate_percent", label: "%", type: "number", step: "0.0001", required: true },
-      { k: "category", label: t("setup.category"), hint: "standard, zero_rated, exempt …" }, { k: "reporting_class", label: t("setup.reportClass") }, { k: "is_withholding", label: t("setup.withholding"), type: "checkbox" },
-      { k: "threshold", label: "Threshold (withholding only)", type: "number", step: "0.01", def: 0, hint: "Withholding applies when the amount before VAT is at least this much." },
-      { k: "payable_account", label: "Tax payable account", type: "select", hint: "Leave empty to use the default VAT payable account.", options: (accts.data || []).filter((a: any) => a.type === "liability" && a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) },
+    fields={() => [{ k: "code", label: t("common.code"), required: true, hint: tr("VAT, WHT …") }, { k: "name", label: t("common.name"), required: true }, { k: "rate_percent", label: "%", type: "number", step: "0.0001", required: true },
+      { k: "category", label: t("setup.category"), hint: tr("standard, zero_rated, exempt …") }, { k: "reporting_class", label: t("setup.reportClass") }, { k: "is_withholding", label: t("setup.withholding"), type: "checkbox" },
+      { k: "threshold", label: tr("Threshold (withholding only)"), type: "number", step: "0.01", def: 0, hint: tr("Withholding applies when the amount before VAT is at least this much.") },
+      { k: "payable_account", label: tr("Tax payable account"), type: "select", hint: tr("Leave empty to use the default VAT payable account."), options: (accts.data || []).filter((a: any) => a.type === "liability" && a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) },
       { k: "is_inclusive", label: t("setup.inclusive"), type: "checkbox" }, { k: "effective_from", label: t("setup.from"), type: "date", required: true }, { k: "effective_to", label: t("setup.to"), type: "date" }]}
     toBody={(v) => ({ ...v, effective_to: v.effective_to || null, payable_account: v.payable_account ? Number(v.payable_account) : null, threshold: v.threshold === "" ? 0 : v.threshold })} />;
 }
@@ -321,8 +322,8 @@ function CostCodesTab() {
     ["permits", "Permits & regulatory"], ["transport", "Transport & logistics"], ["site_overhead", "Site overhead"], ["general_overhead", "General overhead"], ["contingency", "Contingency"], ["other", "Other"]];
   return <Crud path="/construction/cost-codes/" title={t("setup.costCodes")} hint={t("setup.codesHint")}
     head={[t("common.code"), t("common.name"), t("setup.category"), t("setup.capitalizable"), t("setup.parent")]}
-    cols={[["c", (r) => <b className="num">{r.code}</b>], ["n", (r) => r.name], ["k", (r) => pretty(r.category)], ["cap", (r) => yn(r.capitalizable)], ["w", (r) => r.parent || "—"]]}
+    cols={[["c", (r) => <b className="num">{tr(r.code)}</b>], ["n", (r) => r.name], ["k", (r) => pretty(r.category)], ["cap", (r) => yn(r.capitalizable)], ["w", (r) => r.parent || "—"]]}
     toBody={(v) => ({ ...v, parent: num(v.parent) })}
     fields={(rows) => [{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true }, { k: "category", label: t("setup.category"), type: "select", options: CATS, required: true },
-      { k: "parent", label: t("setup.wbs"), type: "select", hint: "Parent cost code in your work breakdown structure", options: rows.map((r) => [String(r.id), `${r.code} ${r.name}`]) }, { k: "capitalizable", label: t("setup.capitalizable"), type: "checkbox", def: true }, { k: "is_active", label: t("common.active"), type: "checkbox", def: true }]} />;
+      { k: "parent", label: t("setup.wbs"), type: "select", hint: tr("Parent cost code in your work breakdown structure"), options: rows.map((r) => [String(r.id), `${r.code} ${r.name}`]) }, { k: "capitalizable", label: t("setup.capitalizable"), type: "checkbox", def: true }, { k: "is_active", label: t("common.active"), type: "checkbox", def: true }]} />;
 }
