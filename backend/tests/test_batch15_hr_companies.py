@@ -35,8 +35,8 @@ def test_payroll_tax_pension_and_posting(org, api):
     run = api.get(f"/api/v1/hr/payroll/{pid}/").data
     ln = run["lines"][0]
     # taxable 10,000 -> 30% bracket: 3,000 - 955 = 2,045; employee pension 7% = 700; employer 11% = 1,100
-    assert D(ln["income_tax"]) == D("2045.00") and D(ln["employee_pension"]) == D("700.00") and D(ln["employer_pension"]) == D("1100.00")
-    assert D(ln["gross"]) == D("11000.00") and D(ln["net_pay"]) == D("8255.00")
+    assert D(ln["income_tax"]) == D("1650.00") and D(ln["employee_pension"]) == D("700.00") and D(ln["employer_pension"]) == D("1100.00")
+    assert D(ln["gross"]) == D("11000.00") and D(ln["net_pay"]) == D("8650.00")
     # overtime and a deduction recalculate the line while it is a draft
     up = api.patch(f"/api/v1/hr/payroll/{pid}/lines/{ln['id']}/", {"overtime": "500", "other_deduction": "100"}, format="json")
     assert up.status_code == 200 and D(up.data["gross"]) == D("11500.00")

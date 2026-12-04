@@ -97,5 +97,5 @@ class LeaseViewSet(OrgScopedViewSet):
         d = request.data
         lease = billing.settle_deposit(self.get_object(), d.get("refund", 0), d.get("apply_to_arrears", 0),
                                        d.get("deduction_income", 0), date.fromisoformat(d.get("date") or str(date.today())),
-                                       request.user)
+                                       request.user, refund_method=d.get("refund_method", ""))
         return Response(LeaseSerializer(lease).data)

@@ -201,6 +201,13 @@ class AccountingSettings(OrgScopedModel):
     rent_vat_absorbed = models.BooleanField(default=False, help_text="Rent invoices: the tenant pays exactly the agreed rent; VAT is worked out on it and paid to the tax authority by the landlord out of it (agreed 10,000 at 15%: income 8,500, VAT 1,500)")
     vat_mode = models.CharField(max_length=20, default="unset", choices=[("unset", "Not decided yet"), ("registered", "VAT-registered"), ("not_registered", "Not VAT-registered")],
                                 help_text="Invoicing is blocked until the company states whether it charges VAT (and, if so, a VAT rate exists)")
+    wht_mode = models.CharField(max_length=10, default="manual", choices=[("manual", "Typed by the user"), ("automatic", "Worked out by the system from the withholding rates")],
+                                help_text="Withholding tax on supplier payments (and the limit on tenant withholding). Automatic: the system applies the rates and thresholds below; nobody types the amount")
+    wht_supplier_code = models.CharField(max_length=30, blank=True, help_text="Code of the withholding rate (Tax rates) used for supplier payments; empty = the rate in force")
+    wht_tenant_code = models.CharField(max_length=30, blank=True, help_text="Code of the withholding rate that limits what a tenant may withhold from rent; empty = the rate in force")
+    wht_no_tin_percent = models.DecimalField(max_digits=5, decimal_places=2, default=30, help_text="Withholding percent on a supplier that has no TIN (taken on the amount excluding VAT)")
+    wht_allow_override = models.BooleanField(default=False, help_text="Automatic mode: allow a finance user to type a different withholding amount")
+    manual_journal_no_self_post = models.BooleanField(default=False, help_text="The person who wrote a manual journal cannot post it: a second person must (maker-checker)")
     seeded_events = models.JSONField(default=list, blank=True)
     setup_completed = models.BooleanField(default=False)
 

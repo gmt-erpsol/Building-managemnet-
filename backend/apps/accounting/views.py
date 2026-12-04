@@ -62,7 +62,21 @@ class FiscalYearViewSet(_Logged):
     kind = "fiscal_year"
     queryset = FiscalYear.objects.all()
     serializer_class = s.FiscalYearSerializer
-    action_roles = {"update": (Role.FINANCE_MANAGER,), "partial_update": (Role.FINANCE_MANAGER,), "destroy": (Role.FINANCE_MANAGER,)}
+    action_roles = {"update": (Role.FINANCE_MANAGER,), "partial_update": (Role.FINANCE_MANAGER,), "destroy": (Role.FINANCE_MANAGER,),
+                    "close": (Role.FINANCE_MANAGER,), "reopen": (Role.FINANCE_MANAGER,)}
+
+    @action(detail=True, methods=["post"])
+    def close(self, request, pk=None):
+        """Year-end closing: posts the closing journal (profit to retained earnings) and locks the year and its periods."""
+        fy = services.close_fiscal_year(self.get_object(), request.user)
+        rules.log_change(fy.organization, request.user, self.kind, str(fy), "close")
+        return Response(s.FiscalYearSerializer(fy).data)
+
+    @action(detail=True, methods=["post"])
+    def reopen(self, request, pk=None):
+        fy = services.reopen_fiscal_year(self.get_object(), request.data.get("reason", ""), request.user)
+        rules.log_change(fy.organization, request.user, self.kind, str(fy), "reopen")
+        return Response(s.FiscalYearSerializer(fy).data)
 
     def perform_create(self, serializer):
         super().perform_create(serializer)
@@ -325,6 +339,9 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
             blocked = gate(request, "general.payment", f"journal:{entry.pk}", total, f"Manual journal {entry.memo or entry.pk}".strip())
             if blocked:
                 return blocked
+        if entry.source_type in ("", "manual") and rules.get_settings(entry.organization).manual_journal_no_self_post \
+                and entry.created_by_id == request.user.pk and not request.user.is_superuser:
+            raise AccountingError("This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.")
         entry = services.post_entry(entry, request.user)
         return Response(s.JournalEntrySerializer(entry, context={"request": request}).data)
 

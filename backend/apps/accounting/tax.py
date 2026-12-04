@@ -53,6 +53,31 @@ def suggest_withholding(org, base, on_date, code=None):
     return {"amount": D(base * rate.rate_percent / 100), "rate": rate, "reason": ""}
 
 
+def withholding_for_supplier(org, supplier, base, on_date):
+    """Withholding on a supplier payment when the company works in automatic mode. `base` excludes VAT. A supplier without a TIN is charged the
+    company's no-TIN percent (default 30); otherwise the company's own rate row (code in settings, or the rate in force) and its threshold apply."""
+    from .rules import get_settings
+    st = get_settings(org)
+    base = D(base)
+    if base <= 0:
+        return ZERO
+    if not (getattr(supplier, "tin", "") or "").strip():
+        return D(base * st.wht_no_tin_percent / 100)
+    return suggest_withholding(org, base, on_date, st.wht_supplier_code or None)["amount"]
+
+
+def max_tenant_withholding(org, amount, on_date):
+    """Upper limit of tax a tenant may withhold from a payment of `amount` when the company works in automatic mode: the withholding rate x the
+    amount (the tax base is the part without VAT, so this is never exceeded by a correct certificate). No withholding rate set up -> nothing."""
+    from .rules import get_settings
+    st = get_settings(org)
+    qs = TaxRate.objects.filter(organization=org, is_withholding=True, effective_from__lte=on_date).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date))
+    if st.wht_tenant_code:
+        qs = qs.filter(code=st.wht_tenant_code)
+    rate = qs.order_by("-effective_from").first()
+    return ZERO if rate is None else D(D(amount) * rate.rate_percent / 100)
+
+
 def absorbed_split(org, amount, on_date, code="VAT", applicable=True):
     """Return (net, tax, rate) when the landlord pays the tax OUT OF the agreed amount: the tenant pays exactly `amount`; tax = rate% of that
     amount, and the landlord keeps the rest (agreed 10,000 at 15% -> tax 1,500, landlord's income 8,500)."""

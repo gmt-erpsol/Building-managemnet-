@@ -42,7 +42,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invoice
         fields = ["id", "number", "kind", "tenant", "tenant_name", "lease", "contract_no", "original_invoice", "original_number", "issue_date", "due_date",
-                  "subtotal", "tax_amount", "total", "amount_paid", "balance", "status", "memo", "lines", "settlements", "summary"]
+                  "subtotal", "tax_amount", "total", "amount_paid", "balance", "status", "void_reason", "memo", "lines", "settlements", "summary"]
 
     def get_tenant_name(self, i):
         return str(i.tenant)
@@ -60,7 +60,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = ["id", "number", "tenant", "tenant_name", "lease", "contract_no", "date", "amount", "withheld", "method", "reference", "purpose",
-                  "allocated", "unallocated", "memo", "applied_to"]
+                  "allocated", "unallocated", "memo", "applied_to", "voided", "void_reason"]
 
     def get_tenant_name(self, p):
         return str(p.tenant)

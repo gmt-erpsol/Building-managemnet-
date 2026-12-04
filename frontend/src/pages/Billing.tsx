@@ -13,7 +13,7 @@ export function Invoices() {
   const [status, setStatus] = useState(""); const [q, setQ] = useState("");
   const list = useLoad(() => fetchAll(`/billing/invoices/?search=${encodeURIComponent(q)}${status ? "&status=" + status : ""}`), [q, status]);
   const [run, setRun] = useState(false); const [view, setView] = useState<any>(null); const [cn, setCn] = useState<any>(null); const [pay, setPay] = useState<any>(null);
-  const [msg, setMsg] = useState(""); const [edit, setEdit] = useState<any>(null);
+  const [msg, setMsg] = useState(""); const [edit, setEdit] = useState<any>(null); const [voidDoc, setVoidDoc] = useState<any>(null);
   return (
     <div>
       <PageHeader title={t("nav.invoices")}>
@@ -32,7 +32,8 @@ export function Invoices() {
           <Td right>{money(i.total)}</Td><Td right>{money(i.amount_paid)}</Td><Td right className={Number(i.balance) > 0 ? "text-warning" : ""}>{money(i.balance)}</Td>
           <Td><Badge tone={STATUS_TONE[i.status]}>{pretty(i.status)}</Badge></Td>
           <Td><div className="flex gap-1.5 justify-end whitespace-nowrap"><Button small variant="ghost" onClick={() => setView(i)}>{tr("Open")}</Button><Button small variant="ghost" onClick={() => setEdit(i)}>{tr("Edit")}</Button>
-            {i.kind === "invoice" && Number(i.balance) > 0 && <Button small onClick={() => setPay(i)}>{tr("Receive payment")}</Button>}</div></Td></tr>))}
+            {i.kind === "invoice" && i.status === "open" && Number(i.amount_paid) === 0 && <Button small variant="ghost" onClick={() => setVoidDoc({ kind: "invoice", doc: i })}>{tr("Void")}</Button>}
+            {i.kind === "invoice" && i.status === "open" && Number(i.balance) > 0 && <Button small onClick={() => setPay(i)}>{tr("Receive payment")}</Button>}</div></Td></tr>))}
       </Table></Card>
       {run && <FormModal title={tr("Run billing")} onClose={() => setRun(false)}
         fields={[{ k: "as_of", label: tr("Bill everything due up to"), type: "date", def: today(), hint: tr("Safe to run again — periods already billed are skipped.") }]}
@@ -50,6 +51,9 @@ export function Invoices() {
           {view.kind === "invoice" && <Button small variant="ghost" onClick={() => { setCn(view); setView(null); }}>{tr("Issue credit note")}</Button>}
           <span className="text-xs text-muted self-center">{tr("Amounts of an issued invoice are in the books: you can change the due date and the note. To correct an amount, issue a credit note.")}</span></div>
       </DocOpen>}
+      {voidDoc?.kind === "invoice" && <FormModal title={tr("Void invoice {0}", voidDoc.doc.number)} onClose={() => setVoidDoc(null)} initial={{ reason: "" }}
+        fields={[{ k: "reason", label: tr("Why is this invoice being cancelled?"), required: true, hint: tr("The invoice journal is reversed and the rent period can be billed again. Only an invoice with no payments or credits can be voided.") }]}
+        onSubmit={async (v) => { await api(`/billing/invoices/${voidDoc.doc.id}/void/`, { method: "POST", body: { reason: v.reason } }); list.reload(); }} />}
       {edit && <FormModal title={tr("Edit {0}", edit.number)} onClose={() => setEdit(null)} initial={{ due_date: edit.due_date, memo: edit.memo }}
         fields={[{ k: "due_date", label: tr("Due date"), type: "date" }, { k: "memo", label: tr("Note") }]}
         onSubmit={async (v) => { await api(`/billing/invoices/${edit.id}/`, { method: "PATCH", body: { due_date: v.due_date, memo: v.memo || "" } }); list.reload(); }} />}
@@ -72,7 +76,7 @@ export function Payments() {
   const [q, setQ] = useState("");
   const list = useLoad(() => fetchAll(`/billing/payments/?search=${encodeURIComponent(q)}`), [q]);
   const tenants = useLoad(() => fetchAll("/leasing/tenants/"), []);
-  const [form, setForm] = useState(false); const [view, setView] = useState<any>(null); const [edit, setEdit] = useState<any>(null);
+  const [form, setForm] = useState(false); const [view, setView] = useState<any>(null); const [edit, setEdit] = useState<any>(null); const [voidDoc, setVoidDoc] = useState<any>(null);
   const wh = useLoad(() => api("/billing/tenant-withholding/"), [list.data]);
   const fields: Field[] = [
     { k: "tenant", label: tr("Tenant"), type: "select", required: true, options: tenants.data?.map((x: any) => [String(x.id), x.display_name]) },
@@ -97,7 +101,7 @@ export function Payments() {
           <Td>{p.reference || "—"}</Td><Td><Badge tone={p.purpose === "deposit" ? "blue" : "gray"}>{pretty(p.purpose)}</Badge></Td>
           <Td className="text-xs max-w-[12rem]">{p.applied_to?.length ? p.applied_to.map((a: any) => a.invoice).join(", ") : p.purpose === "rent" ? tr("Not applied yet") : pretty(p.purpose)}{p.contract_no ? <div className="text-muted num">{p.contract_no}</div> : null}</Td>
           <Td right>{money(p.amount)}</Td><Td right>{Number(p.withheld) ? money(p.withheld) : "—"}</Td><Td right className={Number(p.unallocated) > 0 ? "text-warning" : "text-muted"}>{money(p.unallocated)}</Td>
-          <Td><div className="flex gap-1.5 justify-end whitespace-nowrap"><Button small variant="ghost" onClick={() => setView(p)}>{tr("Open")}</Button><Button small variant="ghost" onClick={() => setEdit(p)}>{tr("Edit")}</Button></div></Td></tr>))}
+          <Td><div className="flex gap-1.5 justify-end whitespace-nowrap"><Button small variant="ghost" onClick={() => setView(p)}>{tr("Open")}</Button>{!p.voided && <Button small variant="ghost" onClick={() => setEdit(p)}>{tr("Edit")}</Button>}{!p.voided && <Button small variant="ghost" onClick={() => setVoidDoc({ kind: "receipt", doc: p })}>{tr("Void")}</Button>}{p.voided && <Badge tone="red">{tr("void")}</Badge>}</div></Td></tr>))}
       </Table></Card>
       {view && <DocOpen title={tr("Receipt {0}", view.number)} onClose={() => setView(null)} docs={{ target: "billing.Payment", id: view.id }} onEdit={() => { setEdit(view); setView(null); }}
         fields={[[tr("Tenant"), tr(view.tenant_name)], [tr("Contract"), view.contract_no], [tr("Date"), fmtDate(view.date)], [tr("Method"), pretty(view.method)], [tr("Reference"), view.reference],
@@ -105,6 +109,9 @@ export function Payments() {
         totals={[[tr("Total settled"), money(view.amount)], [tr("Tax withheld"), money(view.withheld)], [tr("Cash received"), money(Number(view.amount) - Number(view.withheld))], [tr("Applied to invoices"), money(view.allocated)], [tr("Unapplied"), money(view.unallocated)]]}
         linesHead={[tr("Invoice"), tr("Date"), tr("Amount")]} lines={(view.applied_to || []).map((a: any) => [a.invoice, fmtDate(a.date), money(a.amount)])}>
         <div className="text-xs text-muted mt-2">{tr("The amounts of a recorded receipt are in the books. You can correct the reference and the note.")}</div></DocOpen>}
+      {voidDoc?.kind === "receipt" && <FormModal title={tr("Void receipt {0}", voidDoc.doc.number)} onClose={() => setVoidDoc(null)} initial={{ reason: "" }}
+        fields={[{ k: "reason", label: tr("Why is this receipt being cancelled?"), required: true, hint: tr("The receipt journal is reversed and the invoices it paid become unpaid again. A settled deposit or used advance cannot be voided.") }]}
+        onSubmit={async (v) => { await api(`/billing/payments/${voidDoc.doc.id}/void/`, { method: "POST", body: { reason: v.reason } }); list.reload(); }} />}
       {edit && <FormModal title={tr("Edit receipt {0}", edit.number)} onClose={() => setEdit(null)} initial={{ reference: edit.reference, memo: edit.memo }}
         fields={[{ k: "reference", label: tr("Reference (bank slip, Telebirr ID…)") }, { k: "memo", label: tr("Note") }]}
         onSubmit={async (v) => { await api(`/billing/payments/${edit.id}/`, { method: "PATCH", body: { reference: v.reference || "", memo: v.memo || "" } }); list.reload(); }} />}

@@ -39,6 +39,7 @@ class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
     queryset = Invoice.objects.select_related("tenant", "lease", "original_invoice").prefetch_related("lines", "allocations__payment", "allocations__credit_note")
     serializer_class = InvoiceSerializer
     write_roles = BILLERS
+    action_roles = {"void": BILLERS}
     filterset_fields = ["status", "tenant", "kind", "lease"]
     search_fields = ["number", "tenant__legal_name", "tenant__trade_name"]
 
@@ -62,6 +63,11 @@ class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
 
     update = partial_update
 
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        inv = services.void_invoice(self.get_object(), request.data.get("reason", ""), _d(request.data.get("date")), request.user)
+        return Response(InvoiceSerializer(inv).data)
+
     @action(detail=True, methods=["post"], url_path="credit-note")
     def credit_note(self, request, pk=None):
         cn = services.create_credit_note(self.get_object(), request.data.get("amount", 0), request.data.get("reason", ""),
@@ -74,6 +80,7 @@ class PaymentViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mi
     queryset = Payment.objects.select_related("tenant", "lease").prefetch_related("allocations__invoice")
     serializer_class = PaymentSerializer
     write_roles = CASH
+    action_roles = {"void": BILLERS}
     filterset_fields = ["tenant", "purpose", "method"]
     search_fields = ["number", "reference", "tenant__legal_name"]
 
@@ -96,6 +103,11 @@ class PaymentViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mi
         return Response(PaymentSerializer(pay).data)
 
     update = partial_update
+
+    @action(detail=True, methods=["post"])
+    def void(self, request, pk=None):
+        p = services.void_payment(self.get_object(), request.data.get("reason", ""), _d(request.data.get("date")), request.user)
+        return Response(PaymentSerializer(p).data)
 
     def create(self, request, *a, **k):
         d = request.data

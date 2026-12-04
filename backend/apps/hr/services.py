@@ -17,16 +17,31 @@ D = Decimal
 ZERO = D("0.00")
 q2 = lambda x: D(x).quantize(D("0.01"), rounding=ROUND_HALF_UP)
 
-# Starting table (monthly, Ethiopian employment income tax). It is data, not code: finance can edit it under HR -> Payroll settings
-# and MUST confirm it with the tax authority / an accountant before a real payroll is run.
-DEFAULT_BRACKETS = [("0", "0", "0"), ("600", "10", "60"), ("1650", "15", "142.50"), ("3200", "20", "302.50"),
-                    ("5250", "25", "565"), ("7800", "30", "955"), ("10900", "35", "1500")]
+# Starting tables (monthly, Ethiopian employment income tax). They are data, not code: finance can edit them under HR -> Payroll settings
+# and MUST confirm them with the tax authority / an accountant before a real payroll is run.
+# LEGACY_BRACKETS is the 2016 schedule (kept so payroll months before the change keep their old result); DEFAULT_BRACKETS is the schedule of
+# Proclamation 1395/2025 (0 / 15 / 20 / 25 / 30 / 35 % with deductions 0 / 300 / 500 / 850 / 1,350 / 2,050), from NEW_TABLE_FROM.
+LEGACY_BRACKETS = [("0", "0", "0"), ("600", "10", "60"), ("1650", "15", "142.50"), ("3200", "20", "302.50"),
+                   ("5250", "25", "565"), ("7800", "30", "955"), ("10900", "35", "1500")]
+DEFAULT_BRACKETS = [("0", "0", "0"), ("2000.01", "15", "300"), ("4000.01", "20", "500"), ("7000.01", "25", "850"),
+                    ("10000.01", "30", "1350"), ("14000.01", "35", "2050")]
+NEW_TABLE_FROM = date(2025, 7, 8)
+
+
+def _seed(org, rows, effective_from):
+    TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=D(a), rate=D(b), deduction=D(c), is_default=True, effective_from=effective_from)
+                                    for a, b, c in rows])
 
 
 def ensure_brackets(org, on=None):
-    """The tax table in force on `on` (default today). Payroll ALWAYS reads this live table: whatever finance last saved is what is used."""
+    """The tax table in force on `on` (default today). Payroll ALWAYS reads this live table: whatever finance last saved is what is used.
+    A company that still has only the old built-in table gets the 2025 table added (as a new version from NEW_TABLE_FROM); older months keep the old one."""
     if not TaxBracket.objects.filter(organization=org).exists():
-        TaxBracket.objects.bulk_create([TaxBracket(organization=org, lower=D(a), rate=D(b), deduction=D(c), is_default=True) for a, b, c in DEFAULT_BRACKETS])
+        _seed(org, LEGACY_BRACKETS, date(2000, 1, 1))
+        _seed(org, DEFAULT_BRACKETS, NEW_TABLE_FROM)
+    elif not TaxBracket.objects.filter(organization=org, effective_from__gte=NEW_TABLE_FROM).exists() \
+            and not TaxBracket.objects.filter(organization=org, is_default=False).exists():
+        _seed(org, DEFAULT_BRACKETS, NEW_TABLE_FROM)
     on = on or date.today()
     versions = TaxBracket.objects.filter(organization=org).values_list("effective_from", flat=True).distinct().order_by("effective_from")
     versions = list(versions)

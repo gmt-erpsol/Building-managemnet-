@@ -103,7 +103,7 @@ class BillSerializer(serializers.ModelSerializer):
     items_summary = serializers.SerializerMethodField()
 
     def get_payments(self, b):
-        return [{"id": p.id, "number": p.number, "date": p.date, "amount": str(p.amount), "withholding": str(p.withholding), "method": p.method, "reference": p.reference}
+        return [{"id": p.id, "number": p.number, "date": p.date, "amount": str(p.amount), "withholding": str(p.withholding), "method": p.method, "reference": p.reference, "voided": p.voided, "void_reason": p.void_reason}
                 for p in b.payments.all()]
 
     def get_items_summary(self, b):
@@ -119,7 +119,7 @@ class BillSerializer(serializers.ModelSerializer):
 class SupplierPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = SupplierPayment
-        fields = ["id", "number", "bill", "date", "amount", "withholding", "method", "reference"]
+        fields = ["id", "number", "bill", "date", "amount", "withholding", "method", "reference", "voided", "void_reason"]
 
 
 class RemittanceSerializer(serializers.ModelSerializer):

@@ -224,6 +224,8 @@ class SupplierPayment(OrgScopedModel):
     reference = models.CharField(max_length=60, blank=True)
     journal = models.ForeignKey("accounting.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
     created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    voided = models.BooleanField(default=False, help_text="Cancelled by a void: kept for the record, no longer counts")
+    void_reason = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["-date", "-id"]

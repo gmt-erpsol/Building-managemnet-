@@ -262,15 +262,39 @@ def create_bill(*, org, supplier, date, due_date, amount, po=None, supplier_ref=
     return bill
 
 
+def withholding_due(bill, amount, on):
+    """What the system would withhold on paying `amount` of this bill today, and whether the company works in automatic mode."""
+    org = bill.organization
+    st = rules.get_settings(org)
+    amount = D(amount)
+    base = D(amount * (bill.amount - bill.input_vat) / bill.amount) if bill.amount > 0 else ZERO
+    from apps.accounting.tax import withholding_for_supplier
+    return {"mode": st.wht_mode, "allow_override": st.wht_allow_override, "base": base,
+            "amount": withholding_for_supplier(org, bill.supplier, base, on) if st.wht_mode == "automatic" else ZERO,
+            "no_tin": not (bill.supplier.tin or "").strip(), "no_tin_percent": st.wht_no_tin_percent}
+
+
 @transaction.atomic
-def pay_bill(bill, amount, method, date, reference="", user=None, withholding=0):
+def pay_bill(bill, amount, method, date, reference="", user=None, withholding=None):
     """Settle `amount` of the bill. If tax is withheld from the supplier, `withholding` of that amount is NOT paid to them: it is kept as
     Withholding tax payable and later remitted to the tax authority (remit_withholding)."""
     bill = SupplierBill.objects.select_for_update().get(pk=bill.pk)
     org = bill.organization
-    amount, wht = D(amount), D(withholding or 0)
+    amount = D(amount)
     if amount <= 0:
         raise DomainError("Payment amount must be greater than zero.")
+    st = rules.get_settings(org)
+    typed = None if withholding in (None, "") else D(withholding)
+    if st.wht_mode == "automatic":            # the company lets the system apply its withholding rules
+        from apps.accounting.tax import withholding_for_supplier
+        ex_vat_base = D(amount * (bill.amount - bill.input_vat) / bill.amount) if bill.amount > 0 else ZERO
+        due = withholding_for_supplier(org, bill.supplier, ex_vat_base, date)
+        if typed is not None and typed != due and not st.wht_allow_override:
+            raise DomainError(f"Withholding tax is worked out by the system for this company: {due} is due on this payment. "
+                              "Leave the amount empty, or ask the company administrator to allow manual changes (Accounting rules → Settings).")
+        wht = typed if (typed is not None and st.wht_allow_override) else due
+    else:
+        wht = typed or ZERO
     if wht < 0 or wht >= amount:
         raise DomainError("Withholding tax must be zero or more and less than the amount settled.")
     if amount > bill.balance:
@@ -294,6 +318,30 @@ def pay_bill(bill, amount, method, date, reference="", user=None, withholding=0)
     bill.save(update_fields=["amount_paid", "status"])
     record_audit(user, "bill.pay", bill, amount=str(amount), withholding=str(wht))
     return p
+
+
+@transaction.atomic
+def void_supplier_payment(payment, reason, on=None, user=None):
+    """Cancel a supplier payment: the journal is reversed, the bill is open (or owes more) again, and the payment is kept as void.
+    Tax that was withheld and has already been paid over to the tax authority must be un-remitted first."""
+    sp = SupplierPayment.objects.select_for_update().select_related("bill").get(pk=payment.pk)
+    reason = (reason or "").strip()[:300]
+    if not reason:
+        raise DomainError("A reason is required to void a supplier payment.")
+    if sp.voided:
+        raise DomainError("This payment is already void.")
+    if sp.withholding > 0 and withholding_balance(sp.organization) < sp.withholding:
+        raise DomainError("The tax withheld on this payment has already been paid to the tax authority; it cannot be voided.")
+    if sp.journal_id:
+        acc.reverse_entry(sp.journal, user, date=on, memo=f"Void {sp.number}: {reason}")
+    bill = SupplierBill.objects.select_for_update().get(pk=sp.bill_id)
+    bill.amount_paid -= sp.amount
+    bill.status = SupplierBill.Status.OPEN
+    bill.save(update_fields=["amount_paid", "status"])
+    SupplierPayment.objects.filter(pk=sp.pk).update(voided=True, void_reason=reason)
+    record_audit(user, "bill.payment.void", sp, reason=reason, bill=bill.number)
+    sp.refresh_from_db()
+    return sp
 
 
 @transaction.atomic
@@ -389,7 +437,7 @@ def remit_withholding(org, amount, method, date, reference="", user=None):
 def tax_summary(org, start, end):
     """Input VAT claimed on supplier bills and withholding tax movements in the period."""
     bills = SupplierBill.objects.filter(organization=org, date__gte=start, date__lte=end)
-    pays = SupplierPayment.objects.filter(organization=org, date__gte=start, date__lte=end)
+    pays = SupplierPayment.objects.filter(organization=org, date__gte=start, date__lte=end, voided=False)
     rem = WithholdingRemittance.objects.filter(organization=org, date__gte=start, date__lte=end)
     return {"start": start, "end": end, "input_vat": D(bills.aggregate(s=Sum("input_vat"))["s"]), "withheld": D(pays.aggregate(s=Sum("withholding"))["s"]),
             "remitted": D(rem.aggregate(s=Sum("amount"))["s"]), "withholding_owed_now": withholding_balance(org)}
@@ -401,7 +449,7 @@ BUCKETS = ["current", "1_30", "31_60", "61_90", "over_90"]
 def payables_aging(org, as_of):
     per = {}
     for b in SupplierBill.objects.filter(organization=org, date__lte=as_of).select_related("supplier").prefetch_related("payments"):
-        pays = list(b.payments.all())
+        pays = [x for x in b.payments.all() if not x.voided]
         other = b.amount_paid - sum((p.amount for p in pays), ZERO)             # settled by advances (no separate date)
         bal = b.amount - sum((p.amount for p in pays if p.date <= as_of), ZERO) - max(other, ZERO)
         if bal <= 0:

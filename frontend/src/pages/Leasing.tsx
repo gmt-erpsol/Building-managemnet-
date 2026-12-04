@@ -132,6 +132,7 @@ export function Leases() {
         onSubmit={async (v) => { await api(`/leasing/leases/${dlg.lease.id}/renew/`, { method: "POST", body: v }); list.reload(); }} />}
       {dlg?.kind === "settle" && <FormModal title={tr("Settle deposit · {0}", dlg.lease.contract_no)} onClose={() => setDlg(null)}
         fields={[{ k: "refund", label: tr("Refund to tenant"), type: "number", step: "0.01", def: 0 }, { k: "apply_to_arrears", label: tr("Apply to unpaid invoices"), type: "number", step: "0.01", def: 0 },
+          { k: "refund_method", label: tr("Refund paid from"), type: "select", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"]], def: "bank_transfer" },
           { k: "deduction_income", label: tr("Deduction kept (damages, etc.)"), type: "number", step: "0.01", def: 0 }, { k: "date", label: tr("Date"), type: "date", def: today() }]}
         onSubmit={async (v) => { await api(`/leasing/leases/${dlg.lease.id}/settle-deposit/`, { method: "POST", body: v }); list.reload(); }} />}
 

@@ -106,6 +106,12 @@ def record_payment(*, org, tenant, amount, method, date, reference="", purpose="
         raise DomainError("Tax withheld must be zero or more and less than the amount settled.")
     if withheld and purpose != Payment.Purpose.RENT:
         raise DomainError("Tax can only be withheld from rent / invoice payments.")
+    if withheld and rules.get_settings(org).wht_mode == "automatic":       # the company's own rate limits what a tenant may withhold
+        from apps.accounting.tax import max_tenant_withholding
+        limit = max_tenant_withholding(org, amount, date)
+        if withheld > limit:
+            raise DomainError(f"A tenant may withhold at most {limit} from a payment of {amount} under this company's withholding rate "
+                              "(Accounting rules → Tax rates). Check the certificate, or set up the rate.")
     if reference and Payment.objects.filter(organization=org, method=method, reference=reference).exists():
         raise DomainError("A payment with this method and reference already exists (duplicate).")
     if purpose == Payment.Purpose.DEPOSIT and lease is None:
@@ -144,7 +150,7 @@ def apply_advances(org, tenant, on=None, user=None) -> Decimal:
     """Advance rent is a liability until an invoice exists. Apply it to open invoices (oldest first); each application is posted through the
     'tenant.advance.apply' rule (Dr advance rent received / Cr tenant receivable)."""
     used = ZERO
-    for p in Payment.objects.select_for_update().filter(organization=org, tenant=tenant, purpose="advance").order_by("date", "id"):
+    for p in Payment.objects.select_for_update().filter(organization=org, tenant=tenant, purpose="advance", voided=False).order_by("date", "id"):
         left = p.amount - p.allocated
         if left <= 0:
             continue
@@ -163,7 +169,7 @@ def apply_advances(org, tenant, on=None, user=None) -> Decimal:
 def apply_unallocated_credit(org, tenant, on=None) -> Decimal:
     """Apply any unallocated rent payments to open invoices (e.g. after a new invoice is generated)."""
     used = ZERO
-    for p in Payment.objects.select_for_update().filter(organization=org, tenant=tenant, purpose="rent").order_by("date", "id"):
+    for p in Payment.objects.select_for_update().filter(organization=org, tenant=tenant, purpose="rent", voided=False).order_by("date", "id"):
         if p.amount > p.allocated:
             before = p.allocated
             _allocate_payment(p, on=on)
@@ -254,7 +260,7 @@ def create_credit_note(invoice: Invoice, amount, reason, date, user=None) -> Inv
 
 
 @transaction.atomic
-def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, date, user=None):
+def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, date, user=None, refund_method=""):
     """Settle a security deposit: refund + arrears applied + deductions must equal the held balance.
     The deposit is a liability until applied, refunded or recognised."""
     org = lease.organization
@@ -272,7 +278,7 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
         raise DomainError(f"Only {open_balance} is owed by this tenant; the amount applied to arrears cannot be higher. Refund the rest or record it as a deduction.")
     ctx, dims = rules.unit_context(lease.unit)
     rules.post_event(org, "tenant.deposit.settlement", date,
-                     [{"role": "held", "amount": held}, {"role": "refund", "amount": refund}, {"role": "arrears", "amount": arrears}, {"role": "deduction", "amount": ded}],
+                     [{"role": "held", "amount": held}, {"role": "refund", "amount": refund, **({"account": rules.method_account(org, refund_method)} if refund_method else {})}, {"role": "arrears", "amount": arrears}, {"role": "deduction", "amount": ded}],
                      ctx=ctx, dims=dims, memo=f"Deposit settlement {lease.contract_no}", user=user, source_type="deposit_settlement", source_id=lease.pk,
                      idempotency_key=f"deposit-settle-{lease.pk}-{lease.deposit_received}-{lease.deposit_settled}")
     lease.deposit_settled += held
@@ -290,16 +296,81 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
     return lease
 
 
+def _need_reason(reason, what):
+    if not (reason or "").strip():
+        raise DomainError(f"A reason is required to void {what}.")
+    return reason.strip()[:300]
+
+
+@transaction.atomic
+def void_invoice(invoice, reason, on=None, user=None):
+    """Cancel an invoice that nothing has been applied to: the journal is reversed, the invoice is marked void (kept for the record) and its rent
+    period becomes billable again. An invoice with payments or credit notes is corrected the other way round: reverse the receipt first, or credit it."""
+    from .models import Penalty
+    inv = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    reason = _need_reason(reason, "an invoice")
+    if inv.kind != Invoice.Kind.INVOICE:
+        raise DomainError("A credit note cannot be voided.")
+    if inv.status == Invoice.Status.VOID:
+        raise DomainError("This invoice is already void.")
+    if inv.allocations.exists() or inv.amount_paid > 0:
+        raise DomainError("Payments or credits have been applied to this invoice. Void the receipt first, or issue a credit note for the invoice.")
+    if Invoice.objects.filter(original_invoice=inv).exists():
+        raise DomainError("A credit note was issued against this invoice, so it cannot be voided.")
+    if Penalty.objects.filter(invoice=inv, waived=False).exists():
+        raise DomainError("Late-payment penalties were charged on this invoice. Waive them first.")
+    if Penalty.objects.filter(penalty_invoice=inv).exists():
+        raise DomainError("This is a penalty invoice. Waive the penalty instead of voiding the invoice.")
+    if inv.journal_id:
+        acc.reverse_entry(inv.journal, user, date=on, memo=f"Void {inv.number}: {reason}")
+    Invoice.objects.filter(pk=inv.pk).update(status=Invoice.Status.VOID, void_reason=reason)
+    RentScheduleItem.objects.filter(invoice=inv).update(invoice=None)
+    record_audit(user, "invoice.void", inv, reason=reason)
+    inv.refresh_from_db()
+    return inv
+
+
+@transaction.atomic
+def void_payment(payment, reason, on=None, user=None):
+    """Cancel a recorded receipt: its journal is reversed, what it was applied to becomes unpaid again, and the receipt is kept as void.
+    A security deposit that has already been settled, and advance rent already used, cannot be voided until that is undone."""
+    p = Payment.objects.select_for_update().select_related("lease").get(pk=payment.pk)
+    reason = _need_reason(reason, "a receipt")
+    if p.voided:
+        raise DomainError("This receipt is already void.")
+    allocs = list(p.allocations.select_related("invoice"))
+    if p.purpose == Payment.Purpose.ADVANCE and allocs:
+        raise DomainError("This advance has already been applied to invoices; it cannot be voided.")
+    if p.purpose == Payment.Purpose.DEPOSIT:
+        lease = Lease.objects.select_for_update().get(pk=p.lease_id)
+        if lease.deposit_settled > 0 or lease.deposit_received - p.amount < 0:
+            raise DomainError("A deposit that has been settled (or partly settled) cannot be voided.")
+    if p.journal_id:
+        acc.reverse_entry(p.journal, user, date=on, memo=f"Void {p.number}: {reason}")
+    for al in allocs:
+        inv = Invoice.objects.select_for_update().get(pk=al.invoice_id)
+        inv.amount_paid -= al.amount
+        inv.status = Invoice.Status.OPEN
+        inv.save(update_fields=["amount_paid", "status"])
+        al.delete()
+    if p.purpose == Payment.Purpose.DEPOSIT:
+        Lease.objects.filter(pk=p.lease_id).update(deposit_received=F("deposit_received") - p.amount)
+    Payment.objects.filter(pk=p.pk).update(voided=True, void_reason=reason, allocated=0)
+    record_audit(user, "payment.void", p, reason=reason)
+    p.refresh_from_db()
+    return p
+
+
 def tenant_statement(org, tenant, start=None, end=None):
     """The tenant's account, equal to his balance in the receivable ledger: invoices (debit); credit notes, rent receipts, advances applied and
     deposits applied to arrears (credit)."""
     rows = []
-    for i in Invoice.objects.filter(organization=org, tenant=tenant):
+    for i in Invoice.objects.filter(organization=org, tenant=tenant).exclude(status=Invoice.Status.VOID):
         credit = i.kind == Invoice.Kind.CREDIT_NOTE
         rows.append({"date": i.issue_date, "type": "Credit note" if credit else "Invoice", "ref": i.number,
                      "debit": ZERO if credit else i.total, "credit": i.total if credit else ZERO, "memo": i.memo,
                      "net": i.subtotal, "tax": i.tax_amount})
-    for p in Payment.objects.filter(organization=org, tenant=tenant, purpose="rent"):
+    for p in Payment.objects.filter(organization=org, tenant=tenant, purpose="rent", voided=False):
         rows.append({"date": p.date, "type": "Payment", "ref": p.number, "debit": ZERO, "credit": p.amount,
                      "memo": f"{p.get_method_display()} {p.reference}".strip(), "net": ZERO, "tax": ZERO})
     allocs = Allocation.objects.filter(invoice__organization=org, invoice__tenant=tenant, credit_note__isnull=True).select_related("payment", "invoice")
@@ -329,7 +400,7 @@ BUCKETS = ["current", "1_30", "31_60", "61_90", "over_90"]
 def aging(org, as_of: date):
     """Receivable aging by tenant (days past due date), AS OF the given date: only invoices issued by then, less what was settled by then."""
     per = {}
-    invoices = Invoice.objects.filter(organization=org, kind="invoice", issue_date__lte=as_of).select_related("tenant").prefetch_related("allocations")
+    invoices = Invoice.objects.filter(organization=org, kind="invoice", issue_date__lte=as_of).exclude(status=Invoice.Status.VOID).select_related("tenant").prefetch_related("allocations")
     for i in invoices:
         settled = sum((al.amount for al in i.allocations.all() if al.date is None or al.date <= as_of), ZERO)
         bal = i.total - settled
@@ -434,7 +505,7 @@ def tenant_withholding_summary(org):
     """Tax withheld by tenants: total certificates received and the prepaid-tax balance still on the books."""
     from django.db.models import Sum
     from .models import Payment
-    total = D(Payment.objects.filter(organization=org).aggregate(s=Sum("withheld"))["s"])
+    total = D(Payment.objects.filter(organization=org, voided=False).aggregate(s=Sum("withheld"))["s"])
     row = None
     from apps.accounting.models import AccountMapping
     m = AccountMapping.objects.filter(organization=org, key="withholding_receivable").select_related("account").first()

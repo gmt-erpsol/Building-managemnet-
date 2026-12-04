@@ -223,7 +223,7 @@ class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
     serializer_class = s.BillSerializer
     read_roles = PAYABLES_READ
     write_roles = FIN
-    action_roles = {"pay": FIN}
+    action_roles = {"pay": FIN, "void_payment": FIN}
     filterset_fields = ["status", "supplier"]
     search_fields = ["number", "supplier_ref", "supplier__name"]
 
@@ -261,11 +261,25 @@ class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
 
     update = partial_update
 
+    @action(detail=True, methods=["get"], url_path="withholding-due")
+    def withholding_due(self, request, pk=None):
+        r = services.withholding_due(self.get_object(), request.query_params.get("amount") or 0, _d(request.query_params.get("date"), date.today()))
+        return Response({k: (str(v) if not isinstance(v, (bool, str)) else v) for k, v in r.items()})
+
+    @action(detail=True, methods=["post"], url_path="void-payment")
+    def void_payment(self, request, pk=None):
+        bill = self.get_object()
+        sp = bill.payments.filter(pk=request.data.get("payment"), voided=False).first()
+        if sp is None:
+            raise DomainError("Choose a payment of this bill that is not already void.")
+        sp = services.void_supplier_payment(sp, request.data.get("reason", ""), _d(request.data.get("date")), request.user)
+        return Response(s.SupplierPaymentSerializer(sp).data)
+
     @action(detail=True, methods=["post"])
     def pay(self, request, pk=None):
         d = request.data
         p = services.pay_bill(self.get_object(), d.get("amount", 0), d.get("method", "bank_transfer"), _d(d.get("date"), date.today()),
-                              d.get("reference", ""), request.user, withholding=d.get("withholding") or 0)
+                              d.get("reference", ""), request.user, withholding=d.get("withholding"))
         return Response(s.SupplierPaymentSerializer(p).data, status=201)
 
 

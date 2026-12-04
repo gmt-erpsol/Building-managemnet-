@@ -40,7 +40,7 @@ class FiscalYearSerializer(OrgModelSerializer):
     class Meta:
         model = FiscalYear
         fields = "__all__"
-        read_only_fields = ("organization",)
+        read_only_fields = ("organization", "is_closed")          # closing and reopening go through the Close year / Reopen year actions
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -147,7 +147,8 @@ class PostingRuleSerializer(serializers.ModelSerializer):
 class AccountingSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccountingSettings
-        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "rent_vat_absorbed", "vat_mode", "setup_completed"]
+        fields = ["inventory_valuation", "require_rule_approval", "require_capitalization_review", "default_asset_life_months", "base_currency", "tin", "prices_include_tax", "rent_vat_absorbed", "vat_mode", "setup_completed",
+                  "wht_mode", "wht_supplier_code", "wht_tenant_code", "wht_no_tin_percent", "wht_allow_override", "manual_journal_no_self_post"]
 
 
 class ConfigChangeSerializer(serializers.ModelSerializer):

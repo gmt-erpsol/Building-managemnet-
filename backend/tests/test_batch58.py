@@ -87,9 +87,9 @@ def test_taxable_earning_and_deduction_flow_into_payroll(org, api):
     assert vals == {"Responsibility": D("1000"), "Staff loan": D("500")}
     run = api.post("/api/v1/hr/payroll/", {"year": 2026, "month": 3}, format="json").data
     ln = api.get(f"/api/v1/hr/payroll/{run['id']}/").data["lines"][0]
-    # gross 11,000; taxable 11,000 -> 35% bracket (>= 10,900): 3,850 - 1,500 = 2,350; pension 7% of basic = 700; loan 500 after tax
+    # gross 11,000; taxable 11,000 -> 30% bracket (2025 table): 3,300 - 1,350 = 1,950; pension 7% of basic = 700; loan 500 after tax
     assert D(ln["component_earnings"]) == D("1000.00") and D(ln["component_deductions"]) == D("500.00")
-    assert D(ln["gross"]) == D("11000.00") and D(ln["income_tax"]) == D("2350.00") and D(ln["net_pay"]) == D("7450.00")
+    assert D(ln["gross"]) == D("11000.00") and D(ln["income_tax"]) == D("1950.00") and D(ln["net_pay"]) == D("7850.00")
     assert {x["name"] for x in ln["components"]} == {"Responsibility", "Staff loan"}
 
 

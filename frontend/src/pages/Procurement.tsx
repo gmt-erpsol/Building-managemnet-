@@ -13,13 +13,20 @@ function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => voi
   const whtRates = (rates.data || []).filter((r: any) => r.is_withholding);
   const [v, setV] = useState<any>({ amount: bill.balance, date: today(), method: "bank_transfer", reference: "", code: "", withholding: "0" });
   const [edited, setEdited] = useState(false);       // true once the user types their own withholding: we then stop overwriting it
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(""); const [auto, setAuto] = useState<any>(null);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const gross = Number(bill.amount) || 0;
   const exVat = gross > 0 ? Number(v.amount || 0) * (gross - Number(bill.input_vat || 0)) / gross : 0;
   const set = (k: string, x: any) => setV((o: any) => ({ ...o, [k]: x }));
+  useEffect(() => {          // the company may let the system work out the withholding (Accounting rules -> Settings)
+    let live = true;
+    api(`/procurement/bills/${bill.id}/withholding-due/?amount=${Number(v.amount || 0)}&date=${v.date}`).then((r: any) => { if (live) setAuto(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [v.amount, v.date]);   // eslint-disable-line
+  const isAuto = auto?.mode === "automatic"; const locked = isAuto && !auto?.allow_override;
+  useEffect(() => { if (isAuto && !edited) { set("withholding", String(auto.amount)); setNote(auto.no_tin ? tr("This supplier has no TIN: {0}% is withheld.", auto.no_tin_percent) : Number(auto.amount) > 0 ? tr("Worked out by the system from your withholding rates.") : tr("No withholding is due on this payment.")); } }, [auto]);   // eslint-disable-line
   useEffect(() => {
-    if (edited) return;
+    if (edited || isAuto) return;
     if (!v.code) { set("withholding", "0"); setNote(whtRates.length ? tr("Choose a withholding type to get a suggestion, or leave none.") : tr("No withholding rates are set up (Accounting Rules → Tax rates). Enter an amount yourself if tax is withheld.")); return; }
     let live = true;
     api(`/accounting/withholding-suggestion/?base=${exVat.toFixed(2)}&date=${v.date}&code=${encodeURIComponent(v.code)}`)
@@ -29,7 +36,7 @@ function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => voi
   }, [v.code, v.amount, v.date, edited, whtRates.length]);   // eslint-disable-line
   const submit = async (e: any) => {
     e.preventDefault(); setErr(""); setBusy(true);
-    try { await api(`/procurement/bills/${bill.id}/pay/`, { method: "POST", body: { amount: v.amount, date: v.date, withholding: v.withholding || 0, method: v.method, reference: v.reference } }); onDone(); onClose(); }
+    try { await api(`/procurement/bills/${bill.id}/pay/`, { method: "POST", body: { amount: v.amount, date: v.date, ...(locked ? {} : { withholding: v.withholding || 0 }), method: v.method, reference: v.reference } }); onDone(); onClose(); }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
   const net = Number(v.amount || 0) - Number(v.withholding || 0);
@@ -39,13 +46,13 @@ function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => voi
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label={tr("Amount")} type="number" step="0.01" required value={v.amount} onChange={(e: any) => set("amount", e.target.value)} />
           <Input label={tr("Date")} type="date" value={v.date} onChange={(e: any) => set("date", e.target.value)} />
-          <div>
+          {!isAuto && <div>
             <Select label={tr("Withholding type")} value={v.code} onChange={(e: any) => { setEdited(false); set("code", e.target.value); }}>
               <option value="">{tr("None")}</option>{whtRates.map((r: any) => <option key={r.id} value={r.code}>{tr(r.name)} · {Number(r.rate_percent)}%</option>)}</Select>
             <div className="text-[11px] text-muted mt-0.5">{tr("Rates and thresholds come from Accounting Rules → Tax rates.")}</div>
-          </div>
+          </div>}
           <div>
-            <Input label={tr("Tax you withhold from this payment")} type="number" step="0.01" value={v.withholding} onChange={(e: any) => { setEdited(true); set("withholding", e.target.value); }} />
+            <Input label={tr("Tax you withhold from this payment")} type="number" step="0.01" readOnly={locked} value={v.withholding} onChange={(e: any) => { setEdited(true); set("withholding", e.target.value); }} />
             <div className="text-[11px] text-muted mt-0.5">{tr("{0} Check the rate and rules with your tax advisor.", note)}</div>
           </div>
           <Select label={tr("Paid from")} value={v.method} onChange={(e: any) => set("method", e.target.value)}>
@@ -201,7 +208,7 @@ export function SupplierBills() {
   const wht = useLoad(() => fetchAll("/procurement/withholding/"), []);
   const tax = useLoad(() => api("/procurement/reports/tax/"), []);
   const [form, setForm] = useState(false); const [pay, setPay] = useState<any>(null); const [rem, setRem] = useState(false);
-  const [view, setView] = useState<any>(null); const [edit, setEdit] = useState<any>(null);
+  const [view, setView] = useState<any>(null); const [edit, setEdit] = useState<any>(null); const [voidPay, setVoidPay] = useState<any>(null);
   const reload = () => { list.reload(); aging.reload(); wht.reload(); tax.reload(); };
   const a = aging.data;
   return (
@@ -218,9 +225,13 @@ export function SupplierBills() {
         fields={[[tr("Supplier"), tr(view.supplier_name)], [tr("Their invoice no."), view.supplier_ref], [tr("Order"), view.po_number], [tr("Bill date"), fmtDate(view.date)], [tr("Due"), fmtDate(view.due_date)],
           [tr("Status"), <Badge tone={STATUS_TONE[view.status]}>{pretty(view.status)}</Badge>], [tr("What it is for"), view.items_summary || tr(view.memo)], [tr("Note"), tr(view.memo)]]}
         totals={[[tr("Amount"), money(view.amount)], [tr("of which VAT"), money(view.input_vat)], [tr("Paid"), money(view.amount_paid)], [tr("Balance"), money(view.balance)]]}
-        linesHead={[tr("Payment"), tr("Date"), tr("Method"), tr("Reference"), tr("Amount"), tr("Tax withheld")]}
-        lines={(view.payments || []).map((x: any) => [x.number, fmtDate(x.date), pretty(x.method), x.reference || "—", money(x.amount), money(x.withholding)])}>
+        linesHead={[tr("Payment"), tr("Date"), tr("Method"), tr("Reference"), tr("Amount"), tr("Tax withheld"), ""]}
+        lines={(view.payments || []).map((x: any) => [x.voided ? `${x.number} (${tr("void")})` : x.number, fmtDate(x.date), pretty(x.method), x.reference || "—", money(x.amount), money(x.withholding),
+          x.voided ? <span className="text-xs text-muted">{x.void_reason}</span> : <Button small variant="ghost" onClick={() => setVoidPay({ bill: view, pay: x })}>{tr("Void")}</Button>])}>
         <div className="text-xs text-muted mt-2">{tr("The amounts of a posted bill are in the books and cannot be edited. You can change the supplier's invoice number, the due date and the note.")}</div></DocOpen>}
+      {voidPay && <FormModal title={tr("Void payment {0}", voidPay.pay.number)} onClose={() => setVoidPay(null)} initial={{ reason: "" }}
+        fields={[{ k: "reason", label: tr("Why is this payment being cancelled?"), required: true, hint: tr("The payment journal is reversed and the bill is open again. The payment stays in the list as void.") }]}
+        onSubmit={async (v) => { await api(`/procurement/bills/${voidPay.bill.id}/void-payment/`, { method: "POST", body: { payment: voidPay.pay.id, reason: v.reason } }); setView(null); reload(); }} />}
       {edit && <FormModal title={tr("Edit bill {0}", edit.number)} onClose={() => setEdit(null)} initial={{ supplier_ref: edit.supplier_ref, due_date: edit.due_date, memo: edit.memo }}
         fields={[{ k: "supplier_ref", label: tr("Supplier invoice no.") }, { k: "due_date", label: tr("Due date"), type: "date" }, { k: "memo", label: tr("Note") }]}
         onSubmit={async (v) => { await api(`/procurement/bills/${edit.id}/`, { method: "PATCH", body: { supplier_ref: v.supplier_ref || "", due_date: v.due_date, memo: v.memo || "" } }); reload(); }} />}

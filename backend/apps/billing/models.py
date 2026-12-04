@@ -12,6 +12,7 @@ class Invoice(OrgScopedModel):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
         PAID = "paid", "Paid"
+        VOID = "void", "Void"
 
     number = models.CharField(max_length=30)
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.INVOICE)
@@ -25,6 +26,7 @@ class Invoice(OrgScopedModel):
     total = models.DecimalField(max_digits=16, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.OPEN)
+    void_reason = models.CharField(max_length=300, blank=True)
     memo = models.CharField(max_length=300, blank=True)
     journal = models.ForeignKey("accounting.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -74,6 +76,8 @@ class Payment(OrgScopedModel):
                                    help_text="Tax the tenant withheld from this payment (part of 'amount'; not received in cash)")
     allocated = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     memo = models.CharField(max_length=300, blank=True)
+    voided = models.BooleanField(default=False, help_text="Cancelled by a void: kept for the record, no longer counts")
+    void_reason = models.CharField(max_length=300, blank=True)
     journal = models.ForeignKey("accounting.JournalEntry", null=True, on_delete=models.PROTECT, related_name="+")
     created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -90,7 +94,7 @@ class Payment(OrgScopedModel):
 
     @property
     def unallocated(self):
-        return self.amount - self.allocated if self.purpose == self.Purpose.RENT else 0
+        return self.amount - self.allocated if self.purpose == self.Purpose.RENT and not self.voided else 0
 
 
 class Allocation(models.Model):

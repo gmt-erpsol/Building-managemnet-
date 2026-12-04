@@ -1,4 +1,5 @@
 """Accounting engine: the only code that creates, posts and reverses journals."""
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
@@ -7,7 +8,7 @@ from django.utils import timezone
 
 from apps.core.models import Organization, record_audit
 
-from .models import (Account, AccountingError, AccountingPeriod, AccountMapping, AccountType, JournalEntry,
+from .models import (Account, AccountingError, AccountingPeriod, AccountMapping, AccountType, FiscalYear, JournalEntry,
                      JournalLine)
 
 TWO = Decimal("0.01")
@@ -154,8 +155,15 @@ def reverse_entry(entry: JournalEntry, user=None, date=None, memo="") -> Journal
 LEDGER_STATUSES = (JournalEntry.Status.POSTED, JournalEntry.Status.REVERSED)
 
 
-def _balances(org, *, start=None, end=None, property_id=None, types=None, building_id=None):
+def _not_closing(qs):
+    """Year-end closing entries (and their reversals) move profit into retained earnings; they are not income or expense of any period."""
+    return qs.exclude(entry__source_type="year_end").exclude(entry__reversal_of__source_type="year_end")
+
+
+def _balances(org, *, start=None, end=None, property_id=None, types=None, building_id=None, exclude_closing=False):
     qs = JournalLine.objects.filter(entry__organization=org, entry__status__in=LEDGER_STATUSES)
+    if exclude_closing:
+        qs = _not_closing(qs)
     if start:
         qs = qs.filter(entry__date__gte=start)
     if end:
@@ -188,7 +196,7 @@ def _net(row, positive_side):
 
 def income_statement(org, start, end, property_id=None, building_id=None):
     revenue, expense = [], []
-    for r in _balances(org, start=start, end=end, property_id=property_id, building_id=building_id,
+    for r in _balances(org, start=start, end=end, property_id=property_id, building_id=building_id, exclude_closing=True,
                        types=[AccountType.REVENUE, AccountType.EXPENSE]):
         item = {"code": r["account__code"], "name": r["account__name"]}
         if r["account__type"] == AccountType.REVENUE:
@@ -201,6 +209,12 @@ def income_statement(org, start, end, property_id=None, building_id=None):
             "total_revenue": tr, "total_expenses": te, "net_income": tr - te}
 
 
+def _closed_through(org, as_of):
+    """The last day covered by a year-end closing entry that is in force on `as_of` (or None)."""
+    e = JournalEntry.objects.filter(organization=org, source_type="year_end", status=JournalEntry.Status.POSTED, date__lte=as_of).order_by("-date").first()
+    return e.date if e else None
+
+
 def balance_sheet(org, as_of, property_id=None):
     sections = {AccountType.ASSET: [], AccountType.LIABILITY: [], AccountType.EQUITY: []}
     for r in _balances(org, end=as_of, property_id=property_id,
@@ -208,7 +222,9 @@ def balance_sheet(org, as_of, property_id=None):
         side = "debit" if r["account__type"] == AccountType.ASSET else "credit"
         sections[r["account__type"]].append({"code": r["account__code"], "name": r["account__name"],
                                               "amount": _net(r, side)})
-    income = income_statement(org, None, as_of, property_id)["net_income"]  # cumulative current earnings
+    # Current earnings: profit of the open year(s) only. Years that were closed with a closing entry are already in retained earnings.
+    closed_through = _closed_through(org, as_of)
+    income = income_statement(org, closed_through + timedelta(days=1) if closed_through else None, as_of, property_id)["net_income"]
     ta = sum((i["amount"] for i in sections[AccountType.ASSET]), ZERO)
     tl = sum((i["amount"] for i in sections[AccountType.LIABILITY]), ZERO)
     te = sum((i["amount"] for i in sections[AccountType.EQUITY]), ZERO) + income
@@ -222,9 +238,9 @@ def monthly_pl(org, year):
     """Revenue and expenses per month for a calendar year (ledger-derived)."""
     from django.db.models.functions import TruncMonth
     months = {m: {"month": m, "revenue": ZERO, "expenses": ZERO} for m in range(1, 13)}
-    qs = (JournalLine.objects.filter(entry__organization=org, entry__status__in=LEDGER_STATUSES,
+    qs = (_not_closing(JournalLine.objects.filter(entry__organization=org, entry__status__in=LEDGER_STATUSES,
                                      entry__date__year=year,
-                                     account__type__in=[AccountType.REVENUE, AccountType.EXPENSE])
+                                     account__type__in=[AccountType.REVENUE, AccountType.EXPENSE]))
           .annotate(m=TruncMonth("entry__date")).values("m", "account__type")
           .annotate(debit=Sum("debit"), credit=Sum("credit")))
     for r in qs:
@@ -247,3 +263,73 @@ def cash_position(org, as_of=None):
         if row:
             total += D(row["debit"]) - D(row["credit"])
     return total
+
+
+# ---- year-end closing ---------------------------------------------------------------------------------
+
+@transaction.atomic
+def close_fiscal_year(fy: FiscalYear, user=None) -> FiscalYear:
+    """Close a fiscal year: refuse while drafts are unposted; post one closing journal on the last day (every revenue and expense account
+    to zero, the profit or loss to Retained earnings); then lock the year and its periods. Reports ignore the closing journal for income and
+    expenses, and the balance sheet shows retained earnings instead of 'current earnings' for the closed year."""
+    org = Organization.objects.select_for_update().get(pk=fy.organization_id)
+    fy = FiscalYear.objects.select_for_update().get(pk=fy.pk)
+    if fy.is_closed:
+        raise AccountingError("This fiscal year is already closed.")
+    drafts = JournalEntry.objects.filter(organization=org, status=JournalEntry.Status.DRAFT, date__gte=fy.start_date, date__lte=fy.end_date).count()
+    if drafts:
+        raise AccountingError(f"{drafts} draft journal(s) dated in this year are not posted. Post or delete them before closing the year.")
+    earlier = FiscalYear.objects.filter(organization=org, end_date__lt=fy.start_date, is_closed=False).order_by("end_date").first()
+    if earlier is not None:
+        raise AccountingError(f"Close {earlier.name} first: years are closed in order.")
+    from . import rules
+    re_acct = rules._acct(org, "retained_earnings")
+    lines, net = [], ZERO
+    for r in _balances(org, start=fy.start_date, end=fy.end_date, types=[AccountType.REVENUE, AccountType.EXPENSE], exclude_closing=True):
+        d, c = D(r["debit"]), D(r["credit"])
+        if d == c:
+            continue
+        acct = Account.objects.get(pk=r["account__id"])
+        if r["account__type"] == AccountType.REVENUE:        # credit balance -> debit it to zero
+            lines.append({"account": acct, "debit": c - d, "credit": ZERO, "description": f"Close {fy.name}"})
+            net += c - d
+        else:                                                # debit balance -> credit it to zero
+            lines.append({"account": acct, "debit": ZERO, "credit": d - c, "description": f"Close {fy.name}"})
+            net -= d - c
+    entry = None
+    if lines:
+        lines.append({"account": re_acct, "debit": ZERO if net >= 0 else -net, "credit": net if net > 0 else ZERO,
+                      "description": f"Profit/loss of {fy.name} to retained earnings"})
+        entry = create_journal(organization=org, date=fy.end_date, lines=lines, memo=f"Year-end closing {fy.name}", user=user, source_type="year_end",
+                               source_id=str(fy.pk), idempotency_key=f"yearend-{org.pk}-{fy.pk}-{JournalEntry.objects.filter(organization=org, source_type='year_end', source_id=str(fy.pk)).count()}")
+    AccountingPeriod.objects.filter(fiscal_year=fy).update(is_closed=True)
+    FiscalYear.objects.filter(pk=fy.pk).update(is_closed=True)
+    record_audit(user, "fiscal_year.close", fy, organization=org, result=str(net), journal=entry.number if entry else "")
+    fy.refresh_from_db()
+    return fy
+
+
+@transaction.atomic
+def reopen_fiscal_year(fy: FiscalYear, reason, user=None) -> FiscalYear:
+    """Reopen a closed year: its closing journal is reversed (so the year's profit is current earnings again). A reason is required.
+    A later year that is already closed must be reopened first."""
+    org = Organization.objects.select_for_update().get(pk=fy.organization_id)
+    fy = FiscalYear.objects.select_for_update().get(pk=fy.pk)
+    if not fy.is_closed:
+        raise AccountingError("This fiscal year is not closed.")
+    if not (reason or "").strip():
+        raise AccountingError("A reason is required to reopen a closed year.")
+    later = FiscalYear.objects.filter(organization=org, start_date__gt=fy.end_date, is_closed=True).order_by("start_date").first()
+    if later is not None:
+        raise AccountingError(f"{later.name} is closed and comes after this year. Reopen {later.name} first.")
+    FiscalYear.objects.filter(pk=fy.pk).update(is_closed=False)             # the reversal is posted into the (now open) last period
+    last = AccountingPeriod.objects.filter(fiscal_year=fy).order_by("-end_date").first()
+    if last is not None:
+        AccountingPeriod.objects.filter(pk=last.pk).update(is_closed=False)
+    entry = JournalEntry.objects.filter(organization=org, source_type="year_end", source_id=str(fy.pk), status=JournalEntry.Status.POSTED).first()
+    if entry is not None:
+        reverse_entry(entry, user, date=fy.end_date, memo=f"Reopen {fy.name}: {reason.strip()}")
+    # the year's other periods stay locked (the finance manager unlocks the month he needs to correct); the last period stays open for the correction
+    record_audit(user, "fiscal_year.reopen", fy, organization=org, reason=reason.strip())
+    fy.refresh_from_db()
+    return fy

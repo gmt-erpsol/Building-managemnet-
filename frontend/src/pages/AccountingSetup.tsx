@@ -171,6 +171,8 @@ function Settings() {
     <div>{tr("TIN:")}{" "}<b>{data.tin || "—"}</b></div>
     <div>{t("setup.pricesIncl")}: <b>{data.prices_include_tax ? tr("Yes") : tr("No")}</b></div>
     <div>{tr("Rent VAT")}: <b>{data.rent_vat_absorbed ? tr("Landlord pays the VAT out of the agreed rent (tenant pays only the agreed rent)") : tr("VAT is added on top of the rent")}</b></div>
+    <div>{tr("Withholding tax")}: <b>{data.wht_mode === "automatic" ? tr("Worked out by the system (no-TIN supplier {0}%)", Number(data.wht_no_tin_percent)) + (data.wht_allow_override ? " · " + tr("manual change allowed") : "") : tr("Typed by the user")}</b></div>
+    <div>{tr("Manual journals")}: <b>{data.manual_journal_no_self_post ? tr("A second person must post them") : tr("The writer may post them")}</b></div>
     <div>{tr("VAT:")}{" "}<b className={data.vat_mode === "unset" ? "text-warning" : ""}>{data.vat_mode === "registered" ? "VAT-registered" : data.vat_mode === "not_registered" ? tr("Not VAT-registered") : tr("Not decided yet — the first invoice is blocked until you choose")}</b></div>
     <Button small onClick={() => setEdit(true)}>{t("common.edit")}</Button></div></Card>
     <div className="mt-4"><PensionSettings /></div>
@@ -179,6 +181,11 @@ function Settings() {
         { k: "require_rule_approval", label: t("setup.reqApproval"), type: "checkbox" }, { k: "require_capitalization_review", label: t("setup.reqReview"), type: "checkbox" },
         { k: "default_asset_life_months", label: t("setup.assetLife"), type: "number" }, { k: "base_currency", label: t("setup.currency") }, { k: "tin", label: tr("TIN") }, { k: "prices_include_tax", label: t("setup.pricesIncl") + " (cannot be changed after the first invoice)", type: "checkbox" },
         { k: "rent_vat_absorbed", label: tr("Rent: the landlord pays the VAT out of the agreed rent (tenant pays only the agreed rent; VAT = rate % of it, e.g. rent 10,000 at 15%: income 8,500, VAT 1,500)"), type: "checkbox" },
+        { k: "wht_mode", label: tr("Withholding tax on supplier payments"), type: "select", options: [["manual", "Typed by the user"], ["automatic", "Worked out by the system from the withholding rates (Tax rates)"]] },
+        { k: "wht_supplier_code", label: tr("Withholding rate code for suppliers (empty = the rate in force)") }, { k: "wht_tenant_code", label: tr("Withholding rate code that limits tenant withholding (empty = the rate in force)") },
+        { k: "wht_no_tin_percent", label: tr("Withholding percent for a supplier without a TIN"), type: "number", step: "0.01" },
+        { k: "wht_allow_override", label: tr("Automatic mode: let finance type a different withholding amount"), type: "checkbox" },
+        { k: "manual_journal_no_self_post", label: tr("The person who wrote a manual journal cannot post it (a second person must)"), type: "checkbox" },
         { k: "vat_mode", label: tr("VAT"), type: "select", options: [["registered", "VAT-registered (a VAT rate must exist)"], ["not_registered", "Not VAT-registered"], ["unset", "Not decided yet"]] }]}
       onSubmit={async (v) => { await api("/accounting/settings/", { method: "PATCH", body: v }); reload(); }} />}
   </div>);
@@ -284,12 +291,16 @@ function PeriodsTab() {
   const periods = useLoad(() => fetchAll("/accounting/periods/"), []);
   const [form, setForm] = useState(false);
   const lock = (p: any) => act(() => api(`/accounting/periods/${p.id}/`, { method: "PATCH", body: { is_closed: !p.is_closed } }), periods.reload);
-  const lockYear = (y: any) => act(() => api(`/accounting/fiscal-years/${y.id}/`, { method: "PATCH", body: { is_closed: !y.is_closed } }), years.reload);
+  const [reopen, setReopen] = useState<any>(null);
+  const lockYear = (y: any) => y.is_closed ? setReopen(y) : act(() => api(`/accounting/fiscal-years/${y.id}/close/`, { method: "POST" }), () => { years.reload(); periods.reload(); });
   return (<div><ErrorBox msg={years.error || periods.error} /><p className="text-xs text-muted mb-2">{t("setup.periodsHint")}</p>
     <div className="mb-3"><Button onClick={() => setForm(true)}>{t("setup.newYear")}</Button></div>
     <Card><Table head={[t("common.name"), t("setup.from"), t("setup.to"), t("common.status"), ""]}>
       {years.data?.map((y: any) => <tr key={y.id}><Td className="font-medium">{tr(y.name)}</Td><Td>{fmtDate(y.start_date)}</Td><Td>{fmtDate(y.end_date)}</Td><Td><Badge tone={y.is_closed ? "red" : "green"}>{y.is_closed ? tr("Locked") : tr("Open")}</Badge></Td>
-        <Td right><Button small variant="ghost" onClick={() => lockYear(y)}>{y.is_closed ? t("setup.unlock") : t("setup.lock")}</Button></Td></tr>)}</Table></Card>
+        <Td right><Button small variant="ghost" onClick={() => lockYear(y)}>{y.is_closed ? tr("Reopen year") : tr("Close year")}</Button></Td></tr>)}</Table></Card>
+      <div className="text-xs text-muted mt-1">{tr("Closing a year posts the year-end entry (profit or loss to retained earnings) and locks the year. It needs every journal of the year to be posted. Only the finance manager can close or reopen a year.")}</div>
+      {reopen && <FormModal title={tr("Reopen {0}", reopen.name)} onClose={() => setReopen(null)} initial={{ reason: "" }} fields={[{ k: "reason", label: tr("Why is this year being reopened?"), required: true }]}
+        onSubmit={async (v) => { await api(`/accounting/fiscal-years/${reopen.id}/reopen/`, { method: "POST", body: { reason: v.reason } }); years.reload(); periods.reload(); }} />}
     <div className="mt-4"><Card><Table head={[t("setup.period"), t("setup.from"), t("setup.to"), t("common.status"), ""]}>
       {periods.data?.map((p: any) => <tr key={p.id}><Td>{tr(p.name)}</Td><Td>{fmtDate(p.start_date)}</Td><Td>{fmtDate(p.end_date)}</Td><Td><Badge tone={p.is_closed ? "red" : "green"}>{p.is_closed ? tr("Locked") : tr("Open")}</Badge></Td>
         <Td right><Button small variant="ghost" onClick={() => lock(p)}>{p.is_closed ? t("setup.unlock") : t("setup.lock")}</Button></Td></tr>)}</Table></Card></div>
