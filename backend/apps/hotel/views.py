@@ -138,7 +138,7 @@ class GuestViewSet(_Hotel):
 
 
 class ReservationViewSet(_Hotel):
-    queryset = Reservation.objects.select_related("guest", "room", "room_type", "hotel").prefetch_related("charges", "payments")
+    queryset = Reservation.objects.select_related("guest", "room", "room_type", "hotel").prefetch_related("charges", "payments", "discounts")
     serializer_class = s.ReservationSerializer
     write_roles = FRONT
     action_roles = {"payment": CASHIERS, "charge": FRONT, "check_in": FRONT, "check_out": CASHIERS,
@@ -157,7 +157,17 @@ class ReservationViewSet(_Hotel):
             if room is None:
                 raise DomainError("Unknown room.")
         r = services.check_in(self.get_object(), room, request.user, _d(request.data.get("date")))
-        return Response(s.ReservationSerializer(r, context={"request": request}).data)
+        data = s.ReservationSerializer(r, context={"request": request}).data
+        from apps.core.settings_store import get_setting
+        if get_setting(request.user.organization, "portals.guest_login_on_check_in"):
+            try:                                   # a portal problem must never stop a check-in
+                from apps.portals import services as portal
+                a = portal.issue_stay_login(r, request.user)
+                data = {**data, "portal_login": portal.slip(a, a.stay_password)}
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("guest portal login could not be made for %s", r.number)
+        return Response(data)
 
     @action(detail=True, methods=["post"], url_path="check-out")
     def check_out(self, request, pk=None):
@@ -224,6 +234,11 @@ class HousekeepingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
         qs = super().get_queryset()
         oid = self.request.user.organization_id
         return qs.filter(organization_id=oid) if oid else qs.none()
+
+    def list(self, request, *a, **k):
+        if request.user.organization_id:                               # rooms found dirty without a task get one; clean rooms close their open task
+            services.sync_housekeeping(request.user.organization, request.user)
+        return super().list(request, *a, **k)
 
     def perform_create(self, ser):
         ser.save(organization=self.request.user.organization)

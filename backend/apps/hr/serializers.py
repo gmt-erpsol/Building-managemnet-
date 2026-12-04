@@ -14,7 +14,7 @@ class DepartmentSerializer(OrgModelSerializer):
         fields = ["id", "name", "is_active", "employees"]
 
     def get_employees(self, d):
-        return d.employees.exclude(status="terminated").count()
+        return d._n if hasattr(d, "_n") else d.employees.exclude(status="terminated").count()
 
 
 class EmployeeSerializer(OrgModelSerializer):
@@ -29,20 +29,41 @@ class EmployeeSerializer(OrgModelSerializer):
         fields = "__all__"
         read_only_fields = ("organization",)
 
+    def _cache(self):
+        c = self.context.setdefault("_hr_cache", {})
+        if "comps" not in c:                                   # company-wide facts are read once per request, not once per employee
+            from apps.core.settings_store import get_setting
+            org = self.context["request"].user.organization
+            c["comps"] = list(PayComponent.objects.filter(organization=org, is_active=True))
+            c["ee"] = services.D(get_setting(org, "hr.pension_employee_percent"))
+            c["er"] = services.D(get_setting(org, "hr.pension_employer_percent"))
+        return c
+
     def get_leave(self, e):
-        return services.leave_balance(e)
+        year = services.date.today().year
+        taken = pending = services.D("0")
+        for l in e.leaves.all():                               # prefetched
+            if l.kind == "annual" and l.start_date.year == year:
+                if l.status == "approved": taken += l.days
+                elif l.status == "pending": pending += l.days
+        return {"year": year, "entitlement": e.annual_leave_days, "taken": taken, "pending": pending, "remaining": services.D(e.annual_leave_days) - taken}
 
     def get_component_values(self, e):
         """Every active pay component of the company with this employee's amount (0 when none has been set): the extra fields of the employee record."""
-        vals = {ec.component_id: ec.amount for ec in EmployeeComponent.objects.filter(employee=e)}
+        vals = {ec.component_id: ec.amount for ec in e.components.all()}
         return [{"component": c.id, "name": c.name, "kind": c.kind, "calc": c.calc, "taxable": c.taxable, "amount": vals.get(c.id, 0)}
-                for c in PayComponent.objects.filter(organization_id=e.organization_id, is_active=True)]
+                for c in self._cache()["comps"]]
 
     def get_pension_preview(self, e):
         """Monthly pension on a full month: employee share (withheld) and employer share (paid on top)."""
-        from apps.core.settings_store import get_setting
-        ee, er = services.D(get_setting(e.organization, "hr.pension_employee_percent")), services.D(get_setting(e.organization, "hr.pension_employer_percent"))
-        base = services.D(e.basic_salary) + sum((a for c, a in services.component_amounts(e) if c.kind == "earning" and c.pension_applies), services.ZERO)
+        k = self._cache()
+        ee, er = k["ee"], k["er"]
+        extra = services.ZERO
+        for ec in e.components.all():                          # prefetched with their component
+            c = ec.component
+            if c.is_active and c.kind == "earning" and c.pension_applies:
+                extra += services.q2(services.D(e.basic_salary) * services.D(ec.amount) / 100) if c.calc == "percent_basic" else services.q2(ec.amount)
+        base = services.D(e.basic_salary) + extra
         on = e.pension_applies
         return {"applies": on, "employee_percent": ee, "employer_percent": er,
                 "employee": services.q2(base * ee / 100) if on else services.ZERO, "employer": services.q2(base * er / 100) if on else services.ZERO}
@@ -100,7 +121,7 @@ class RunSerializer(serializers.ModelSerializer):
         exclude = ["organization", "created_by"]
 
     def get_employees(self, r):
-        return r.lines.count()
+        return r._n if hasattr(r, "_n") else r.lines.count()
 
     def get_warnings(self, r):
         from calendar import monthrange

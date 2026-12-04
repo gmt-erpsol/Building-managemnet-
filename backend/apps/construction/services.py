@@ -24,9 +24,9 @@ def spent(project) -> Decimal:
 
 
 def summary(project) -> dict:
-    s = spent(project)
-    cap = D(project.costs.filter(capitalizable=True).aggregate(s=Sum("amount"))["s"])
-    costs = list(project.costs.all())
+    costs = list(project.costs.all())                     # one read (prefetched on lists); totals are added up here, not asked of the database again
+    s = sum((c.amount for c in costs), ZERO)
+    cap = sum((c.amount for c in costs if c.capitalizable), ZERO)
     by_cat = {}
     for c in costs:
         by_cat[c.category] = by_cat.get(c.category, ZERO) + c.amount

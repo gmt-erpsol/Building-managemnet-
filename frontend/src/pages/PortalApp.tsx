@@ -22,7 +22,7 @@ export default function PortalApp() {
   const leases = useLoad(() => (isTenant ? api("/portal/leases/") : Promise.resolve([])), [isTenant]);
   const reqs = useLoad(() => (isTenant ? api("/portal/requests/") : Promise.resolve([])), [isTenant]);
   const stays = useLoad(() => (!isTenant && me.data ? api("/portal/stays/") : Promise.resolve([])), [isTenant, me.data]);
-  const [form, setForm] = useState(false); const [folio, setFolio] = useState<number | null>(null);
+  const [form, setForm] = useState(false); const [folio, setFolio] = useState<number | null>(null); const [chg, setChg] = useState(true);
   return (
     <div className="min-h-full bg-bg text-fg">
       <header className="flex items-center justify-between px-5 h-14 border-b border-line bg-surface">
@@ -30,6 +30,10 @@ export default function PortalApp() {
         <div className="flex items-center gap-3 text-sm"><span className="text-muted">{me.data?.name || user?.username}</span><Button small variant="ghost" onClick={logout}><LogOut size={14} />{tr("Sign out")}</Button></div></header>
       <main className="max-w-5xl mx-auto p-5">
         <ErrorBox msg={me.error} />
+        {me.data?.must_change_password && <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 mb-4 text-sm flex items-center justify-between gap-3"><span>{tr("You are using a temporary password. Please choose your own.")}</span><Button small onClick={() => setChg(true)}>{tr("Change password")}</Button></div>}
+        {me.data?.must_change_password && chg && <FormModal title={tr("Choose your own password")} onClose={() => { setChg(false); me.reload(); }} fields={[
+          { k: "current", label: tr("Temporary password"), type: "password", required: true }, { k: "next", label: tr("New password"), type: "password", required: true }, { k: "again", label: tr("New password again"), type: "password", required: true }]}
+          onSubmit={async (v) => { if (v.next !== v.again) throw new Error(tr("The two new passwords are different.")); await api("/me/change-password/", { method: "POST", body: { current: v.current, new: v.next } }); }} />}
         {isTenant && <>
           <div className="grid grid-cols-2 gap-3 mb-4"><Stat label={tr("Balance you owe")} value={money(st.data?.closing_balance || 0)} /><Stat label={tr("Open invoices")} value={String(inv.data?.filter((i: any) => ["issued", "partially_paid", "overdue"].includes(i.status)).length || 0)} /></div>
           <Tabs tabs={[["inv", "Invoices"], ["stmt", "Statement"], ["lease", "My leases"], ["req", "Maintenance requests"]]} value={tabKey} onChange={setTab} />

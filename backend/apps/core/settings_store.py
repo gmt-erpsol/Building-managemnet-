@@ -7,6 +7,7 @@ from .models import SystemSetting
 
 # key: (group, label, type, default, help, public)   public values are sent to the browser with the user's profile.
 SETTINGS = {
+    "portals.guest_login_on_check_in": ("Guest portal", "Make a guest portal login at every check-in", "bool", True, "One login per stay, switched off at check-out. The slip is shown to print right after check-in.", False),
     "brand.footer_enabled": ("Footer", "Show the footer on every page", "bool", True, "Turn the bottom bar on or off.", True),
     "brand.footer_left": ("Footer", "Footer text (left)", "str", "© {year}, Powered by TRIPLEVOX ENGINEERING PLC", "{year} is replaced by the current year.", True),
     "brand.footer_right": ("Footer", "Footer text (right)", "str", "TripleVox Engineering PLC", "Shown on the right-hand side.", True),

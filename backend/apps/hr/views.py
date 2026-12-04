@@ -1,6 +1,6 @@
 from datetime import date
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -39,7 +39,7 @@ class _Hr(OrgScopedViewSet):
 
 
 class DepartmentViewSet(_Hr):
-    queryset = Department.objects.all()
+    queryset = Department.objects.annotate(_n=Count("employees", filter=~Q(employees__status="terminated")))
     serializer_class = s.DepartmentSerializer
 
     def perform_destroy(self, instance):
@@ -49,7 +49,7 @@ class DepartmentViewSet(_Hr):
 
 
 class EmployeeViewSet(_Hr):
-    queryset = Employee.objects.select_related("department")
+    queryset = Employee.objects.select_related("department").prefetch_related("leaves", "components__component")
     serializer_class = s.EmployeeSerializer
     filterset_fields = ["status", "department", "employment_type"]
     search_fields = ["full_name", "employee_no", "phone", "job_title"]
@@ -261,7 +261,7 @@ class TaxBracketView(APIView):
 
 
 class PayrollViewSet(_Hr):
-    queryset = PayrollRun.objects.all()
+    queryset = PayrollRun.objects.annotate(_n=Count("lines"))
     serializer_class = s.RunSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     write_roles = HR + PAY

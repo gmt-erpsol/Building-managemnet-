@@ -36,10 +36,19 @@ class AccountSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source="user.username", read_only=True)
     active = serializers.BooleanField(source="user.is_active", read_only=True)
     subject = serializers.SerializerMethodField()
+    stay = serializers.CharField(source="reservation.number", read_only=True, default="")
+    stay_password = serializers.SerializerMethodField()
 
     class Meta:
         model = PortalAccount
-        fields = ["id", "username", "active", "tenant", "guest", "subject"]
+        fields = ["id", "username", "active", "tenant", "guest", "subject", "code", "must_change_password", "stay", "stay_password", "ended_at", "created_at"]
+
+    def get_stay_password(self, a):
+        """The stay password is history that the front desk may read and reprint; billing staff do not see guests' passwords."""
+        req = self.context.get("request")
+        u = getattr(req, "user", None)
+        ok = u is not None and (u.role in (Role.COMPANY_ADMIN, Role.HOTEL_MANAGER, Role.RECEPTIONIST, Role.RESERVATION_OFFICER, Role.MALL_MANAGER) or u.is_superuser or u.custom_role_id)
+        return a.stay_password if ok else ""
 
     def get_subject(self, a):
         return str(a.tenant) if a.tenant_id else a.guest.full_name
@@ -47,12 +56,30 @@ class AccountSerializer(serializers.ModelSerializer):
 
 class AccountViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """Staff-side management of portal logins."""
-    queryset = PortalAccount.objects.select_related("user", "tenant", "guest")
+    queryset = PortalAccount.objects.select_related("user", "tenant", "guest", "reservation").order_by("-id")
     serializer_class = AccountSerializer
     permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
     module_key = "portals"
-    write_roles = (Role.MALL_MANAGER, Role.PROPERTY_MANAGER, Role.LEASING_OFFICER, Role.HOTEL_MANAGER, Role.RECEPTIONIST)
-    action_roles = {"create_account": write_roles, "deactivate": write_roles, "activate": write_roles, "set_password": write_roles}
+    # tenant logins: billing and leasing staff; guest logins: front desk. Managers do both. (_may_manage checks the kind per request)
+    TENANT_ROLES = (Role.MALL_MANAGER, Role.PROPERTY_MANAGER, Role.LEASING_OFFICER, Role.ACCOUNTANT, Role.FINANCE_MANAGER, Role.CASHIER)
+    GUEST_ROLES = (Role.HOTEL_MANAGER, Role.RECEPTIONIST, Role.RESERVATION_OFFICER, Role.MALL_MANAGER)
+    write_roles = tuple(dict.fromkeys(TENANT_ROLES + GUEST_ROLES))
+    action_roles = {"create_account": write_roles, "deactivate": write_roles, "activate": write_roles, "set_password": write_roles, "reissue": write_roles, "stay_login": write_roles}
+
+    def _may_manage(self, tenant_side):
+        u = self.request.user
+        if u.role == Role.COMPANY_ADMIN or u.is_superuser or u.custom_role_id:     # custom roles were already decided by the permission class
+            return
+        if u.role not in (self.TENANT_ROLES if tenant_side else self.GUEST_ROLES):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Tenant logins are handled by billing and leasing staff; guest logins by the front desk." if tenant_side
+                                   else "Guest logins are handled by the front desk; tenant logins by billing and leasing staff.")
+
+    def get_object(self):
+        a = super().get_object()
+        if self.action in ("set_password", "deactivate", "activate", "reissue", "destroy"):
+            self._may_manage(bool(a.tenant_id))
+        return a
 
     def get_queryset(self):
         oid = self.request.user.organization_id
@@ -66,12 +93,42 @@ class AccountViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.G
         org, d = request.user.organization, request.data
         tenant = Tenant.objects.filter(organization=org, pk=d.get("tenant")).first() if d.get("tenant") else None
         guest = Guest.objects.filter(organization=org, pk=d.get("guest")).first() if d.get("guest") else None
-        a = services.create_account(org, d.get("username", "").strip(), d.get("password", ""), tenant, guest, request.user)
-        return Response(AccountSerializer(a).data, status=201)
+        if guest is not None:
+            raise DomainError("Guest logins are made automatically at check-in, one for each stay. Open the reservation to print it.")
+        self._may_manage(tenant is not None)
+        a = services.create_account(org, d.get("username", ""), d.get("password", ""), tenant, guest, request.user)
+        return Response({**AccountSerializer(a).data, "slip": services.slip(a, a.plain_password)}, status=201)
+
+    @action(detail=True, methods=["post"])
+    def reissue(self, request, pk=None):
+        """New temporary password and a slip to print."""
+        a = self.get_object()
+        if a.reservation_id:                      # a stay login keeps its username and password: print the same slip again
+            if a.ended_at:
+                raise DomainError("This stay has ended, so its login is switched off.")
+            return Response({**AccountSerializer(a, context={"request": request}).data, "slip": services.slip(a, a.stay_password)})
+        a = services.reissue(a, request.user)
+        return Response({**AccountSerializer(a).data, "slip": services.slip(a, a.plain_password)})
+
+    @action(detail=False, methods=["post"], url_path="stay-login")
+    def stay_login(self, request):
+        """The login slip of a checked-in guest's stay (made now when the stay has none yet)."""
+        res = Reservation.objects.filter(organization=request.user.organization, pk=request.data.get("reservation")).select_related("hotel", "guest", "organization").first()
+        if res is None:
+            raise DomainError("Unknown reservation.")
+        self._may_manage(False)
+        a = services.issue_stay_login(res, request.user)
+        return Response({**AccountSerializer(a, context={"request": request}).data, "slip": services.slip(a, a.stay_password)})
 
     @action(detail=True, methods=["post"], url_path="set-password")
     def set_password(self, request, pk=None):
-        services.reset_password(self.get_object(), request.data.get("password", ""), request.user)
+        a = self.get_object()
+        if a.ended_at:
+            raise DomainError("This stay has ended, so its login is switched off.")
+        services.reset_password(a, request.data.get("password", ""), request.user)
+        if a.reservation_id:
+            a.stay_password = request.data.get("password", "")
+            a.save(update_fields=["stay_password"])
         return Response({"ok": True})
 
     @action(detail=True, methods=["post"])
@@ -95,7 +152,8 @@ class _P(APIView):
 class MeView(_P):
     def get(self, request):
         a = self.acct
-        return Response({"kind": "tenant" if a.tenant_id else "guest", "name": str(a.tenant) if a.tenant_id else a.guest.full_name})
+        return Response({"kind": "tenant" if a.tenant_id else "guest", "name": str(a.tenant) if a.tenant_id else a.guest.full_name,
+                         "must_change_password": a.must_change_password})
 
 
 class InvoicesView(_P):

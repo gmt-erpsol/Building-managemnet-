@@ -279,5 +279,8 @@ class ChangeOwnPassword(APIView):
             raise DomainError("Enter the new password.")
         u.set_password(new)
         u.save(update_fields=["password"])
+        if u.role in ("tenant", "hotel_guest"):
+            from apps.portals.models import PortalAccount
+            PortalAccount.objects.filter(user=u).update(must_change_password=False)      # the temporary password handed out by staff is now replaced
         record_audit(u, "user.password_change", u, organization=u.organization)
         return Response({"ok": True})

@@ -2718,6 +2718,25 @@ const d: Record<string, string> = {
 "This fiscal year is already closed.": "እዚ ዓመት ሕሳብ ቀደም ተዓጽዩ።",
 "This fiscal year is not closed.": "እዚ ዓመት ሕሳብ ኣይተዓጽወን።",
 "A reason is required to reopen a closed year.": "ዝተዓጽወ ዓመት ከም ብሓድሽ ንምኽፋት ምኽንያት የድሊ።",
-"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "እዚ ትካል ብኢድ ዝተጻሕፈ ጆርናል ንምልጣፍ ካልኣይ ሰብ ይደሊ፤ ዝጸሓፍኩሞ ጆርናል መሰልኩም ከልጥፎ ሕተቱ።"
+"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "እዚ ትካል ብኢድ ዝተጻሕፈ ጆርናል ንምልጣፍ ካልኣይ ሰብ ይደሊ፤ ዝጸሓፍኩሞ ጆርናል መሰልኩም ከልጥፎ ሕተቱ።",
+"To clean and in progress": "ንምጽራይን ኣብ መስርሕን ዘለዉ",
+"Your code": "ኮድኩም",
+"Portal login": "መእተዊ ፖርታል",
+"Guest portal login": "መእተዊ ፖርታል ኣጋይሽ",
+"Tenant portal login": "መእተዊ ፖርታል ተኻራይ",
+"This is a temporary password. You will be asked to choose your own the first time you sign in. Keep this slip safe and quote your code when you ask us for help.": "እዚ ግዚያዊ ቃል ምስጢር እዩ። ብመጀመርታ ክትኣትዉ ከለኹም ናትኩም ክትመርጹ ትሕተቱ። እዛ ወረቐት ብጥንቃቐ ሓልውዋ፤ ሓገዝ ምስ ዝሓቱና ኮድኩም ጥቀሱ።",
+"Portal login ready to print": "መእተዊ ፖርታል ንሕትመት ድሉው እዩ",
+"The password is shown only now: it is not stored in readable form. Print the slip and hand it over, or use Print slip on the list later to issue a new temporary password.": "ቃል ምስጢር ሕጂ ጥራይ እዩ ዝርአ፤ ብዝንበብ ኣገባብ ኣይሕሎን። ወረቐት ሕተምዎ ኣረክብዎ፤ ወይ ድሕሪ ሕጂ ኣብ ዝርዝር \"ወረቐት ሕተም\" ተጠቒምኩም ሓድሽ ግዚያዊ ቃል ምስጢር ኣውጽኡ።",
+"This sets a new temporary password for {0} so that it can be printed. The old password stops working. Continue?": "ን{0} ሓድሽ ግዚያዊ ቃል ምስጢር ይዳለወሉ፤ ክሕተም ንምኽኣል። እቲ ዝነበረ ቃል ምስጢር ምስራሕ የቋርጽ። ይቀጥል?",
+"Print slip": "ወረቐት ሕተም",
+"You are using a temporary password. Please choose your own.": "ግዚያዊ ቃል ምስጢር ትጥቀሙ ኣለኹም። በይኖም ናትኩም ምረጹ።",
+"Choose your own password": "ናትኩም ቃል ምስጢር ምረጹ",
+"The two new passwords are different.": "እቶም ክልተ ሓደሽቲ ቃላት ምስጢር ኣይማዕረዩን።",
+"Leave empty to use a generated one": "ባዶ ሕደግዎ፤ ሲስተም ዝፈጥሮ ስም ተጠቃሚ ይወሃብ",
+"Leave empty to generate one": "ባዶ ሕደግዎ፤ ሲስተም ቃል ምስጢር ይፈጥር",
+"Valid until check-out on": "ክሳብ መዓልቲ ምውጻእ ዝሰርሕ",
+"This login is for your stay only and stops working when you check out. Keep this slip safe and quote your code when you ask us for help.": "እዚ መእተዊ ንምስንባድኩም ጥራይ እዩ፤ ምስ ወጻእኩም ምስራሕ የቋርጽ። እዛ ወረቐት ብጥንቃቐ ሓልውዋ፤ ሓገዝ ምስ ዝሓቱና ኮድኩም ጥቀሱ።",
+"This login is kept with the stay and stops working at check-out. You can print it again from the front desk at any time during the stay.": "እዚ መእተዊ ምስ ምስንባድ ተዓቂቡ እዩ፤ ምስ ወጻእኩም ምስራሕ የቋርጽ። ኣብ ግዜ ምስንባድ ኣብ ቆፎ ኣቀባበሊ ዳግም ክትሕትምዎ ትኽእሉ።",
+"Stay ended": "ምስንባድ ተወዲኡ"
 };
 export default d;

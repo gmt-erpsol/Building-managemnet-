@@ -196,3 +196,108 @@ def test_deposit_refund_can_be_paid_from_cash(org, api, mall, vat):
     assert r.status_code == 200, r.data
     row = [r for r in acc.trial_balance(org)["rows"] if r["code"] == "1000"][0]
     assert row["credit"] >= D("1000.00")                                     # the refund left the cash account, not the bank
+
+
+# ------------------------------------------------------------------ housekeeping list follows the room status
+def test_housekeeping_list_finds_dirty_rooms_and_keeps_started_tasks(org, api, hotel):
+    from apps.hotel.models import HousekeepingTask, Room
+    Room.objects.filter(pk=hotel.r1.pk).update(status="dirty")              # dirty with no task (e.g. moved on the room board)
+    rows = api.get("/api/v1/hotel/housekeeping/", {"status": "pending"}).data["results"]
+    assert [r["room_number"] for r in rows] == ["301"]
+    t = rows[0]
+    assert api.post(f"/api/v1/hotel/housekeeping/{t['id']}/start/").status_code == 200
+    open_ = [r for r in api.get("/api/v1/hotel/housekeeping/").data["results"] if r["status"] != "done"]
+    assert [r["status"] for r in open_] == ["in_progress"]                   # still listed, now ready for 'Mark clean'
+    Room.objects.filter(pk=hotel.r1.pk).update(status="available")           # cleaned another way
+    api.get("/api/v1/hotel/housekeeping/")
+    assert HousekeepingTask.objects.get(pk=t["id"]).status == "done"
+
+
+# ------------------------------------------------------------------ list speed: query counts do not grow with the number of rows
+def test_employee_list_query_count_is_flat(api, django_assert_max_num_queries):
+    from tests.test_batch15_hr_companies import mk_emp
+    for i in range(2):
+        mk_emp(api, full_name=f"Emp {i}")
+    with django_assert_max_num_queries(25):
+        small = api.get("/api/v1/hr/employees/").data["results"]
+    for i in range(8):
+        mk_emp(api, full_name=f"More {i}")
+    with django_assert_max_num_queries(25):                                  # same ceiling with five times the rows
+        big = api.get("/api/v1/hr/employees/").data["results"]
+    assert len(small) == 2 and len(big) == 10
+    assert {"leave", "component_values", "pension_preview"} <= set(big[0])
+    assert big[0]["leave"]["remaining"] == big[0]["leave"]["entitlement"]
+
+
+def test_department_and_payroll_counts_still_right(api):
+    from tests.test_batch15_hr_companies import mk_emp
+    d = api.post("/api/v1/hr/departments/", {"name": "Ops"}, format="json").data
+    mk_emp(api, department=d["id"]); mk_emp(api, full_name="B", department=d["id"])
+    row = [x for x in api.get("/api/v1/hr/departments/").data["results"] if x["id"] == d["id"]][0]
+    assert row["employees"] == 2
+
+
+# ------------------------------------------------------------------ portal logins made by staff, with a printable slip
+def test_billing_creates_tenant_login_with_defaults_and_slip(org, tenant, mall, active_lease):
+    from conftest import client_for, make_user
+    from apps.core.models import Role
+    acc = client_for(make_user(org, Role.ACCOUNTANT, "acc-portal"))
+    r = acc.post("/api/v1/portals/accounts/create/", {"tenant": tenant.id}, format="json")        # no username, no password: both generated
+    assert r.status_code == 201, r.data
+    sl = r.data["slip"]
+    assert sl["kind"] == "tenant" and len(sl["code"]) == 6 and len(sl["password"]) >= 8
+    assert sl["username"] == f"t-{sl['code'].lower()}" and sl["place"] == mall.property.name
+    from apps.core.models import User
+    u = User.objects.get(username=sl["username"])
+    assert u.check_password(sl["password"]) and r.data["must_change_password"] is True
+    # the tenant signs in with it, is told to change it, and the flag clears once they do
+    t = client_for(u)
+    assert t.get("/api/v1/portal/me/").data["must_change_password"] is True
+    assert t.post("/api/v1/me/change-password/", {"current": sl["password"], "new": "My-own-pass-9"}, format="json").status_code == 200
+    assert t.get("/api/v1/portal/me/").data["must_change_password"] is False
+
+
+def test_guest_login_is_made_at_check_in_kept_as_history_and_ended_at_check_out(org, hotel):
+    from conftest import client_for, make_user
+    from datetime import date, timedelta
+    from apps.core.models import Role, User
+    from apps.hotel import services as hs
+    from apps.hotel.models import Guest
+    from apps.portals.models import PortalAccount
+    g = Guest.objects.create(organization=org, full_name="Sara Tesfaye")
+    fd = client_for(make_user(org, Role.RECEPTIONIST, "fd-portal"))
+    assert fd.post("/api/v1/portals/accounts/create/", {"guest": g.id}, format="json").status_code == 400      # no manual guest logins
+
+    def stay(a, b):
+        r = fd.post("/api/v1/hotel/reservations/", {"hotel": hotel.hotel.id, "room_type": hotel.rt.id, "guest": g.id, "check_in": str(a), "check_out": str(b), "adults": 1}, format="json")
+        assert r.status_code == 201, r.data
+        return r.data["id"]
+    today = date.today()
+    r1 = stay(today, today + timedelta(days=1))
+    out = fd.post(f"/api/v1/hotel/reservations/{r1}/check-in/", {"room": hotel.r1.id, "date": str(today)}, format="json")
+    assert out.status_code == 200, out.data
+    s1 = out.data["portal_login"]
+    assert s1["username"].startswith("g-") and s1["place"] == "Test Hotel" and s1["stay"] and s1["valid_until"] == str(today + timedelta(days=1))
+    guest_client = client_for(User.objects.get(username=s1["username"]))
+    assert guest_client.get("/api/v1/portal/me/").data["must_change_password"] is False          # guests keep the temporary password
+    # the front desk can print it again, same username and password
+    again = fd.post("/api/v1/portals/accounts/stay-login/", {"reservation": r1}, format="json").data["slip"]
+    assert again["username"] == s1["username"] and again["password"] == s1["password"]
+    # check-out switches it off but keeps it as history
+    hs.check_out(hs.Reservation.objects.get(pk=r1), None, today)
+    a1 = PortalAccount.objects.get(reservation_id=r1)
+    a1.user.refresh_from_db()
+    assert a1.ended_at is not None and a1.user.is_active is False and a1.stay_password == s1["password"]
+    assert fd.post(f"/api/v1/portals/accounts/{a1.id}/activate/").status_code == 400
+    # a later stay of the same guest gets a different username and password
+    r2 = stay(today + timedelta(days=10), today + timedelta(days=11))
+    s2 = fd.post(f"/api/v1/hotel/reservations/{r2}/check-in/", {"room": hotel.r2.id, "date": str(today + timedelta(days=10))}, format="json").data["portal_login"]
+    assert s2["username"] != s1["username"] and s2["password"] != s1["password"]
+    rows = fd.get("/api/v1/portals/accounts/").data["results"]
+    assert {x["username"] for x in rows} >= {s1["username"], s2["username"]}
+    assert [x for x in rows if x["username"] == s1["username"]][0]["stay_password"] == s1["password"]
+    acc = client_for(make_user(org, Role.ACCOUNTANT, "acc-sees"))                              # billing staff do not see guests' passwords
+    assert all(x["stay_password"] == "" for x in acc.get("/api/v1/portals/accounts/").data["results"])
+    from apps.leasing.models import Tenant
+    t = Tenant.objects.create(organization=org, legal_name="Acme", trade_name="Acme")
+    assert fd.post("/api/v1/portals/accounts/create/", {"tenant": t.id}, format="json").status_code == 403

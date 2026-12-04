@@ -174,7 +174,7 @@ def test_staff_manage_portal_accounts_via_api(api, org, tenant, org2):
     r = api.post("/api/v1/portals/accounts/create/", {"username": "newtenant", "password": "Str0ng-portal-pass-1", "tenant": tenant.id}, format="json")
     assert r.status_code == 201 and r.data["subject"] == str(tenant)
     assert api.post(f"/api/v1/portals/accounts/{r.data['id']}/deactivate/").data["active"] is False
-    cashier = client_for(__import__("conftest").make_user(org, Role.CASHIER, "cash7"))
+    cashier = client_for(__import__("conftest").make_user(org, Role.STOREKEEPER, "store7"))
     assert cashier.post("/api/v1/portals/accounts/create/", {"username": "zz", "password": "Str0ng-portal-pass-1", "tenant": tenant.id}, format="json").status_code == 403
 
 

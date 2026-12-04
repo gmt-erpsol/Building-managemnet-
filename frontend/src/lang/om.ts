@@ -2718,6 +2718,25 @@ const d: Record<string, string> = {
 "This fiscal year is already closed.": "Waggaan herregaa kun duraan cufameera.",
 "This fiscal year is not closed.": "Waggaan herregaa kun hin cufamne.",
 "A reason is required to reopen a closed year.": "Waggaa cufame deebisanii banuuf sababni barbaachisa.",
-"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "Dhaabbatni kun jarnaala harkaa maxxansuuf nama lammaffaa barbaada: hojjetaa keessan jarnaala barreessitan akka maxxansu gaafadhaa."
+"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "Dhaabbatni kun jarnaala harkaa maxxansuuf nama lammaffaa barbaada: hojjetaa keessan jarnaala barreessitan akka maxxansu gaafadhaa.",
+"To clean and in progress": "Kanneen qulqulleeffamuu qabanii fi adeemsa irra jiran",
+"Your code": "Koodii keessan",
+"Portal login": "Seensa poortaalaa",
+"Guest portal login": "Seensa poortaalaa keessummaa",
+"Tenant portal login": "Seensa poortaalaa kiraayeessaa",
+"This is a temporary password. You will be asked to choose your own the first time you sign in. Keep this slip safe and quote your code when you ask us for help.": "Kun jecha darbii yeroo dhiyaatuu dha. Yeroo jalqabaatiif yommuu seentan kan keessan akka filattan ni gaafatamtu. Waraqaa kana of eeggannoodhaan qabadhaa; yeroo gargaarsa nu gaafattan koodii keessan dubbadhaa.",
+"Portal login ready to print": "Seensi poortaalaa maxxansuuf qophaa'eera",
+"The password is shown only now: it is not stored in readable form. Print the slip and hand it over, or use Print slip on the list later to issue a new temporary password.": "Jechi darbii amma qofa mul'ata; bifa dubbifamuun hin kuufamu. Waraqaa maxxansaatii kennaa, yookaan booda tarreeffama irratti 'Waraqaa maxxansi' fayyadamuun jecha darbii yeroo haaraa baasaa.",
+"This sets a new temporary password for {0} so that it can be printed. The old password stops working. Continue?": "Waan {0} jecha darbii yeroo haaraa ni uuma, akka maxxanfamuuf. Jechi darbii durii hojjechuu dhaabata. Itti fufu?",
+"Print slip": "Waraqaa maxxansi",
+"You are using a temporary password. Please choose your own.": "Jecha darbii yeroo dhiyaatuu fayyadamaa jirtu. Maaloo kan keessan filadhaa.",
+"Choose your own password": "Jecha darbii keessan filadhaa",
+"The two new passwords are different.": "Jechoonni darbii haaraa lamaan wal hin fakkaatan.",
+"Leave empty to use a generated one": "Duwwaa dhiisaa; maqaan fayyadamaa sirnaan uumame ni kennama",
+"Leave empty to generate one": "Duwwaa dhiisaa; sirnichi jecha darbii ni uuma",
+"Valid until check-out on": "Hanga guyyaa ba'uu",
+"This login is for your stay only and stops working when you check out. Keep this slip safe and quote your code when you ask us for help.": "Seensi kun turtii keessaniif qofa; yommuu baatan hojjechuu dhaabata. Waraqaa kana of eeggannoodhaan qabadhaa; yeroo gargaarsa nu gaafattan koodii keessan dubbadhaa.",
+"This login is kept with the stay and stops working at check-out. You can print it again from the front desk at any time during the stay.": "Seensi kun turtii waliin kuufameera; yommuu baatan hojjechuu dhaabata. Yeroo turtii keessanitti yeroo kamiyyuu gara simannaatii irraa deebisanii maxxansuu dandeessu.",
+"Stay ended": "Turtiin xumurameera"
 };
 export default d;

@@ -2718,6 +2718,25 @@ const d: Record<string, string> = {
 "This fiscal year is already closed.": "ይህ የሒሳብ ዓመት አስቀድሞ ተዘግቷል።",
 "This fiscal year is not closed.": "ይህ የሒሳብ ዓመት አልተዘጋም።",
 "A reason is required to reopen a closed year.": "የተዘጋ ዓመትን እንደገና ለመክፈት ምክንያት ያስፈልጋል።",
-"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "ይህ ድርጅት የእጅ ጆርናልን ለመለጠፍ ሁለተኛ ሰው ይፈልጋል፤ የጻፉትን ጆርናል ባልደረባዎ እንዲለጥፍ ይጠይቁ።"
+"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "ይህ ድርጅት የእጅ ጆርናልን ለመለጠፍ ሁለተኛ ሰው ይፈልጋል፤ የጻፉትን ጆርናል ባልደረባዎ እንዲለጥፍ ይጠይቁ።",
+"To clean and in progress": "ለማጽዳት እና በሂደት ላይ ያሉ",
+"Your code": "ኮድዎ",
+"Portal login": "የፖርታል መግቢያ",
+"Guest portal login": "የእንግዳ ፖርታል መግቢያ",
+"Tenant portal login": "የተከራይ ፖርታል መግቢያ",
+"This is a temporary password. You will be asked to choose your own the first time you sign in. Keep this slip safe and quote your code when you ask us for help.": "ይህ ጊዜያዊ የይለፍ ቃል ነው። በመጀመሪያ ሲገቡ የራስዎን እንዲመርጡ ይጠየቃሉ። ይህን ወረቀት በጥንቃቄ ያስቀምጡ፤ እርዳታ ሲጠይቁን ኮድዎን ይጥቀሱ።",
+"Portal login ready to print": "የፖርታል መግቢያ ለህትመት ዝግጁ ነው",
+"The password is shown only now: it is not stored in readable form. Print the slip and hand it over, or use Print slip on the list later to issue a new temporary password.": "የይለፍ ቃሉ የሚታየው አሁን ብቻ ነው፤ በሚነበብ መልኩ አይቀመጥም። ወረቀቱን አትመው ያስረክቡ፤ ወይም በኋላ በዝርዝሩ ላይ «ወረቀት አትም»ን ተጠቅመው አዲስ ጊዜያዊ የይለፍ ቃል ያውጡ።",
+"This sets a new temporary password for {0} so that it can be printed. The old password stops working. Continue?": "ለ{0} አዲስ ጊዜያዊ የይለፍ ቃል ይዘጋጃል፤ ይታተም ዘንድ። የድሮው የይለፍ ቃል መሥራት ያቆማል። ይቀጥሉ?",
+"Print slip": "ወረቀት አትም",
+"You are using a temporary password. Please choose your own.": "ጊዜያዊ የይለፍ ቃል እየተጠቀሙ ነው። እባክዎ የራስዎን ይምረጡ።",
+"Choose your own password": "የራስዎን የይለፍ ቃል ይምረጡ",
+"The two new passwords are different.": "ሁለቱ አዲስ የይለፍ ቃሎች አይመሳሰሉም።",
+"Leave empty to use a generated one": "ባዶ ይተዉት፤ ሲስተሙ የሚፈጥረው የተጠቃሚ ስም ይሰጣል",
+"Leave empty to generate one": "ባዶ ይተዉት፤ ሲስተሙ የይለፍ ቃል ይፈጥራል",
+"Valid until check-out on": "እስከ መውጫ ቀን የሚያገለግል",
+"This login is for your stay only and stops working when you check out. Keep this slip safe and quote your code when you ask us for help.": "ይህ መግቢያ ለቆይታዎ ብቻ ነው፤ ሲወጡ መሥራት ያቆማል። ይህን ወረቀት በጥንቃቄ ያስቀምጡ፤ እርዳታ ሲጠይቁን ኮድዎን ይጥቀሱ።",
+"This login is kept with the stay and stops working at check-out. You can print it again from the front desk at any time during the stay.": "ይህ መግቢያ ከቆይታው ጋር ተቀምጧል፤ ሲወጡ መሥራት ያቆማል። በቆይታው ጊዜ ሁሉ ከእንግዳ መቀበያ እንደገና ማተም ይችላሉ።",
+"Stay ended": "ቆይታው አብቅቷል"
 };
 export default d;

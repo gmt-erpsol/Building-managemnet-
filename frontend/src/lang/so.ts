@@ -2718,6 +2718,25 @@ const d: Record<string, string> = {
 "This fiscal year is already closed.": "Sanadkan xisaabeed hore ayaa loo xidhay.",
 "This fiscal year is not closed.": "Sanadkan xisaabeed lama xidhin.",
 "A reason is required to reopen a closed year.": "Sabab ayaa loo baahan yahay si dib loogu furo sanad xidhan.",
-"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "Shirkaddani waxay u baahan tahay qof labaad si uu u geliyo joornaalka gacanta: weydiiso lataliyahaaga inuu geliyo joornaalka aad qortay."
+"This company requires a second person to post a manual journal: ask a colleague to post the journal you wrote.": "Shirkaddani waxay u baahan tahay qof labaad si uu u geliyo joornaalka gacanta: weydiiso lataliyahaaga inuu geliyo joornaalka aad qortay.",
+"To clean and in progress": "La nadiifinayo iyo socda",
+"Your code": "Koodhkaaga",
+"Portal login": "Gelitaanka bogga",
+"Guest portal login": "Gelitaanka bogga martida",
+"Tenant portal login": "Gelitaanka bogga kiraystaha",
+"This is a temporary password. You will be asked to choose your own the first time you sign in. Keep this slip safe and quote your code when you ask us for help.": "Kani waa erayga sirta ah ee ku meel gaarka ah. Marka ugu horreysa ee aad gasho waxaa lagaa codsan doonaa inaad mid adiga kuu gaar ah dooratid. Warqadan si taxadar leh u hay oo marka aad caawimaad nagu weydiisanayso koodhkaaga sheeg.",
+"Portal login ready to print": "Gelitaanka bogga waa diyaar daabacaad",
+"The password is shown only now: it is not stored in readable form. Print the slip and hand it over, or use Print slip on the list later to issue a new temporary password.": "Erayga sirta ah hadda keliya ayaa la arkaa; si la akhriyi karo looma kaydiyo. Warqadda daabac oo gacanta u gee, ama markii dambe adigoo isticmaalaya 'Daabac warqadda' liiska ka samee erayga sir ah ee ku meel gaarka ah oo cusub.",
+"This sets a new temporary password for {0} so that it can be printed. The old password stops working. Continue?": "{0} erayga sir ah ee ku meel gaarka ah oo cusub ayaa loo samaynayaa si loo daabaco. Erayga sirta ah ee hore wuu joogsan doonaa. Sii wad?",
+"Print slip": "Daabac warqadda",
+"You are using a temporary password. Please choose your own.": "Waxaad isticmaalaysaa erayga sir ah ee ku meel gaarka ah. Fadlan mid adiga kuu gaar ah dooro.",
+"Choose your own password": "Dooro erayga sirta ah ee adiga kuu gaar ah",
+"The two new passwords are different.": "Labada erayga sirta ah ee cusub isma mid aha.",
+"Leave empty to use a generated one": "Madhan ka tag; magac isticmaale la sameeyay ayaa la isticmaalayaa",
+"Leave empty to generate one": "Madhan ka tag; nidaamku erayga sir ah ayuu sameynayaa",
+"Valid until check-out on": "Ilaa maalinta laga baxayo",
+"This login is for your stay only and stops working when you check out. Keep this slip safe and quote your code when you ask us for help.": "Gelitaankan waa joogitaankaaga oo keliya; marka aad baxdo wuu joogsanayaa. Warqadan si taxadar leh u hay oo marka aad caawimaad nagu weydiisanayso koodhkaaga sheeg.",
+"This login is kept with the stay and stops working at check-out. You can print it again from the front desk at any time during the stay.": "Gelitaankan waxaa lagu kaydiyay joogitaanka; marka la baxo wuu joogsanayaa. Mar kasta intii aad joogto waxaad dib uga daabacan kartaa miiska soo dhaweynta.",
+"Stay ended": "Joogitaankii wuu dhammaaday"
 };
 export default d;

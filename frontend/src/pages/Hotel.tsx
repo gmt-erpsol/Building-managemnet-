@@ -1,10 +1,11 @@
 import { DocsBtn } from "../Attachments";
 import { useEffect, useMemo, useState } from "react";
-import { BedDouble, LogIn, LogOut, Moon, Plus } from "lucide-react";
+import { BedDouble, KeyRound, LogIn, LogOut, Moon, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn } from "../ui";
 import { tr, trMsg } from "../i18n";
+import { SlipModal } from "../PortalSlip";
 
 const METHODS: [string, string][] = [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"], ["other", "Other"]];
 export const ROOM_COLOR: Record<string, string> = { available: "#23865d", inspected: "#23865d", occupied: "#3e6a8a", dirty: "#d49b35", cleaning: "#5ba3b0",
@@ -69,7 +70,7 @@ export function FrontDesk() {
   const [date, setDate] = useState(today());
   const fd = useLoad(() => (id ? api(`/hotel/frontdesk/?hotel=${id}&date=${date}`) : Promise.resolve(null)), [id, date]);
   const rooms = useLoad(() => (id ? fetchAll(`/hotel/rooms/?hotel=${id}`) : Promise.resolve([])), [id]);
-  const [folio, setFolio] = useState<number | null>(null); const [msg, setMsg] = useState(""); const [assign, setAssign] = useState<any>(null);
+  const [folio, setFolio] = useState<number | null>(null); const [msg, setMsg] = useState(""); const [assign, setAssign] = useState<any>(null); const [slip, setSlip] = useState<any>(null);
   if (!loading && !hotels?.length) return <div><PageHeader title={t("nav.frontdesk")} /><NoHotel /></div>;
   const d = fd.data;
   const reload = () => { fd.reload(); rooms.reload(); };
@@ -80,7 +81,8 @@ export function FrontDesk() {
           <div className="flex-1 min-w-40"><button className="font-medium text-left hover:text-primary" onClick={() => setFolio(r.id)}>{tr(r.guest_name)}</button>
             <div className="text-xs text-muted">{r.room_number ? tr("Room {0} · ", r.room_number) : ""}{tr(r.room_type_name)} · {tr(r.check_in)} → {tr(r.check_out)}</div></div>
           {kind === "out" && Number(r.balance_due) > 0 && <Badge tone="amber">{tr("Due {0}", money(r.balance_due))}</Badge>}
-          {kind === "in" && <Button small onClick={() => (r.room ? act(() => api(`/hotel/reservations/${r.id}/check-in/`, { method: "POST", body: { date } }), reload) : setAssign(r))}><LogIn size={13} />{tr("Check in")}</Button>}
+          {kind === "in" && <Button small onClick={() => (r.room ? act(async () => { const x = await api(`/hotel/reservations/${r.id}/check-in/`, { method: "POST", body: { date } }); if (x?.portal_login) setSlip(x.portal_login); }, reload) : setAssign(r))}><LogIn size={13} />{tr("Check in")}</Button>}
+          {kind !== "in" && <Button small variant="ghost" title={tr("Guest portal login")} onClick={() => act(async () => { const x = await api("/portals/accounts/stay-login/", { method: "POST", body: { reservation: r.id } }); setSlip(x.slip); })}><KeyRound size={13} /></Button>}
           {kind === "out" && <Button small variant="ghost" onClick={() => act(() => api(`/hotel/reservations/${r.id}/check-out/`, { method: "POST", body: { date } }), reload)}><LogOut size={13} />{tr("Check out")}</Button>}
         </li>))}
         {!rows.length && <li className="py-5 text-center text-muted">{t("common.none")}</li>}</ul></Card>);
@@ -96,7 +98,8 @@ export function FrontDesk() {
       {assign && <FormModal title={tr("Choose a room for {0}", assign.guest_name)} onClose={() => setAssign(null)}
         fields={[{ k: "room", label: tr("Room (clean & ready only)"), type: "select", required: true,
           options: rooms.data?.filter((r: any) => r.room_type === assign.room_type && !r.occupied && ["available", "inspected"].includes(r.status)).map((r: any) => [String(r.id), `${r.number} (floor ${r.floor_level})`]) }]}
-        onSubmit={async (v) => { await api(`/hotel/reservations/${assign.id}/check-in/`, { method: "POST", body: { room: Number(v.room), date } }); reload(); }} />}
+        onSubmit={async (v) => { const x = await api(`/hotel/reservations/${assign.id}/check-in/`, { method: "POST", body: { room: Number(v.room), date } }); if (x?.portal_login) setSlip(x.portal_login); reload(); }} />}
+      {slip && <SlipModal slip={slip} onClose={() => setSlip(null)} />}
       {folio && <Folio id={folio} onClose={() => setFolio(null)} onChange={reload} />}
     </div>
   );
@@ -180,13 +183,14 @@ export function Rooms() {
 
 export function Housekeeping() {
   const { t } = useApp();
-  const [status, setStatus] = useState("pending");
-  const list = useLoad(() => fetchAll(`/hotel/housekeeping/?status=${status}`), [status]);
+  const [status, setStatus] = useState("open");           // to clean + in progress: a task that was just started stays on screen
+  const all = useLoad(() => fetchAll(`/hotel/housekeeping/${status === "open" ? "" : `?status=${status}`}`), [status]);
+  const list = { ...all, data: status === "open" ? (all.data || []).filter((x: any) => x.status !== "done") : all.data };
   return (
     <div>
       <PageHeader title={t("nav.housekeeping")}>
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg bg-surface2 border border-line px-3 py-1.5 text-sm">
-          <option value="pending">{tr("To clean")}</option><option value="in_progress">{tr("In progress")}</option><option value="done">{tr("Done")}</option></select></PageHeader>
+          <option value="open">{tr("To clean and in progress")}</option><option value="pending">{tr("To clean")}</option><option value="in_progress">{tr("In progress")}</option><option value="done">{tr("Done")}</option></select></PageHeader>
       <ErrorBox msg={list.error} />
       <Card><Table head={[tr("Room"), tr("Floor"), tr("Date"), tr("Notes"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No tasks here.") : ""}>
         {list.data?.map((x: any) => (<tr key={x.id}><Td className="font-semibold num">{tr(x.room_number)}</Td><Td>{tr(x.floor_level)}</Td><Td className="num">{fmtDate(x.date)}</Td><Td className="text-muted">{tr(x.notes)}</Td>

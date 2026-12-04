@@ -4,6 +4,7 @@ import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, STATUS_TONE, Table, Tabs, Td, act, pretty, today, useLoad, DeleteBtn } from "../ui";
 import { tr } from "../i18n";
+import { SlipModal } from "../PortalSlip";
 
 export function Sms() {
   const { t } = useApp();
@@ -64,22 +65,25 @@ export function Penalties() {
 export function PortalAccounts() {
   const { t } = useApp();
   const list = useLoad(() => fetchAll("/portals/accounts/"), []);
-  const tenants = useLoad(() => fetchAll("/leasing/tenants/"), []); const guests = useLoad(() => fetchAll("/hotel/guests/"), []);
-  const [form, setForm] = useState(false); const [pw, setPw] = useState<any>(null);
+  const { user } = useApp();
+  const front = ["receptionist", "reservation_officer", "hotel_manager"].includes(user?.role || "");             // front desk makes guest logins, billing and leasing make tenant logins
+  const billing = ["accountant", "finance_manager", "cashier", "leasing_officer", "property_manager"].includes(user?.role || "");
+  const tenants = useLoad(() => (front && !billing ? Promise.resolve([]) : fetchAll("/leasing/tenants/")), []);
+  const [form, setForm] = useState(false); const [pw, setPw] = useState<any>(null); const [slip, setSlip] = useState<any>(null);
   return (
-    <div><PageHeader title={t("nav.portals")}><Button onClick={() => setForm(true)}><Plus size={15} />{tr("New portal login")}</Button></PageHeader>
+    <div><PageHeader title={t("nav.portals")}>{!(front && !billing) && <Button onClick={() => setForm(true)}><Plus size={15} />{tr("New portal login")}</Button>}</PageHeader>
       <ErrorBox msg={list.error} />
-      <Card><Table head={[tr("Username"), tr("Belongs to"), tr("Type"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
-        {list.data?.map((a: any) => <tr key={a.id}><Td className="font-medium">{tr(a.username)}</Td><Td>{tr(a.subject)}</Td><Td>{a.tenant ? tr("Tenant") : tr("Hotel guest")}</Td>
-          <Td><Badge tone={a.active ? "green" : "gray"}>{a.active ? tr("Active") : tr("Disabled")}</Badge></Td>
-          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setPw(a)}>{tr("New password")}</Button><DeleteBtn path={`/portals/accounts/${a.id}/`} what={tr("login {0}", a.username)} onDone={list.reload} /><Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? tr("Disable") : tr("Enable")}</Button></div></Td></tr>)}</Table></Card>
+      <Card><Table head={[tr("Username"), tr("Code"), tr("Belongs to"), tr("Type"), tr("Stay"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? t("common.none") : ""}>
+        {list.data?.map((a: any) => <tr key={a.id}><Td className="font-medium">{tr(a.username)}</Td><Td className="num">{a.code || "—"}</Td><Td>{tr(a.subject)}</Td><Td>{a.tenant ? tr("Tenant") : tr("Hotel guest")}</Td><Td className="num whitespace-nowrap">{a.stay ? `${a.stay}${a.stay_password ? ` · ${a.stay_password}` : ""}` : "—"}</Td>
+          <Td><Badge tone={a.ended_at ? "gray" : a.active ? "green" : "gray"}>{a.ended_at ? tr("Stay ended") : a.active ? tr("Active") : tr("Disabled")}</Badge></Td>
+          <Td><div className="flex gap-1.5 justify-end">{!a.ended_at && <Button small variant="ghost" onClick={() => { if (a.stay || window.confirm(tr("This sets a new temporary password for {0} so that it can be printed. The old password stops working. Continue?", a.username))) act(async () => { const r = await api(`/portals/accounts/${a.id}/reissue/`, { method: "POST" }); setSlip(r.slip); list.reload(); }); }}>{tr("Print slip")}</Button>}{!a.ended_at && <Button small variant="ghost" onClick={() => setPw(a)}>{tr("New password")}</Button>}<DeleteBtn path={`/portals/accounts/${a.id}/`} what={tr("login {0}", a.username)} onDone={list.reload} />{!a.ended_at && <Button small variant="ghost" onClick={() => act(() => api(`/portals/accounts/${a.id}/${a.active ? "deactivate" : "activate"}/`, { method: "POST" }), list.reload)}>{a.active ? tr("Disable") : tr("Enable")}</Button>}</div></Td></tr>)}</Table></Card>
       {pw && <FormModal title={tr("New password for {0}", pw.username)} onClose={() => setPw(null)} fields={[{ k: "password", label: tr("New password"), required: true }]}
         onSubmit={async (v) => { await api(`/portals/accounts/${pw.id}/set-password/`, { method: "POST", body: v }); }} />}
       {form && <FormModal title={tr("New portal login")} onClose={() => setForm(false)} fields={[
-        { k: "tenant", label: tr("Tenant (for a tenant login)"), type: "select", options: tenants.data?.map((x: any) => [String(x.id), x.trade_name || x.legal_name]) },
-        { k: "guest", label: tr("Hotel guest (for a guest login)"), type: "select", options: guests.data?.map((x: any) => [String(x.id), x.full_name]) },
-        { k: "username", label: tr("Username"), required: true }, { k: "password", label: tr("Temporary password"), required: true }]}
-        onSubmit={async (v) => { await api("/portals/accounts/create/", { method: "POST", body: { ...v, tenant: v.tenant ? Number(v.tenant) : null, guest: v.guest ? Number(v.guest) : null } }); list.reload(); }} />}
+        { k: "tenant", label: tr("Tenant"), required: true, type: "select", options: tenants.data?.map((x: any) => [String(x.id), x.trade_name || x.legal_name]) },
+                { k: "username", label: tr("Username"), hint: "Leave empty to use a generated one" }, { k: "password", label: tr("Temporary password"), hint: "Leave empty to generate one" }]}
+        onSubmit={async (v) => { const r = await api("/portals/accounts/create/", { method: "POST", body: { ...v, tenant: v.tenant ? Number(v.tenant) : null, guest: v.guest ? Number(v.guest) : null } }); list.reload(); setSlip(r.slip); }} />}
+      {slip && <SlipModal slip={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }

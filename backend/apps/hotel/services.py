@@ -238,6 +238,8 @@ def check_out(res: Reservation, user=None, on=None) -> Reservation:
     res.status = Reservation.Status.CHECKED_OUT
     res.actual_check_out = timezone.now()
     res.save(update_fields=["status", "actual_check_out"])
+    from apps.portals import services as portal_services
+    portal_services.end_stay_logins(res, user)             # the guest's portal login for this stay stops working
     Room.objects.filter(pk=res.room_id).update(occupied=False, status=Room.Status.DIRTY)
     HousekeepingTask.objects.create(organization=org, room=res.room, date=on, notes=f"Check-out {res.number}")
     record_audit(user, "reservation.check_out", res)
@@ -301,6 +303,31 @@ def complete_cleaning(task: HousekeepingTask, user=None):
     task.save(update_fields=["status", "completed_at"])
     Room.objects.filter(pk=task.room_id, occupied=False).update(status=Room.Status.AVAILABLE)
     return task
+
+
+def sync_housekeeping(org, user=None):
+    """Keep the housekeeping list and the room status telling the same story. A room can become dirty or 'cleaning' without a task (moved on the
+    room board, edited, or set by hand), and a task can stay open after its room was cleaned another way. Missing tasks are created, open tasks
+    of rooms that are clean again are closed."""
+    today = _today()
+    open_ = {t.room_id: t for t in HousekeepingTask.objects.filter(organization=org, status__in=["pending", "in_progress"])}
+    made = closed = 0
+    for r in Room.objects.filter(organization=org, status__in=[Room.Status.DIRTY, Room.Status.CLEANING]):
+        t = open_.get(r.pk)
+        if t is None:
+            HousekeepingTask.objects.create(organization=org, room=r, date=today, notes="Found dirty",
+                                            status="in_progress" if r.status == Room.Status.CLEANING else "pending",
+                                            assigned_to=user if r.status == Room.Status.CLEANING and getattr(user, "pk", None) else None)
+            made += 1
+        elif r.status == Room.Status.CLEANING and t.status == "pending":
+            HousekeepingTask.objects.filter(pk=t.pk).update(status="in_progress")
+    clean = Room.objects.filter(organization=org, status__in=[Room.Status.AVAILABLE, Room.Status.INSPECTED]).values_list("pk", flat=True)
+    for rid in clean:
+        t = open_.get(rid)
+        if t is not None:
+            HousekeepingTask.objects.filter(pk=t.pk).update(status="done", completed_at=timezone.now())
+            closed += 1
+    return {"created": made, "closed": closed}
 
 
 # ---------- reports ----------
