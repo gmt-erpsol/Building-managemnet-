@@ -62,6 +62,28 @@ def create_journal(*, organization, date, lines, memo="", user=None, source_type
     return entry
 
 
+@transaction.atomic
+def update_draft_journal(entry: JournalEntry, *, date, memo, lines, user=None) -> JournalEntry:
+    """A hand-written journal can be changed while it is a draft (nothing is in the books yet). Once posted it can only be reversed."""
+    if entry.status != JournalEntry.Status.DRAFT or entry.source_type not in ("", "manual"):
+        raise AccountingError("Only a draft journal that was typed by hand can be edited. A posted journal can only be reversed.")
+    org = entry.organization
+    prepared = []
+    for ln in lines:
+        acct = _account(org, ln["account"])
+        if acct.organization_id != org.id:
+            raise AccountingError("Account belongs to another organization.")
+        prepared.append((acct, ln))
+    entry.date, entry.memo = date, memo
+    entry.save(update_fields=["date", "memo"])
+    entry.lines.all().delete()
+    for acct, ln in prepared:
+        JournalLine.objects.create(entry=entry, account=acct, debit=D(ln.get("debit")), credit=D(ln.get("credit")), description=ln.get("description", ""),
+                                   cost_center=ln.get("cost_center"), property=ln.get("property"), building=ln.get("building"), floor=ln.get("floor"))
+    record_audit(user, "journal.update", entry)
+    return entry
+
+
 def _open_period(org, date):
     period = AccountingPeriod.objects.filter(organization=org, start_date__lte=date, end_date__gte=date).first()
     if period is None:

@@ -104,6 +104,7 @@ export function Leases() {
           <Td right>{money(l.monthly_rent)}</Td><Td right>{money(l.deposit_received)} / {money(l.security_deposit)}</Td>
           <Td><Badge tone={STATUS_TONE[l.status]}>{pretty(l.status)}</Badge></Td>
           <Td><div className="flex gap-1.5 justify-end whitespace-nowrap">
+            <Button small variant="ghost" onClick={() => open(l)}>{tr("Open")}</Button>
             {l.status === "draft" && <><Button small onClick={() => act(() => api(`/leasing/leases/${l.id}/activate/`, { method: "POST" }), () => { list.reload(); units.reload(); })}>{tr("Activate")}</Button>
               <Button small variant="ghost" onClick={() => setForm(l)}>{tr("Edit")}</Button><DeleteBtn path={`/leasing/leases/${l.id}/`} what={tr("draft lease {0}", l.contract_no)} onDone={list.reload} /></>}
             {l.status === "active" && <>

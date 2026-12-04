@@ -4,6 +4,7 @@ import { api, fetchAll, money } from "../api";
 const PAGE = 50;
 import { useApp } from "../auth";
 import { isoLocal, Badge, Button, Card, ErrorBox, Input, Modal, PageHeader, STATUS_TONE, Select, Table, Td, pretty, useLoad, fmtDate } from "../ui";
+import { DocOpen } from "../DocOpen";
 import { tr } from "../i18n";
 
 const blank = () => ({ account: "", debit: "", credit: "", description: "" });
@@ -20,7 +21,10 @@ export default function Journals() {
   const [open, setOpen] = useState(false); const [err, setErr] = useState(""); const [rowErr, setRowErr] = useState("");
   const [date, setDate] = useState(isoLocal(new Date())); const [memo, setMemo] = useState("");
   const [lines, setLines] = useState<any[]>([blank(), blank()]); const [postNow, setPostNow] = useState(true);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null); const [view, setView] = useState<any>(null); const [editId, setEditId] = useState<number | null>(null);
+  const editable = (j: any) => j.status === "draft" && (j.source_type === "" || j.source_type === "manual" || !j.source_type);
+  const startEdit = (j: any) => { setEditId(j.id); setDate(j.date); setMemo(j.memo || ""); setLines(j.lines.map((l: any) => ({ account: String(l.account), debit: Number(l.debit) ? String(l.debit) : "", credit: Number(l.credit) ? String(l.credit) : "", description: l.description || "" }))); setPostNow(false); setErr(""); setOpen(true); setView(null); };
+  const close = () => { setOpen(false); setEditId(null); };
   const td = lines.reduce((s, l) => s + Number(l.debit || 0), 0), tc = lines.reduce((s, l) => s + Number(l.credit || 0), 0);
   const balanced = Math.abs(td - tc) < 0.005 && td > 0;
   const setL = (i: number, k: string, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
@@ -29,9 +33,9 @@ export default function Journals() {
     e.preventDefault(); setErr("");
     try {
       const body = { date, memo, lines: lines.filter((l) => l.account).map((l) => ({ account: Number(l.account), debit: l.debit || "0", credit: l.credit || "0", description: l.description })) };
-      const j = await api("/accounting/journals/", { method: "POST", body });
+      const j = editId ? await api(`/accounting/journals/${editId}/`, { method: "PUT", body }) : await api("/accounting/journals/", { method: "POST", body });
       if (postNow) await api(`/accounting/journals/${j.id}/post/`, { method: "POST" });
-      setOpen(false); setMemo(""); setLines([blank(), blank()]); list.reload();
+      setOpen(false); setEditId(null); setMemo(""); setLines([blank(), blank()]); list.reload();
     } catch (x: any) { setErr(x.message); list.reload(); }
   };
   const act = async (id: number, a: string) => {
@@ -42,7 +46,7 @@ export default function Journals() {
 
   return (
     <div>
-      <PageHeader title={t("nav.journals")}><Button onClick={() => setOpen(true)}><Plus size={16} />{t("acc.newjournal")}</Button></PageHeader>
+      <PageHeader title={t("nav.journals")}><Button onClick={() => { setEditId(null); setMemo(""); setLines([blank(), blank()]); setPostNow(true); setOpen(true); }}><Plus size={16} />{t("acc.newjournal")}</Button></PageHeader>
       <form className="flex flex-wrap items-center gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); setPage(1); setQ(qIn.trim()); }}>
         <input className="tv-input max-w-xs" placeholder={tr("Search number or memo…")} value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label={tr("Search journals")} />
         <select className="tv-input max-w-[10rem]" value={st} onChange={(e) => { setPage(1); setSt(e.target.value); }} aria-label={tr("Status")}><option value="">{tr("All statuses")}</option><option value="draft">{tr("Draft")}</option><option value="posted">{tr("Posted")}</option><option value="reversed">{tr("Reversed")}</option></select>
@@ -57,6 +61,8 @@ export default function Journals() {
             <Td className="num font-medium">{j.number || "—"}</Td><Td className="num">{fmtDate(j.date)}</Td><Td className="max-w-xs truncate">{tr(j.memo)}</Td>
             <Td><Badge tone={STATUS_TONE[j.status]}>{pretty(j.status)}</Badge></Td>
             <Td><div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <Button small variant="ghost" onClick={() => setView(j)}>{tr("Open")}</Button>
+              {editable(j) && <Button small variant="ghost" onClick={() => startEdit(j)}>{tr("Edit")}</Button>}
               {j.status === "draft" && <><Button small onClick={() => act(j.id, "post")}>{t("acc.post")}</Button>
                 <Button small variant="danger" onClick={() => del(j.id)}><Trash2 size={13} /></Button></>}
               {j.status === "posted" && <Button small variant="ghost" onClick={() => act(j.id, "reverse")}>{t("acc.reverse")}</Button>}</div></Td></tr>
@@ -65,7 +71,14 @@ export default function Journals() {
               <td className="text-right num w-32">{Number(l.debit) ? money(l.debit) : ""}</td><td className="text-right num w-32">{Number(l.credit) ? money(l.credit) : ""}</td></tr>)}</tbody></table></td></tr>}
         </Fragment>))}
       </Table></Card>
-      {open && <Modal wide title={t("acc.newjournal")} onClose={() => setOpen(false)}>
+      {view && <DocOpen title={tr("Journal {0}", view.number || tr("(draft)"))} onClose={() => setView(null)} docs={{ target: "accounting.JournalEntry", id: view.id }}
+        onEdit={editable(view) ? () => startEdit(view) : undefined} editHint={editable(view) ? undefined : view.status === "posted" ? tr("Only a draft journal that was typed by hand can be edited. A posted journal can only be reversed.") : tr("This journal was created by a document. Change the document instead.")}
+        fields={[[tr("Date"), fmtDate(view.date)], [tr("Status"), <Badge tone={STATUS_TONE[view.status]}>{pretty(view.status)}</Badge>], [tr("Note"), tr(view.memo)],
+          [tr("Created by"), view.source_type && view.source_type !== "manual" ? pretty(String(view.source_type).split(".").pop() || "") : tr("Typed by hand")], [tr("Posting rule"), view.rule_id ? `#${view.rule_id}` : ""], [tr("Reverses"), view.reversal_of ? `#${view.reversal_of}` : ""]]}
+        linesHead={[tr("Account"), tr("Description"), tr("Debit"), tr("Credit")]}
+        lines={view.lines.map((l: any) => [String(aname(l.account)), tr(l.description) || "—", Number(l.debit) ? money(l.debit) : "", Number(l.credit) ? money(l.credit) : ""])}
+        totals={[[tr("Debit"), money(view.lines.reduce((a: number, l: any) => a + Number(l.debit || 0), 0))], [tr("Credit"), money(view.lines.reduce((a: number, l: any) => a + Number(l.credit || 0), 0))]]} />}
+      {open && <Modal wide title={editId ? tr("Edit journal") : t("acc.newjournal")} onClose={close}>
         <form onSubmit={save} className="space-y-3">
           <div className="grid grid-cols-3 gap-3"><Input label={t("common.date")} type="date" value={date} onChange={(e: any) => setDate(e.target.value)} required />
             <div className="col-span-2"><Input label={t("acc.memo")} value={memo} onChange={(e: any) => setMemo(e.target.value)} /></div></div>
@@ -82,7 +95,7 @@ export default function Journals() {
               <Badge tone={balanced ? "green" : "red"}>{balanced ? t("acc.balanced") : t("acc.unbalanced")}</Badge></div></div>
           <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />{tr("Post immediately (posted journals can only be reversed)")}</label>
           <ErrorBox msg={err} />
-          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>{t("common.cancel")}</Button><Button type="submit" disabled={!balanced}>{t("common.save")}</Button></div>
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={close}>{t("common.cancel")}</Button><Button type="submit" disabled={!balanced}>{t("common.save")}</Button></div>
         </form></Modal>}
     </div>
   );

@@ -8,6 +8,7 @@ import { useApp } from "../auth";
 import Gantt from "../gantt";
 import { HBars, Meter, Ring } from "../charts";
 import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, EmptyState, act, fmtDate, pretty, today, useLoad, useQuickNew } from "../ui";
+import { DocOpen } from "../DocOpen";
 import { tr } from "../i18n";
 
 const PTONE: any = { planned: "gray", active: "blue", completed: "amber", capitalized: "green", cancelled: "red" };
@@ -18,7 +19,7 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
   const costs = useLoad(() => api(`/construction/projects/${id}/cost/`), [id]);
   const prog = useLoad(() => api(`/construction/projects/${id}/progress/`), [id]);
   const tl = useLoad(() => api(`/construction/projects/${id}/timeline/`), [id]);
-  const [tab, setTab] = useState("overview"); const [form, setForm] = useState<string | null>(null); const [target, setTarget] = useState<any>(null);
+  const [tab, setTab] = useState("overview"); const [form, setForm] = useState<string | null>(null); const [target, setTarget] = useState<any>(null); const [costView, setCostView] = useState<any>(null);
   const d = p.data; const s = d?.summary;
   const refresh = () => { p.reload(); costs.reload(); prog.reload(); tl.reload(); onChange(); };
   const call = (path: string, body?: any) => act(() => api(`/construction/projects/${id}/${path}/`, { method: "POST", body }), refresh);
@@ -76,8 +77,13 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
           {costs.data?.map((c: any) => <tr key={c.id}><Td className="num">{fmtDate(c.date)}</Td><Td>{tr(c.description)}{!c.capitalizable && <span className="ml-2"><Badge tone="amber">expensed</Badge></span>}</Td><Td>{pretty(c.category)}</Td>
             <Td right>{money(c.amount)}</Td><Td right>{Number(c.retention_percent) ? `${c.retention_percent}%` : "—"}</Td>
             <Td right>{Number(c.outstanding) ? money(c.outstanding) : "—"}</Td><Td right>{Number(c.retention_held) ? money(c.retention_held) : "—"}</Td><Td>{pretty(c.source)}</Td>
-            <Td><div className="flex gap-1.5 justify-end">{Number(c.outstanding) > 0 && <Button small variant="ghost" onClick={() => { setTarget(c); setForm("pay"); }}>{tr("Pay")}</Button>}
+            <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setCostView(c)}>{tr("Open")}</Button>{Number(c.outstanding) > 0 && <Button small variant="ghost" onClick={() => { setTarget(c); setForm("pay"); }}>{tr("Pay")}</Button>}
               {Number(c.retention_held) > 0 && <Button small variant="ghost" onClick={() => { setTarget(c); setForm("release"); }}>{tr("Release retention")}</Button>}</div><DocsBtn target="construction.CostEntry" id={c.id} /></Td></tr>)}</Table>}
+        {costView && <DocOpen title={tr("Cost {0}", costView.description)} onClose={() => setCostView(null)} docs={{ target: "construction.CostEntry", id: costView.id }}
+          editHint={tr("A recorded cost is in the books. To correct it, reverse it from Accounting → Journals and enter it again.")}
+          fields={[[tr("Date"), fmtDate(costView.date)], [tr("Type"), pretty(costView.category)], [tr("Source"), pretty(costView.source)], [tr("Contractor / supplier"), costView.supplier],
+            [tr("Retention"), Number(costView.retention_percent) ? `${costView.retention_percent}%` : "—"], [tr("Treatment"), costView.capitalizable ? tr("Capital") : tr("Expense")]]}
+          totals={[[tr("Amount"), money(costView.amount)], [tr("Still owed"), money(costView.outstanding)], [tr("Retention held"), money(costView.retention_held)]]} />}
         {tab === "progress" && <Table head={[tr("Date"), tr("Progress"), tr("Note")]} empty={!prog.data?.length ? tr("No updates") : ""}>
           {prog.data?.map((x: any) => <tr key={x.id}><Td className="num">{fmtDate(x.date)}</Td><Td right>{tr(x.percent)}%</Td><Td>{tr(x.note)}</Td></tr>)}</Table>}
       </>}

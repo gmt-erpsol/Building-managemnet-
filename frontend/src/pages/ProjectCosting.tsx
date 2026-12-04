@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Select, Stat, Table, Td, fmtDate, pretty, today, toast, useLoad } from "../ui";
+import { DocOpen } from "../DocOpen";
 import { tr } from "../i18n";
 
 const money = (v: any) => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,7 +14,7 @@ export default function ProjectCosting() {
   const { t } = useApp();
   const [pid, setPid] = useState("");
   const [modal, setModal] = useState<string>("");
-  const [target, setTarget] = useState<any>(null);
+  const [target, setTarget] = useState<any>(null); const [costView, setCostView] = useState<any>(null);
   const projects = useLoad(() => fetchAll("/construction/projects/"), []);
   const rep = useLoad(() => (pid ? api(`/construction/projects/${pid}/costing/`) : Promise.resolve(null)), [pid]);
   const costs = useLoad(() => (pid ? api(`/construction/projects/${pid}/cost/`) : Promise.resolve([])), [pid]);
@@ -49,7 +50,10 @@ export default function ProjectCosting() {
       <div className="text-xs text-muted my-2">{t("cost.unallocated")}: {money(r.unallocated)}</div>
       <Card><Table head={[t("common.date"), t("common.description"), t("cost.category"), t("common.amount"), t("cost.capital"), ""]} empty={!costs.data?.length ? t("common.none") : ""}>
         {costs.data?.map((c: any) => <tr key={c.id}><Td>{fmtDate(c.date)}</Td><Td>{tr(c.description)}</Td><Td>{pretty(c.category)}</Td><Td right>{money(c.amount)}</Td><Td>{c.capitalizable ? tr("Capital") : tr("Expense")}</Td>
-          <Td right><Button small variant="ghost" onClick={() => { setTarget(c); setModal("allocate"); }}>{t("cost.allocate")}</Button></Td></tr>)}</Table></Card></>}
+          <Td right><Button small variant="ghost" onClick={() => setCostView(c)}>{tr("Open")}</Button><Button small variant="ghost" onClick={() => { setTarget(c); setModal("allocate"); }}>{t("cost.allocate")}</Button></Td></tr>)}</Table></Card>
+    {costView && <DocOpen title={tr("Cost {0}", costView.description)} onClose={() => setCostView(null)} docs={{ target: "construction.CostEntry", id: costView.id }} editHint={tr("A recorded cost is in the books. To correct it, reverse it from Accounting → Journals and enter it again.")}
+      fields={[[tr("Date"), fmtDate(costView.date)], [tr("Description"), tr(costView.description)], [tr("Category"), pretty(costView.category)], [tr("Treatment"), costView.capitalizable ? tr("Capital") : tr("Expense")]]}
+      totals={[[tr("Amount"), money(costView.amount)]]} />}</>}
     {modal === "cost" && <FormModal title={t("cost.record")} onClose={() => setModal("")} fields={[{ k: "description", label: t("common.description"), required: true }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true },
       { k: "cost_code", label: t("setup.costCodes"), type: "select", options: (codes.data || []).map((c: any) => [String(c.id), `${c.code} ${c.name}`]) }, { k: "category", label: t("cost.category"), type: "select", options: ["materials", "labour", "equipment", "contractor", "professional", "permits", "transport", "site_overhead", "general_overhead", "contingency", "other"].map((x) => [x, pretty(x)] as [string, string]), hint: t("cost.codeDefault") },
       { k: "cost_center", label: t("setup.costCenters"), type: "select", options: (ccs.data || []).map((c: any) => [String(c.id), `${c.code} ${c.name}`]) }, { k: "supplier", label: t("cost.contractor") }, { k: "retention_percent", label: t("cost.retention"), type: "number", def: 0 },

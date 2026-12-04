@@ -36,7 +36,7 @@ class _Base:
 
 
 class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    queryset = Invoice.objects.select_related("tenant").prefetch_related("lines")
+    queryset = Invoice.objects.select_related("tenant", "lease", "original_invoice").prefetch_related("lines", "allocations__payment", "allocations__credit_note")
     serializer_class = InvoiceSerializer
     write_roles = BILLERS
     filterset_fields = ["status", "tenant", "kind", "lease"]
@@ -44,6 +44,23 @@ class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
 
     def get_queryset(self):
         return self.org_qs()
+
+    def partial_update(self, request, *a, **k):
+        """A posted invoice's amounts are in the books. The due date and the note can be changed (nothing is posted)."""
+        inv, d = self.get_object(), request.data
+        if set(d.keys()) - {"due_date", "memo"}:
+            raise DomainError("Only the due date and the note can be changed on an issued invoice. To correct an amount, issue a credit note.")
+        due = _d(d.get("due_date"), inv.due_date)
+        if due < inv.issue_date:
+            raise DomainError("The due date cannot be before the issue date.")
+        before = (str(inv.due_date), inv.memo)
+        inv.due_date, inv.memo = due, str(d.get("memo", inv.memo))[:300]
+        inv.save(update_fields=["due_date", "memo"])
+        from apps.core.models import record_audit
+        record_audit(request.user, "invoice.update", inv, was=list(before))
+        return Response(InvoiceSerializer(inv).data)
+
+    update = partial_update
 
     @action(detail=True, methods=["post"], url_path="credit-note")
     def credit_note(self, request, pk=None):
@@ -54,7 +71,7 @@ class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
 
 class PaymentViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                      viewsets.GenericViewSet):
-    queryset = Payment.objects.select_related("tenant")
+    queryset = Payment.objects.select_related("tenant", "lease").prefetch_related("allocations__invoice")
     serializer_class = PaymentSerializer
     write_roles = CASH
     filterset_fields = ["tenant", "purpose", "method"]
@@ -62,6 +79,23 @@ class PaymentViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mi
 
     def get_queryset(self):
         return self.org_qs()
+
+    def partial_update(self, request, *a, **k):
+        """A receipt's amounts are in the books. The reference (cheque / transfer number) and the note can be corrected."""
+        pay, d = self.get_object(), request.data
+        if set(d.keys()) - {"reference", "memo"}:
+            raise DomainError("Only the reference and the note can be changed on a recorded receipt. To correct an amount, ask finance to reverse it.")
+        ref = str(d.get("reference", pay.reference) or "").strip()[:100]
+        if ref and Payment.objects.filter(organization=pay.organization, method=pay.method, reference=ref).exclude(pk=pay.pk).exists():
+            raise DomainError("A payment with this method and reference already exists (duplicate).")
+        before = (pay.reference, pay.memo)
+        pay.reference, pay.memo = ref, str(d.get("memo", pay.memo) or "")[:300]
+        pay.save(update_fields=["reference", "memo"])
+        from apps.core.models import record_audit
+        record_audit(request.user, "payment.update", pay, was=list(before))
+        return Response(PaymentSerializer(pay).data)
+
+    update = partial_update
 
     def create(self, request, *a, **k):
         d = request.data

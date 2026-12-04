@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.api import OrgScopedViewSet
-from apps.core.models import Role
+from apps.core.models import Role, record_audit
 from apps.core.permissions import FINANCE_READ, ModuleLicensed, OrgRolePermission
 
 from . import rules
@@ -43,7 +43,10 @@ class _Logged(_Fin):
         rules.log_change(obj.organization, self.request.user, self.kind, str(obj), "update", before, _snap(obj))
 
     def perform_destroy(self, instance):
-        rules.log_change(instance.organization, self.request.user, self.kind, str(instance), "delete", before=_snap(instance))
+        from apps.core.api import delete_snapshot, guard_delete
+        guard_delete(instance)
+        record_audit(self.request.user, "delete", instance, **delete_snapshot(instance))      # security audit trail
+        rules.log_change(instance.organization, self.request.user, self.kind, str(instance), "delete", before=_snap(instance))   # accounting change history
         instance.delete()
 
 
@@ -300,6 +303,17 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
         qs = super().get_queryset()
         oid = self.request.user.organization_id
         return qs.filter(organization_id=oid) if oid else qs.none()
+
+    def update(self, request, *a, **k):
+        """Edit a draft journal (date, memo, lines). Posted journals are never edited."""
+        entry = self.get_object()
+        ser = self.get_serializer(entry, data=request.data, partial=False)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        entry = services.update_draft_journal(entry, date=v["date"], memo=v.get("memo", ""), lines=[{**l} for l in v["lines"]], user=request.user)
+        return Response(s.JournalEntrySerializer(entry, context={"request": request}).data)
+
+    partial_update = update
 
     @action(detail=True, methods=["post"], url_path="post")
     def post_journal(self, request, pk=None):

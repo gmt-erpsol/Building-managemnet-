@@ -63,6 +63,41 @@ def create_po(*, org, supplier, date, lines, project=None, property=None, expens
     return po
 
 
+@transaction.atomic
+def update_po(po, *, supplier, date, lines, project=None, expected_date=None, memo="", expense_key=None, user=None):
+    """A purchase order can be changed freely only while it is a draft (nothing has been approved, received or billed). After that the order is a commitment:
+    cancel it and raise a new one."""
+    if po.status != PO.DRAFT:
+        raise DomainError("Only a draft order can be edited. An approved order is a commitment to the supplier: cancel it and raise a new one.")
+    org = po.organization
+    if supplier.organization_id != org.id or (project and project.organization_id != org.id):
+        raise DomainError("Invalid supplier or project.")
+    expense_key = expense_key or po.expense_key
+    if not AccountMapping.objects.filter(organization=org, key=expense_key).exists():
+        raise DomainError(f"Unknown expense account key '{expense_key}'.")
+    if not lines:
+        raise DomainError("A purchase order needs at least one line.")
+    clean = []
+    for l in lines:
+        qty, price = q3(l["qty"]), Decimal(str(l["unit_price"]))
+        item = l.get("item")
+        if qty <= 0 or price < 0:
+            raise DomainError("Quantity must be positive and price cannot be negative.")
+        if item is not None and item.organization_id != org.id:
+            raise DomainError("Invalid stock item.")
+        desc = l.get("description") or (item.name if item else "")
+        if not desc:
+            raise DomainError("Every line needs a description or a stock item.")
+        clean.append((item, desc, qty, price))
+    po.supplier, po.date, po.project, po.expected_date, po.memo, po.expense_key = supplier, date, project, expected_date, memo, expense_key
+    po.save(update_fields=["supplier", "date", "project", "expected_date", "memo", "expense_key"])
+    po.lines.all().delete()
+    for item, desc, qty, price in clean:
+        POLine.objects.create(organization=org, po=po, item=item, description=desc, qty=qty, unit_price=price)
+    record_audit(user, "po.update", po, number=po.number)
+    return po
+
+
 APPROVERS = (Role.COMPANY_ADMIN, Role.FINANCE_MANAGER, Role.PROPERTY_MANAGER, Role.MALL_MANAGER, Role.CONSTRUCTION_MANAGER,
              Role.HOTEL_MANAGER, Role.MAINTENANCE_MANAGER, Role.PROJECT_MANAGER)
 

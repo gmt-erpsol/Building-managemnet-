@@ -11,7 +11,7 @@ from apps.construction.models import Project
 from apps.accounting.models import CostCenter
 from apps.core.api import OrgScopedViewSet
 from apps.core.exceptions import DomainError
-from apps.core.models import Role
+from apps.core.models import Role, record_audit
 from apps.core.permissions import PAYABLES_READ, ModuleLicensed, OrgRolePermission
 from apps.properties.models import Property
 
@@ -147,7 +147,7 @@ class StockItemViewSet(_M, OrgScopedViewSet):
 
 
 class POViewSet(_ReadCreate, mixins.CreateModelMixin):
-    queryset = PurchaseOrder.objects.select_related("supplier").prefetch_related("lines")
+    queryset = PurchaseOrder.objects.select_related("supplier", "project").prefetch_related("lines__item", "receipts", "bills")
     serializer_class = s.POSerializer
     write_roles = BUY
     action_roles = {"approve": APPR, "receive": STORE, "cancel": BUY + APPR, "landed_cost": STORE + FIN, "return_goods": STORE + FIN}
@@ -166,6 +166,20 @@ class POViewSet(_ReadCreate, mixins.CreateModelMixin):
                                 property=self._org_obj(Property, d["property"], "property") if d.get("property") else None,
                                 expense_key=d.get("expense_key") or "maintenance_expense")
         return Response(s.POSerializer(po).data, status=201)
+
+    def update(self, request, *a, **k):
+        d, po = request.data, self.get_object()
+        lines = []
+        for l in d.get("lines", []):
+            item = self._org_obj(StockItem, l["item"], "stock item") if l.get("item") else None
+            lines.append({"item": item, "description": l.get("description", ""), "qty": l.get("qty", 0), "unit_price": l.get("unit_price", 0)})
+        po = services.update_po(po, supplier=self._org_obj(Supplier, d.get("supplier") or po.supplier_id, "supplier"), date=_d(d.get("date"), po.date), lines=lines,
+                                expected_date=_d(d.get("expected_date"), po.expected_date), memo=d.get("memo", po.memo), user=request.user,
+                                project=self._org_obj(Project, d["project"], "project") if d.get("project") else None,
+                                expense_key=d.get("expense_key") or None)
+        return Response(s.POSerializer(po).data)
+
+    partial_update = update
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -205,7 +219,7 @@ class POViewSet(_ReadCreate, mixins.CreateModelMixin):
 
 
 class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
-    queryset = SupplierBill.objects.select_related("supplier", "po")
+    queryset = SupplierBill.objects.select_related("supplier", "po").prefetch_related("payments", "po__lines__item")
     serializer_class = s.BillSerializer
     read_roles = PAYABLES_READ
     write_roles = FIN
@@ -226,6 +240,26 @@ class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
             project=self._org_obj(Project, d["project"], "project") if d.get("project") else None,
             expense_key=d.get("expense_key") or None, memo=d.get("memo", ""), user=request.user, input_vat=d.get("input_vat") or 0)
         return Response(s.BillSerializer(bill).data, status=201)
+
+    def partial_update(self, request, *a, **k):
+        """A posted bill's amounts cannot be edited (they are in the books). The supplier's invoice number, the due date and the note can."""
+        bill, d = self.get_object(), request.data
+        extra = set(d.keys()) - {"supplier_ref", "due_date", "memo"}
+        if extra:
+            raise DomainError("Only the supplier's invoice number, the due date and the note can be changed on a posted bill. To correct amounts, return the goods or ask finance.")
+        ref = (d.get("supplier_ref", bill.supplier_ref) or "").strip()
+        if ref and SupplierBill.objects.filter(organization=bill.organization, supplier=bill.supplier, supplier_ref=ref).exclude(pk=bill.pk).exists():
+            raise DomainError(f"Bill {ref} from {bill.supplier} was already entered.")
+        due = _d(d.get("due_date"), bill.due_date)
+        if due < bill.date:
+            raise DomainError("Due date cannot be before the bill date.")
+        before = (bill.supplier_ref, bill.due_date, bill.memo)
+        bill.supplier_ref, bill.due_date, bill.memo = ref, due, str(d.get("memo", bill.memo))[:300]
+        bill.save(update_fields=["supplier_ref", "due_date", "memo"])
+        record_audit(request.user, "bill.update", bill, was=[str(x) for x in before])
+        return Response(s.BillSerializer(bill).data)
+
+    update = partial_update
 
     @action(detail=True, methods=["post"])
     def pay(self, request, pk=None):
