@@ -195,6 +195,49 @@ class AppearanceSave(APIView):
         return Response(read_appearance(cid))
 
 
+LOOKS_KEY = "appearance:looks"
+MAX_LOOKS = 30
+
+
+def _looks():
+    row = PlatformSetting.objects.filter(key=LOOKS_KEY).first()
+    return list(row.value) if row and isinstance(row.value, list) else []
+
+
+class AppearanceLooks(APIView):
+    """The owner's own ready-made looks: a name plus the complete light and dark colours, listed beside the built-in looks.
+    GET: every saved look (any signed-in person may read, the sign-in page does not need them). POST: save or replace one. DELETE ?name=: remove one."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(_looks())
+
+    def post(self, request):
+        if not getattr(request.user, "is_superuser", False):
+            raise DomainError("Only the platform owner can save looks.")
+        name = str(request.data.get("name") or "").strip()
+        if not name or len(name) > 40:
+            raise DomainError("Give the look a name of up to 40 characters.")
+        cfg = clean_appearance({"light": request.data.get("light") or {}, "dark": request.data.get("dark") or {}})
+        note = str(request.data.get("note") or "My look")[:60]
+        looks = [l for l in _looks() if l["name"].lower() != name.lower()]
+        if len(looks) >= MAX_LOOKS:
+            raise DomainError("You can keep up to %d own looks. Remove one first." % MAX_LOOKS)
+        looks.append({"name": name, "note": note, "light": cfg.get("light", {}), "dark": cfg.get("dark", {})})
+        PlatformSetting.objects.update_or_create(key=LOOKS_KEY, defaults={"value": looks, "updated_by": request.user})
+        record_audit(request.user, "appearance.look_saved", None, organization=None, name=name)
+        return Response(looks)
+
+    def delete(self, request):
+        if not getattr(request.user, "is_superuser", False):
+            raise DomainError("Only the platform owner can remove looks.")
+        name = str(request.query_params.get("name") or "").strip().lower()
+        looks = [l for l in _looks() if l["name"].lower() != name]
+        PlatformSetting.objects.update_or_create(key=LOOKS_KEY, defaults={"value": looks, "updated_by": request.user})
+        record_audit(request.user, "appearance.look_removed", None, organization=None, name=name)
+        return Response(looks)
+
+
 # ------------------------------------------------------------------ own password
 class ChangeOwnPassword(APIView):
     permission_classes = [IsAuthenticated]

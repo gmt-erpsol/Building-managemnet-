@@ -2563,6 +2563,20 @@ const d: Record<string, string> = {
 "This component was used in a payroll. Switch it off instead of deleting it: past payrolls keep their figures.": "ይህ አካል በደመወዝ ጥቅም ላይ ውሏል። ከመሰረዝ ይልቅ አጥፋው፤ ያለፉ ደመወዞች ቁጥራቸውን ይይዛሉ።",
 "Cannot be negative.": "አሉታዊ ሊሆን አይችልም።",
 "A percent cannot be more than 100.": "መቶኛ ከ100 መብለጥ አይችልም።",
-"The server had a problem. Please try again; if it keeps happening tell your administrator.": "አገልጋዩ ችግር አጋጥሞታል። እባክህ እንደገና ሞክር፤ ከቀጠለ ለአስተዳዳሪህ ንገር።"
+"The server had a problem. Please try again; if it keeps happening tell your administrator.": "አገልጋዩ ችግር አጋጥሞታል። እባክህ እንደገና ሞክር፤ ከቀጠለ ለአስተዳዳሪህ ንገር።",
+"Type a name for the look first.": "መጀመሪያ ለዕይታው ስም ይጻፉ።",
+"A built-in look already has this name. Choose another name.": "አስቀድሞ የተሠራ ዕይታ ይህ ስም አለው። ሌላ ስም ይምረጡ።",
+"Replace your saved look “{0}” with the current colours?": "የተቀመጠውን ዕይታዎን “{0}” አሁን ባሉት ቀለሞች ይተኩ?",
+"Saved “{0}” among the ready-made looks.": "“{0}” ከተዘጋጁት ዕይታዎች መካከል ተቀምጧል።",
+"Remove your saved look “{0}”? Companies already using it keep their colours.": "የተቀመጠውን ዕይታዎን “{0}” ያስወግዱ? ቀድሞ የሚጠቀሙ ኩባንያዎች ቀለማቸውን ይይዛሉ።",
+"Look removed.": "ዕይታው ተወግዷል።",
+"My look": "የእኔ ዕይታ",
+"Your own looks": "የራስዎ ዕይታዎች",
+"Name for the current colours": "ለአሁኑ ቀለሞች ስም",
+"Save current colours as a ready-made look": "አሁን ያሉትን ቀለሞች እንደ ተዘጋጀ ዕይታ አስቀምጥ",
+"It appears here with the built-in looks and can be applied to all companies or to one company.": "ከተዘጋጁት ዕይታዎች ጋር እዚህ ይታያል፤ ለሁሉም ኩባንያዎች ወይም ለአንድ ኩባንያ መጠቀም ይቻላል።",
+"Only the platform owner can save looks.": "የመድረኩ ባለቤት ብቻ ዕይታዎችን ማስቀመጥ ይችላል።",
+"Only the platform owner can remove looks.": "የመድረኩ ባለቤት ብቻ ዕይታዎችን ማስወገድ ይችላል።",
+"Give the look a name of up to 40 characters.": "ለዕይታው እስከ 40 ፊደላት ያለው ስም ይስጡ።"
 };
 export default d;

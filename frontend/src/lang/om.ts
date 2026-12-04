@@ -2563,6 +2563,20 @@ const d: Record<string, string> = {
 "This component was used in a payroll. Switch it off instead of deleting it: past payrolls keep their figures.": "Qooddataan kun mindaa keessatti fayyadameera. Haquu irra cufi; mindaan darbe lakkoofsa isaa qabata.",
 "Cannot be negative.": "Negatiivii ta'uu hin danda'u.",
 "A percent cannot be more than 100.": "Dhibbantaan 100 caaluu hin danda'u.",
-"The server had a problem. Please try again; if it keeps happening tell your administrator.": "Tajaajilaan rakkoo isaan mudateera. Maaloo irra deebi'ii yaali; yoo itti fufe bulchaa kee beeksisi."
+"The server had a problem. Please try again; if it keeps happening tell your administrator.": "Tajaajilaan rakkoo isaan mudateera. Maaloo irra deebi'ii yaali; yoo itti fufe bulchaa kee beeksisi.",
+"Type a name for the look first.": "Dura maqaa ilaalcha sanaaf barreessi.",
+"A built-in look already has this name. Choose another name.": "Ilaalchi duraan qophaa'e maqaa kana qaba. Maqaa biraa filadhu.",
+"Replace your saved look “{0}” with the current colours?": "Ilaalcha kee kuufame “{0}” halluu amma jiruun bakka buusnaa?",
+"Saved “{0}” among the ready-made looks.": "“{0}” ilaalcha qophaa'ee gidduutti kuufameera.",
+"Remove your saved look “{0}”? Companies already using it keep their colours.": "Ilaalcha kee kuufame “{0}” balleessitaa? Dhaabbileen duraan itti fayyadaman halluu isaanii ni qabatu.",
+"Look removed.": "Ilaalchi balleeffameera.",
+"My look": "Ilaalcha koo",
+"Your own looks": "Ilaalcha kee mataa kee",
+"Name for the current colours": "Maqaa halluu ammaa",
+"Save current colours as a ready-made look": "Halluu amma jiru akka ilaalcha qophaa'eetti kuusi",
+"It appears here with the built-in looks and can be applied to all companies or to one company.": "Ilaalcha qophaa'ee wajjin as mul'ata; dhaabbilee hundaaf ykn dhaabbata tokkoof fayyadamuun ni danda'ama.",
+"Only the platform owner can save looks.": "Abbaan waltajjii qofti ilaalcha kuusuu danda'a.",
+"Only the platform owner can remove looks.": "Abbaan waltajjii qofti ilaalcha balleessuu danda'a.",
+"Give the look a name of up to 40 characters.": "Ilaalcha kanaaf maqaa qubee hanga 40 qabu kenni."
 };
 export default d;

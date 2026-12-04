@@ -2563,6 +2563,20 @@ const d: Record<string, string> = {
 "This component was used in a payroll. Switch it off instead of deleting it: past payrolls keep their figures.": "እዚ ኣካል ኣብ ደሞዝ ተጠቒሙ። ካብ ምስራዝ ኣጥፍኦ፤ ዝሓለፉ ደሞዛት ቁጽሮም ይሕዙ።",
 "Cannot be negative.": "ኣሉታ ክኸውን ኣይክእልን።",
 "A percent cannot be more than 100.": "ሚእታዊ ካብ 100 ክበዝሕ ኣይክእልን።",
-"The server had a problem. Please try again; if it keeps happening tell your administrator.": "እቲ ኣገልግሎት ጸገም ኣጋጢሙ። በጃኻ ዳግም ፈትን፤ እንተቐጸለ ንኣመሓዳሪኻ ንገር።"
+"The server had a problem. Please try again; if it keeps happening tell your administrator.": "እቲ ኣገልግሎት ጸገም ኣጋጢሙ። በጃኻ ዳግም ፈትን፤ እንተቐጸለ ንኣመሓዳሪኻ ንገር።",
+"Type a name for the look first.": "ብመጀመርታ ስም ንገጽታ ጸሓፍ።",
+"A built-in look already has this name. Choose another name.": "ዝተሰርሐ ገጽታ እዚ ስም ኣለዎ። ካልእ ስም ምረጽ።",
+"Replace your saved look “{0}” with the current colours?": "ዝተዓቆበ ገጽታኻ “{0}” ብዘሎ ሕጂ ሕብሪ ትቅይሮ ዲኻ?",
+"Saved “{0}” among the ready-made looks.": "“{0}” ኣብ መንጎ ዝተዳለዉ ገጽታታት ተዓቂቡ።",
+"Remove your saved look “{0}”? Companies already using it keep their colours.": "ዝተዓቆበ ገጽታኻ “{0}” ተልግስ ዶ? ቅድሚ ሕጂ ዝጥቀሙ ኩባንያታት ሕብሮም ይሕዙ።",
+"Look removed.": "ገጽታ ተወጊዱ።",
+"My look": "ገጽታይ",
+"Your own looks": "ናትካ ገጽታታት",
+"Name for the current colours": "ስም ንሕጂ ሕብርታት",
+"Save current colours as a ready-made look": "ሕጂ ዘለዉ ሕብርታት ከም ዝተዳለወ ገጽታ ኣቐምጥ",
+"It appears here with the built-in looks and can be applied to all companies or to one company.": "ምስ ዝተዳለዉ ገጽታታት ኣብዚ ይርአ፤ ንኩሎም ኩባንያታት ወይ ንሓደ ኩባንያ ክትጥቀመሉ ይከኣል።",
+"Only the platform owner can save looks.": "ወናኒ መድረኽ ጥራይ ገጽታታት ከቐምጥ ይኽእል።",
+"Only the platform owner can remove looks.": "ወናኒ መድረኽ ጥራይ ገጽታታት ከልግስ ይኽእል።",
+"Give the look a name of up to 40 characters.": "ንገጽታ ክሳብ 40 ፊደላት ዘለዎ ስም ሃብ።"
 };
 export default d;

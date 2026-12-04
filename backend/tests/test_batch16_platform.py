@@ -109,3 +109,18 @@ def test_any_password_is_accepted_for_company_users(org, api):
     for i, pw in enumerate(["1", "abc", "password", "12345678"]):
         assert api.post("/api/v1/users/", {"username": f"loose{i}", "password": pw, "role": "cashier"}, format="json").status_code == 201
     assert api.post("/api/v1/users/", {"username": "loose_none", "password": "", "role": "cashier"}, format="json").status_code == 400
+
+
+def test_owner_saves_current_colours_as_a_ready_made_look(owner, org, api):
+    c = token_client("Administrator", "admin")
+    assert c.get("/api/v1/platform/appearance/looks/").data == []
+    look = {"name": "Mall green", "light": {"primary": "#116644", "bg": "#fafafa"}, "dark": {"primary": "#33cc99"}}
+    r = c.post("/api/v1/platform/appearance/looks/", look, format="json")
+    assert r.status_code == 200 and r.data[0]["name"] == "Mall green" and r.data[0]["light"]["primary"] == "#116644"
+    look["light"]["primary"] = "#005533"                                                  # same name replaces, never duplicates
+    assert len(c.post("/api/v1/platform/appearance/looks/", look, format="json").data) == 1
+    assert c.post("/api/v1/platform/appearance/looks/", {"name": "Bad", "light": {"primary": "green"}}, format="json").status_code == 400
+    assert c.post("/api/v1/platform/appearance/looks/", {"name": "", "light": {}}, format="json").status_code == 400
+    assert api.post("/api/v1/platform/appearance/looks/", {"name": "Mine", "light": {}}, format="json").status_code == 400   # a company user cannot
+    assert len(c.get("/api/v1/platform/appearance/looks/").data) == 1
+    assert c.delete("/api/v1/platform/appearance/looks/?name=mall GREEN").data == []

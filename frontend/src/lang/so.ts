@@ -2563,6 +2563,20 @@ const d: Record<string, string> = {
 "This component was used in a payroll. Switch it off instead of deleting it: past payrolls keep their figures.": "Qaybtan waxaa lagu isticmaalay mushahar. Halkii aad tirtiri lahayd damee; mushaharradii hore waxay haystaan tirooyinkooda.",
 "Cannot be negative.": "Ma noqon karto taban.",
 "A percent cannot be more than 100.": "Boqolkiibaha ma dhaafi karo 100.",
-"The server had a problem. Please try again; if it keeps happening tell your administrator.": "Adeegaha ayaa dhibaato la kulmay. Fadlan mar kale isku day; haddii ay sii socoto u sheeg maamulahaaga."
+"The server had a problem. Please try again; if it keeps happening tell your administrator.": "Adeegaha ayaa dhibaato la kulmay. Fadlan mar kale isku day; haddii ay sii socoto u sheeg maamulahaaga.",
+"Type a name for the look first.": "Marka hore u qor magac muuqaalka.",
+"A built-in look already has this name. Choose another name.": "Muuqaal hore loo sameeyay ayaa magacan leh. Dooro magac kale.",
+"Replace your saved look “{0}” with the current colours?": "Ma ku beddelaa muuqaalkaaga kaydsan “{0}” midabyada hadda jira?",
+"Saved “{0}” among the ready-made looks.": "“{0}” waxaa lagu keydiyay muuqaalada hore loo sameeyay dhexdooda.",
+"Remove your saved look “{0}”? Companies already using it keep their colours.": "Ma ka saaraa muuqaalkaaga kaydsan “{0}”? Shirkadaha hore u isticmaalayay waxay haystaan midabkooda.",
+"Look removed.": "Muuqaalka waa laga saaray.",
+"My look": "Muuqaalkayga",
+"Your own looks": "Muuqaaladaada gaarka ah",
+"Name for the current colours": "Magac midabyada hadda",
+"Save current colours as a ready-made look": "U keydi midabyada hadda sida muuqaal hore loo sameeyay",
+"It appears here with the built-in looks and can be applied to all companies or to one company.": "Halkan ayaa lagu muujiyaa muuqaalada hore loo sameeyay agtooda; waxaa loo isticmaali karaa dhammaan shirkadaha ama hal shirkad.",
+"Only the platform owner can save looks.": "Milkiilaha madasha oo keliya ayaa keydin kara muuqaalada.",
+"Only the platform owner can remove looks.": "Milkiilaha madasha oo keliya ayaa ka saari kara muuqaalada.",
+"Give the look a name of up to 40 characters.": "Muuqaalka sii magac ilaa 40 xaraf ah."
 };
 export default d;

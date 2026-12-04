@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Check, Moon, RotateCcw, Sun } from "lucide-react";
+import { Check, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../auth";
 import { COLOR_FIELDS, Colors, DEFAULTS, Mode, PRESETS, contrast, diff, full, isHex, onColor } from "../appearance";
@@ -76,12 +76,15 @@ export function AppearanceEditor() {
   const [draft, setDraft] = useState<Record<Mode, Colors>>({ light: full("light"), dark: full("dark") });
   const [preset, setPreset] = useState<string>("Platinum & Deep Teal");
   const [busy, setBusy] = useState(false);
+  const [mine, setMine] = useState<{ name: string; note: string; light: Colors; dark: Colors }[]>([]);   // looks the owner saved
+  const [lookName, setLookName] = useState("");
+  const loadLooks = () => api("/platform/appearance/looks/").then(setMine).catch(() => {});
   const loadCompanies = () => api("/platform/appearance/companies/").then(setCompanies).catch(() => {});
   const load = async (sc: string) => {
     const d = await api(`/platform/appearance/edit/${sc === "all" ? "" : `?company=${sc}`}`);
     setData(d);
   };
-  useEffect(() => { loadCompanies(); }, []);
+  useEffect(() => { loadCompanies(); loadLooks(); }, []);
   useEffect(() => { load(scope); }, [scope]);  // eslint-disable-line
   const isCompany = scope !== "all";
   const common = data?.global_config || null;                              // the look of all companies
@@ -99,6 +102,19 @@ export function AppearanceEditor() {
   const bad = (["light", "dark"] as Mode[]).some((m) => Object.entries(draft[m]).some(([k, v]) => v !== "" && !isHex(v)));
   const edit = (m: Mode, k: string, v: string) => { setDraft((d) => ({ ...d, [m]: { ...d[m], [k]: v } })); setPreset("Custom"); };
   const pick = (p: (typeof PRESETS)[number]) => { setDraft({ light: full("light", p.light), dark: full("dark", p.dark) }); setPreset(p.name); };
+  const saveLook = async () => {
+    const name = lookName.trim();
+    if (!name) { toast(tr("Type a name for the look first."), "error"); return; }
+    if (PRESETS.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast(tr("A built-in look already has this name. Choose another name."), "error"); return; }
+    if (mine.some((l) => l.name.toLowerCase() === name.toLowerCase()) && !window.confirm(tr("Replace your saved look “{0}” with the current colours?", name))) return;
+    setBusy(true);
+    await act(async () => { await api("/platform/appearance/looks/", { method: "POST", body: { name, light: draft.light, dark: draft.dark } }); await loadLooks(); setPreset(name); setLookName(""); toast(tr("Saved “{0}” among the ready-made looks.", name), "success"); });
+    setBusy(false);
+  };
+  const removeLook = async (name: string) => {
+    if (!window.confirm(tr("Remove your saved look “{0}”? Companies already using it keep their colours.", name))) return;
+    await act(async () => { await api(`/platform/appearance/looks/?name=${encodeURIComponent(name)}`, { method: "DELETE" }); await loadLooks(); toast(tr("Look removed."), "success"); });
+  };
   const refresh = async () => { await load(scope); await loadCompanies(); await reloadAppearance(); };
   const save = async () => {
     setBusy(true);
@@ -141,15 +157,21 @@ export function AppearanceEditor() {
       <Card className="p-4">
         <div className="text-sm font-semibold mb-2">{tr("Ready-made looks")}</div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {PRESETS.map((p) => {
+          {[...PRESETS, ...mine.map((l) => ({ ...l, own: true }))].map((p: any) => {
             const l = full("light", p.light), d = full("dark", p.dark); const on = preset === p.name;
             return (<button key={p.name} type="button" onClick={() => pick(p)} aria-pressed={on}
               className={`text-left rounded-xl border p-2.5 transition hover:border-primary ${on ? "border-primary ring-2 ring-primary/30" : "border-line"}`}>
               <div className="flex h-7 rounded-md overflow-hidden mb-2 border border-line">
                 {[l.side_bg, l.bg, l.primary, l.accent, d.bg, d.side_bg].map((x, i) => <span key={i} className="flex-1" style={{ background: x }} />)}</div>
-              <div className="text-sm font-medium flex items-center gap-1">{tr(p.name)}{on && <Check size={13} className="text-primary" />}</div>
-              <div className="text-[11px] text-muted">{tr(p.note)}</div></button>);
+              <div className="text-sm font-medium flex items-center gap-1">{p.own ? p.name : tr(p.name)}{on && <Check size={13} className="text-primary" />}</div>
+              <div className="text-[11px] text-muted">{p.own ? tr("My look") : tr(p.note)}</div></button>);
           })}
+        </div>
+        {mine.length > 0 && <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted">{tr("Your own looks")}: {mine.map((l) => <span key={l.name} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5">{l.name}<button type="button" aria-label={tr("Remove")} title={tr("Remove")} onClick={() => removeLook(l.name)} className="hover:text-danger"><X size={12} /></button></span>)}</div>}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <input value={lookName} onChange={(e) => setLookName(e.target.value)} maxLength={40} placeholder={tr("Name for the current colours")} className="rounded-lg bg-surface2 border border-line px-3 py-1.5 text-sm w-64" />
+          <Button variant="ghost" onClick={saveLook} disabled={busy || bad || !lookName.trim()}>{tr("Save current colours as a ready-made look")}</Button>
+          <span className="text-xs text-muted">{tr("It appears here with the built-in looks and can be applied to all companies or to one company.")}</span>
         </div>
       </Card>
 
