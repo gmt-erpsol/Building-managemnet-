@@ -2,7 +2,40 @@
  *  Only colours that differ from the standard are stored. They are applied as CSS variables on top of the standard theme (index.css). */
 export type Mode = "light" | "dark";
 export type Colors = Record<string, string>;
-export type AppearanceConfig = { preset?: string; light?: Colors; dark?: Colors };
+export type StyleCfg = { intensity?: number; weight?: string; font?: string; size?: string };
+export type AppearanceConfig = { preset?: string; light?: Colors; dark?: Colors; style?: StyleCfg };
+
+/** Text and colour strength. Only what differs from these standards is stored. */
+export const STYLE_DEFAULT = { intensity: 100, weight: "normal", font: "standard", size: "normal" };
+export const WEIGHTS: [string, string, number][] = [["normal", "Normal", 400], ["medium", "Medium", 500], ["bold", "Bold", 600]];
+export const SIZES: [string, string, number][] = [["small", "Small", 0.92], ["normal", "Normal", 1], ["large", "Large", 1.12]];
+/** Safe font stacks that every computer already has (nothing is downloaded), each with fall-backs that show Ethiopic letters. */
+const ETH = '"Noto Sans Ethiopic", "Nyala", "Abyssinica SIL"';
+export const FONTS: { key: string; label: string; stack: string; display?: string }[] = [
+  { key: "standard", label: "Standard (clean sans, serif titles)", stack: "" },
+  { key: "clean", label: "Clean sans", stack: `"Segoe UI Variable", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, ${ETH}, sans-serif` },
+  { key: "humanist", label: "Friendly humanist", stack: `"Gill Sans", "Gill Sans MT", Calibri, "Trebuchet MS", ${ETH}, sans-serif` },
+  { key: "rounded", label: "Soft and rounded", stack: `"Trebuchet MS", "Varela Round", Verdana, ${ETH}, sans-serif` },
+  { key: "serif", label: "Classic serif", stack: `Georgia, "Iowan Old Style", "Times New Roman", "Noto Serif Ethiopic", ${ETH}, serif` },
+  { key: "mono", label: "Typewriter (monospace)", stack: `ui-monospace, "Cascadia Mono", Consolas, "Courier New", ${ETH}, monospace` },
+];
+export const styleOf = (s?: StyleCfg) => ({ ...STYLE_DEFAULT, ...(s || {}) });
+/** Only the settings that differ from the standard (what is stored) */
+export const styleDiff = (s?: StyleCfg): StyleCfg => Object.fromEntries(Object.entries(styleOf(s)).filter(([k, v]) => v !== (STYLE_DEFAULT as any)[k]));
+
+/** Colour intensity: 100 = as chosen, less = calmer (greyer), more = bolder (more saturated). Greys stay grey. */
+export function strength(hex: string, pct: number) {
+  if (!isHex(hex) || !pct || pct === 100) return hex;
+  const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (d === 0) return hex;
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360;
+  const sat = Math.max(0, Math.min(1, (d / (1 - Math.abs(2 * l - 1))) * (pct / 100)));
+  const c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return "#" + [R, G, B].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+}
+export const strengthAll = (c: Colors, pct: number): Colors => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, strength(v, pct)]));
 
 export const MODE_THEME: Record<Mode, string> = { light: "white_light", dark: "blue_dark" };   // theme keys are kept so saved user preferences keep working
 
@@ -84,9 +117,23 @@ function rules(mode: Mode, o: Colors) {
   return v.length ? `:root:root[data-theme="${MODE_THEME[mode]}"]{${v.join(";")}}` : "";
 }
 
+function styleRules(st: ReturnType<typeof styleOf>) {
+  const v: string[] = [];
+  const f = FONTS.find((x) => x.key === st.font);
+  if (f?.stack) { v.push(`--font-sans:${f.stack}`, `--font-display:${f.stack}`); }
+  const w = WEIGHTS.find((x) => x[0] === st.weight);
+  if (w && w[2] !== 400) v.push(`--text-weight:${w[2]}`);
+  const z = SIZES.find((x) => x[0] === st.size);
+  if (z && z[2] !== 1) v.push(`--text-base:${(14 * z[2]).toFixed(1)}px`, `--text-sm:${(13 * z[2]).toFixed(1)}px`, `--text-xs:${(11 * z[2]).toFixed(1)}px`);
+  const html = z && z[2] !== 1 ? `html{font-size:${Math.round(z[2] * 100)}%}` : "";
+  return (v.length ? `:root:root{${v.join(";")}}` : "") + (html ? "\n" + html : "");
+}
+
 export function buildCss(cfg: AppearanceConfig | null | undefined) {
   if (!cfg) return "";
-  return [rules("light", cfg.light || {}), rules("dark", cfg.dark || {})].filter(Boolean).join("\n");
+  const st = styleOf(cfg.style);
+  const col = (m: Mode) => (st.intensity !== 100 ? strengthAll(full(m, cfg[m]), st.intensity) : cfg[m] || {});   // a changed intensity needs every colour, not only the changed ones
+  return [rules("light", col("light")), rules("dark", col("dark")), styleRules(st)].filter(Boolean).join("\n");
 }
 
 export function applyAppearance(cfg: AppearanceConfig | null | undefined) {

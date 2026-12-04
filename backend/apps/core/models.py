@@ -110,6 +110,7 @@ class User(AbstractUser):
         self.acting_company = True
 
     acting_company = False
+    impersonator = None            # set for one request when a token carries the real person behind an impersonation
     _real = None
 
     @property
@@ -172,6 +173,9 @@ class AuditLog(models.Model):
 
 
 def record_audit(user, action, obj=None, organization=None, **detail):
+    imp = getattr(user, "impersonator", None)          # work done while someone else is impersonating this user is marked as such
+    if imp is not None and "impersonated_by" not in detail:
+        detail["impersonated_by"] = imp.username
     org = organization or getattr(obj, "organization", None) or getattr(user, "organization", None)
     return AuditLog.objects.create(
         organization=org, user=user if getattr(user, "pk", None) else None, action=action,

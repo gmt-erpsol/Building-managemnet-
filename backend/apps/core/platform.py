@@ -61,6 +61,28 @@ COLOR_KEYS = ("bg", "surface", "text", "muted", "primary", "accent", "side_bg", 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+STYLE_CHOICES = {"weight": {"normal", "medium", "bold"}, "font": {"standard", "clean", "humanist", "rounded", "serif", "mono"}, "size": {"small", "normal", "large"}}
+
+
+def clean_style(st):
+    """Colour strength (50-150 %), text boldness, font and size. Only these keys, only these values."""
+    if not isinstance(st, dict):
+        raise DomainError("'style' must be an object.")
+    out = {}
+    for k, v in st.items():
+        if k == "intensity":
+            if isinstance(v, bool) or not isinstance(v, int) or not 50 <= v <= 150:
+                raise DomainError("Colour strength must be a whole number from 50 to 150.")
+            out[k] = v
+        elif k in STYLE_CHOICES:
+            if v not in STYLE_CHOICES[k]:
+                raise DomainError(f"'{k}' must be one of: {', '.join(sorted(STYLE_CHOICES[k]))}.")
+            out[k] = v
+        else:
+            raise DomainError(f"Unknown style setting '{k}'.")
+    return out
+
+
 def clean_appearance(data):
     if not isinstance(data, dict):
         raise DomainError("Send the colours as an object with 'light' and 'dark'.")
@@ -81,6 +103,8 @@ def clean_appearance(data):
                 raise DomainError(f"'{k}' must be a six-digit colour such as #1a2b3c.")
             cleaned[k] = v.lower()
         out[mode] = cleaned
+    if data.get("style") is not None:
+        out["style"] = clean_style(data["style"])
     name = data.get("preset")
     if name is not None:
         if not isinstance(name, str) or len(name) > 40:
@@ -115,6 +139,8 @@ def _merge(base, over):
     for mode in MODES:
         if mode in over or mode in base:
             out[mode] = {**(base.get(mode) or {}), **(over.get(mode) or {})}
+    if "style" in over or "style" in base:
+        out["style"] = {**(base.get("style") or {}), **(over.get("style") or {})}
     if over.get("preset"):
         out["preset"] = over["preset"]
     return out
@@ -218,12 +244,12 @@ class AppearanceLooks(APIView):
         name = str(request.data.get("name") or "").strip()
         if not name or len(name) > 40:
             raise DomainError("Give the look a name of up to 40 characters.")
-        cfg = clean_appearance({"light": request.data.get("light") or {}, "dark": request.data.get("dark") or {}})
+        cfg = clean_appearance({"light": request.data.get("light") or {}, "dark": request.data.get("dark") or {}, "style": request.data.get("style") or {}})
         note = str(request.data.get("note") or "My look")[:60]
         looks = [l for l in _looks() if l["name"].lower() != name.lower()]
         if len(looks) >= MAX_LOOKS:
             raise DomainError("You can keep up to %d own looks. Remove one first." % MAX_LOOKS)
-        looks.append({"name": name, "note": note, "light": cfg.get("light", {}), "dark": cfg.get("dark", {})})
+        looks.append({"name": name, "note": note, "light": cfg.get("light", {}), "dark": cfg.get("dark", {}), "style": cfg.get("style", {})})
         PlatformSetting.objects.update_or_create(key=LOOKS_KEY, defaults={"value": looks, "updated_by": request.user})
         record_audit(request.user, "appearance.look_saved", None, organization=None, name=name)
         return Response(looks)
@@ -243,6 +269,8 @@ class ChangeOwnPassword(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        if getattr(request.user, "impersonator", None) is not None:
+            raise DomainError("You cannot change a password while impersonating. Return to your own account first.")
         u = User.objects.get(pk=request.user.pk)             # the real row (never the "acting inside a company" copy)
         cur, new = request.data.get("current", ""), request.data.get("new", "")
         if not u.check_password(cur):

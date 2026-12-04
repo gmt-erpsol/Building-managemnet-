@@ -13,7 +13,22 @@ export function setTokens(a: string, r?: string) {
   if (r) { refresh = r; localStorage.setItem("tv_refresh", r); }
 }
 export function clearTokens() {
-  access = refresh = null; localStorage.removeItem("tv_access"); localStorage.removeItem("tv_refresh"); localStorage.removeItem("tv_company");
+  access = refresh = null; localStorage.removeItem("tv_access"); localStorage.removeItem("tv_refresh"); localStorage.removeItem("tv_company"); localStorage.removeItem(BACK);
+}
+
+/** Impersonation: the real person's own tokens are kept aside and put back when they return. */
+const BACK = "tv_imp_back";
+export const isImpersonating = () => !!localStorage.getItem(BACK);
+export function startImpersonation(a: string, r: string) {
+  if (!localStorage.getItem(BACK)) localStorage.setItem(BACK, JSON.stringify({ access, refresh, company: getCompany() }));
+  access = a; refresh = r; localStorage.setItem("tv_access", a); localStorage.setItem("tv_refresh", r); localStorage.removeItem("tv_company");
+}
+export async function stopImpersonation(skipServer = false) {
+  if (!skipServer) try { await api("/impersonate/stop/", { method: "POST" }); } catch { /* the session may already have ended: still go back */ }
+  let b: any = null; try { b = JSON.parse(localStorage.getItem(BACK) || "null"); } catch { /* damaged */ }
+  localStorage.removeItem(BACK);
+  if (b?.access) { access = b.access; refresh = b.refresh; localStorage.setItem("tv_access", b.access); if (b.refresh) localStorage.setItem("tv_refresh", b.refresh); setCompany(b.company || null); }
+  else clearTokens();
 }
 
 export class ApiError extends Error {
@@ -46,6 +61,7 @@ export async function api(path: string, opts: { method?: string; body?: any } = 
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
     });
     if (r.ok) { setTokens((await r.json()).access); res = await raw(path, opts); }
+    else if (isImpersonating()) { await stopImpersonation(true); window.location.href = "/"; }     // the impersonation ended: back to the real person
     else { clearTokens(); window.location.href = "/login"; }
   }
   const text = await res.text();

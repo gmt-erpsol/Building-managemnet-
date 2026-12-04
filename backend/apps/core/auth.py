@@ -4,7 +4,7 @@ import hashlib
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
-from .models import Organization
+from .models import Organization, User
 
 
 def fingerprint(user) -> str:
@@ -21,6 +21,13 @@ class PlatformJWTAuthentication(JWTAuthentication):
         user, token = res
         if token.get("fp") != fingerprint(user):         # password or role changed (or an old token): sign in again
             raise AuthenticationFailed("Your session is no longer valid. Please sign in again.")
+        imp = token.get("imp")
+        if imp:                                           # signed in as someone else: the real person must still be allowed to do so
+            from . import impersonation
+            real = User.objects.filter(pk=imp).first()
+            if not impersonation.still_allowed(real, token.get("ifp")):
+                raise AuthenticationFailed("The impersonation has ended. Please sign in again.")
+            user.impersonator = real
         cid = (request.META.get("HTTP_X_COMPANY") or "").strip()
         if user.is_superuser and cid.isdigit():          # only the platform owner can act inside a company
             org = Organization.objects.filter(pk=int(cid)).first()

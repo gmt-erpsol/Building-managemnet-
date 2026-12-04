@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown } from "lucide-react";
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck } from "lucide-react";
 import { FooterBar, ReadOnlyCtx, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
-import { api, fetchAll, setCompany } from "./api";
+import { api, fetchAll, setCompany, stopImpersonation } from "./api";
 import { useScope } from "./scope";
 import { useApp } from "./auth";
 import { LANGS, tr } from "./i18n";
@@ -275,6 +275,9 @@ export default function Layout() {
       {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{tr(sidebar)}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
+        {user?.impersonator && <div role="alert" className="shrink-0 bg-amber-500 text-black text-sm px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 justify-center z-40">
+          <UserCheck size={15} /><span><b>{tr("You are impersonating {0}", `${`${user.first_name || ""} ${user.last_name || ""}`.trim() || user.username} (${user.username})`)}</b> · {tr("signed in as {0}; everything you do is recorded under both names.", user.impersonator.username)}</span>
+          <button onClick={async () => { await stopImpersonation(); window.location.href = "/"; }} className="rounded-md bg-black/85 text-white px-3 py-0.5 text-xs font-medium hover:bg-black">{tr("Return to my account")}</button></div>}
         <header className="shell-head h-14 sm:h-16 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 md:px-6 relative z-30 pt-[env(safe-area-inset-top)]">
           <button className="md:hidden p-2.5 rounded-xl hover:bg-surface2 shrink-0" onClick={() => setOpen(true)} aria-label={tr("Menu")}><Menu size={20} /></button>
           <nav aria-label={tr("Breadcrumb")} className="flex-1 min-w-0 flex items-center gap-1.5 text-sm text-muted">

@@ -71,7 +71,16 @@ class EmployeeViewSet(_Hr):
         record_audit(self.request.user, "update", obj)
 
     def perform_destroy(self, instance):
-        raise DomainError("Employees are never deleted. Set the status to ‘Left the company’ and enter the end date.")
+        """An employee who was never paid can be deleted (with the leave, attendance and pay components entered for them). Once a payroll
+        includes the person the record stays for the books: set the status to 'Left the company' and enter the end date instead."""
+        from django.db import transaction
+        if instance.payslips.exists():
+            raise DomainError("This employee is in a payroll, so the record must stay for the books. Set the status to ‘Left the company’ and enter the end date instead.")
+        with transaction.atomic():
+            record_audit(self.request.user, "delete", instance, name=instance.full_name, employee_no=instance.employee_no)
+            instance.leaves.all().delete()
+            instance.attendance.all().delete()
+            instance.delete()
 
 
 class PayComponentViewSet(_Hr):

@@ -14,7 +14,7 @@ from . import approvals
 from .exceptions import DomainError
 from .models import (MODULE_KEYS, PERMISSION_LEVELS, PORTAL_ROLES, ApprovalPolicy, ApprovalRequest, AuditLog, CustomRole, ModuleEntitlement,
                      Role, RolePermission, User, record_audit)
-from .settings_store import SETTINGS, all_settings, set_settings
+from .settings_store import OWNER_ONLY, SETTINGS, all_settings, set_settings
 from .users_admin import STAFF_VALUES, IsCompanyAdmin
 
 LEVELS = [v for v, _ in PERMISSION_LEVELS]
@@ -355,9 +355,12 @@ class CompanyLogoView(Admin):
 class SettingsView(Admin):
     def get(self, request):
         vals = all_settings(_org(request))
-        return Response([{"key": k, "group": g, "label": l, "type": t, "default": d, "help": h, "value": vals[k]} for k, (g, l, t, d, h, _p) in SETTINGS.items()])
+        return Response([{"key": k, "group": g, "label": l, "type": t, "default": d, "help": h, "value": vals[k], "owner_only": k in OWNER_ONLY} for k, (g, l, t, d, h, _p) in SETTINGS.items()])
 
     def patch(self, request):
+        locked = OWNER_ONLY & set((request.data.get("values") or {}).keys())
+        if locked and not request.user.is_superuser:
+            raise DomainError("Only the platform owner can change this setting.")
         changed = set_settings(_org(request), request.data.get("values") or {})
         if changed:
             record_audit(request.user, "settings.update", None, organization=_org(request), changes={k: {"from": a, "to": b} for k, (a, b) in changed.items()})

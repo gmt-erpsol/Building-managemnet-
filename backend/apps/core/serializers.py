@@ -20,8 +20,19 @@ class MeSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["id", "username", "email", "first_name", "last_name", "role", "language", "theme",
-                  "organization", "organization_name", "organization_logo", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies", "is_platform_owner", "acting_company", "default_password", "no_read", "finance_read"]
-        read_only_fields = ["id", "username", "role", "organization", "organization_name", "organization_logo", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies", "is_platform_owner", "acting_company", "default_password", "no_read", "finance_read"]
+                  "organization", "organization_name", "organization_logo", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies", "is_platform_owner", "acting_company", "default_password", "no_read", "finance_read", "impersonator", "can_impersonate"]
+        read_only_fields = ["id", "username", "role", "organization", "organization_name", "organization_logo", "organization_is_demo", "modules", "settings", "access", "custom_role_name", "can_manage_companies", "is_platform_owner", "acting_company", "default_password", "no_read", "finance_read", "impersonator", "can_impersonate"]
+
+    impersonator = serializers.SerializerMethodField()
+    can_impersonate = serializers.SerializerMethodField()
+
+    def get_impersonator(self, user):
+        real = getattr(user, "impersonator", None)
+        return {"id": real.pk, "username": real.username, "name": f"{real.first_name} {real.last_name}".strip()} if real else None
+
+    def get_can_impersonate(self, user):
+        from .impersonation import may_use
+        return may_use(user)
 
     def get_default_password(self, user):
         """True while the platform owner still uses the installation password: the application keeps warning until it is changed."""

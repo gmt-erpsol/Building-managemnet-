@@ -2,18 +2,19 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Check, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../auth";
-import { COLOR_FIELDS, Colors, DEFAULTS, Mode, PRESETS, contrast, diff, full, isHex, onColor } from "../appearance";
+import { COLOR_FIELDS, Colors, DEFAULTS, FONTS, Mode, PRESETS, SIZES, STYLE_DEFAULT, StyleCfg, WEIGHTS, contrast, diff, full, isHex, onColor, strengthAll, styleDiff, styleOf } from "../appearance";
 import { Badge, Button, Card, act, toast } from "../ui";
 import { tr } from "../i18n";
 
 /** A miniature of the application drawn with the colours being edited, so both themes can be judged side by side before saving. */
-function MiniApp({ c }: { c: Colors }) {
+function MiniApp({ c, style }: { c: Colors; style?: ReturnType<typeof styleOf> }) {
+  const fam = FONTS.find((f) => f.key === style?.font)?.stack || undefined, wt = WEIGHTS.find((w) => w[0] === style?.weight)?.[2];
   const head = c.head_bg || c.bg, foot = c.foot_bg || c.bg;
   const line = `color-mix(in srgb, ${c.text} 14%, transparent)`;
   const card: CSSProperties = { background: c.surface, border: `1px solid ${line}`, borderRadius: 8, padding: 7 };
   const nav = ["Dashboard", "Portfolio", "Leasing", "Hotel", "Accounting"];
   return (
-    <div aria-hidden style={{ background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9 }}>
+    <div aria-hidden style={{ background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9, fontFamily: fam, fontWeight: wt }}>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ width: 96, padding: 8, color: c.side_text, background: `linear-gradient(180deg, ${c.side_bg}, color-mix(in srgb, ${c.side_bg} 84%, #000))`, borderRight: `1px solid color-mix(in srgb, ${c.side_text} 14%, transparent)` }}>
           <div style={{ fontWeight: 700, letterSpacing: 1.2, marginBottom: 9, fontSize: 8.5 }}>{tr("TRIPLE VOX")}</div>
@@ -76,6 +77,7 @@ export function AppearanceEditor() {
   const [draft, setDraft] = useState<Record<Mode, Colors>>({ light: full("light"), dark: full("dark") });
   const [preset, setPreset] = useState<string>("Platinum & Deep Teal");
   const [busy, setBusy] = useState(false);
+  const [style, setStyle] = useState(styleOf());                          // colour intensity, text weight, font and size
   const [mine, setMine] = useState<{ name: string; note: string; light: Colors; dark: Colors }[]>([]);   // looks the owner saved
   const [lookName, setLookName] = useState("");
   const loadLooks = () => api("/platform/appearance/looks/").then(setMine).catch(() => {});
@@ -92,23 +94,26 @@ export function AppearanceEditor() {
   const own = isCompany ? data?.company_config : common;                   // what is stored for this scope
   const shown = (m: Mode): Colors => full(m, isCompany ? { ...(common?.[m] || {}), ...(own?.[m] || {}) } : own?.[m]);
   const start = () => ({ light: shown("light"), dark: shown("dark") });
+  const shownStyle = () => styleOf({ ...(isCompany ? common?.style || {} : {}), ...(own?.style || {}) });
+  // what gets stored: only what differs from the standard (all companies) or from the common look (one company)
+  const styleStore = (st: typeof style): StyleCfg => (isCompany ? Object.fromEntries(Object.entries(st).filter(([k, v]) => v !== (styleOf(common?.style) as any)[k])) : styleDiff(st));
   const label = isCompany ? (companies.find((c) => String(c.id) === scope)?.name || "this company") : "all companies";
-  useEffect(() => { if (data) { setDraft(start()); setPreset(own?.preset || (own ? "Custom" : common?.preset || "Platinum & Deep Teal")); } }, [data]);  // eslint-disable-line
+  useEffect(() => { if (data) { setDraft(start()); setStyle(shownStyle()); setPreset(own?.preset || (own ? "Custom" : common?.preset || "Platinum & Deep Teal")); } }, [data]);  // eslint-disable-line
   // what gets stored: for a company only the colours that differ from the common look; for all companies what differs from the standard
   const store = (m: Mode, c: Colors): Colors => (isCompany ? Object.fromEntries(Object.entries(c).filter(([k, v]) => isHex(v) && v.toLowerCase() !== (baseOf(m)[k] || "").toLowerCase())) : diff(m, c));
-  const saved = useMemo(() => JSON.stringify({ l: store("light", shown("light")), d: store("dark", shown("dark")) }), [data, scope]);  // eslint-disable-line
-  const now = JSON.stringify({ l: store("light", draft.light), d: store("dark", draft.dark) });
+  const saved = useMemo(() => JSON.stringify({ l: store("light", shown("light")), d: store("dark", shown("dark")), s: styleStore(shownStyle()) }), [data, scope]);  // eslint-disable-line
+  const now = JSON.stringify({ l: store("light", draft.light), d: store("dark", draft.dark), s: styleStore(style) });
   const dirty = saved !== now;
   const bad = (["light", "dark"] as Mode[]).some((m) => Object.entries(draft[m]).some(([k, v]) => v !== "" && !isHex(v)));
   const edit = (m: Mode, k: string, v: string) => { setDraft((d) => ({ ...d, [m]: { ...d[m], [k]: v } })); setPreset("Custom"); };
-  const pick = (p: (typeof PRESETS)[number]) => { setDraft({ light: full("light", p.light), dark: full("dark", p.dark) }); setPreset(p.name); };
+  const pick = (p: any) => { setDraft({ light: full("light", p.light), dark: full("dark", p.dark) }); if (p.style) setStyle(styleOf(p.style)); setPreset(p.name); };
   const saveLook = async () => {
     const name = lookName.trim();
     if (!name) { toast(tr("Type a name for the look first."), "error"); return; }
     if (PRESETS.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast(tr("A built-in look already has this name. Choose another name."), "error"); return; }
     if (mine.some((l) => l.name.toLowerCase() === name.toLowerCase()) && !window.confirm(tr("Replace your saved look “{0}” with the current colours?", name))) return;
     setBusy(true);
-    await act(async () => { await api("/platform/appearance/looks/", { method: "POST", body: { name, light: draft.light, dark: draft.dark } }); await loadLooks(); setPreset(name); setLookName(""); toast(tr("Saved “{0}” among the ready-made looks.", name), "success"); });
+    await act(async () => { await api("/platform/appearance/looks/", { method: "POST", body: { name, light: draft.light, dark: draft.dark, style: styleDiff(style) } }); await loadLooks(); setPreset(name); setLookName(""); toast(tr("Saved “{0}” among the ready-made looks.", name), "success"); });
     setBusy(false);
   };
   const removeLook = async (name: string) => {
@@ -119,7 +124,7 @@ export function AppearanceEditor() {
   const save = async () => {
     setBusy(true);
     await act(async () => {
-      await api("/platform/appearance/save/", { method: "PUT", body: { company: isCompany ? Number(scope) : null, preset, light: store("light", draft.light), dark: store("dark", draft.dark) } });
+      await api("/platform/appearance/save/", { method: "PUT", body: { company: isCompany ? Number(scope) : null, preset, light: store("light", draft.light), dark: store("dark", draft.dark), style: styleStore(style) } });
       await refresh(); toast(tr("Appearance saved for {0}.", label), "success");
     });
     setBusy(false);
@@ -131,12 +136,12 @@ export function AppearanceEditor() {
     setBusy(false);
   };
   const download = () => {
-    const blob = new Blob([JSON.stringify({ preset, light: store("light", draft.light), dark: store("dark", draft.dark) }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ preset, light: store("light", draft.light), dark: store("dark", draft.dark), style: styleStore(style) }, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = isCompany ? `appearance-company-${scope}.json` : "appearance-all-companies.json"; a.click(); URL.revokeObjectURL(a.href);
   };
   const upload = (f?: File | null) => {
     if (!f) return;
-    f.text().then((t) => { try { const j = JSON.parse(t); setDraft({ light: full("light", { ...(isCompany ? common?.light : {}), ...(j.light || {}) }), dark: full("dark", { ...(isCompany ? common?.dark : {}), ...(j.dark || {}) }) }); setPreset(j.preset || "Custom"); toast(tr("File loaded. Check the preview, then save."), "success"); } catch { toast(tr("This file is not a valid appearance file."), "error"); } });
+    f.text().then((t) => { try { const j = JSON.parse(t); setDraft({ light: full("light", { ...(isCompany ? common?.light : {}), ...(j.light || {}) }), dark: full("dark", { ...(isCompany ? common?.dark : {}), ...(j.dark || {}) }) }); setStyle(styleOf({ ...(isCompany ? common?.style || {} : {}), ...(j.style || {}) })); setPreset(j.preset || "Custom"); toast(tr("File loaded. Check the preview, then save."), "success"); } catch { toast(tr("This file is not a valid appearance file."), "error"); } });
   };
   return (
     <div className="space-y-4">
@@ -175,13 +180,34 @@ export function AppearanceEditor() {
         </div>
       </Card>
 
+
+      <Card className="p-4">
+        <div className="text-sm font-semibold mb-1">{tr("Colour strength and text style")}</div>
+        <div className="text-xs text-muted mb-3">{tr("Applies to every theme. Colour strength makes all colours calmer (below 100%) or bolder (above 100%) without changing the colours you picked.")}</div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <label className="block text-sm"><span className="text-muted">{tr("Colour strength")}: <b className="text-fg">{style.intensity}%</b></span>
+            <input type="range" min={50} max={150} step={5} value={style.intensity} onChange={(e) => setStyle({ ...style, intensity: Number(e.target.value) })} className="w-full mt-2" aria-label={tr("Colour strength")} />
+            <div className="flex justify-between text-[11px] text-muted"><span>{tr("Calm")}</span><span>{tr("Standard")}</span><span>{tr("Bold")}</span></div></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Text boldness")}</span>
+            <select value={style.weight} onChange={(e) => setStyle({ ...style, weight: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{WEIGHTS.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Text style (font)")}</span>
+            <select value={style.font} onChange={(e) => setStyle({ ...style, font: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{FONTS.map((f) => <option key={f.key} value={f.key}>{tr(f.label)}</option>)}</select></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Text size")}</span>
+            <select value={style.size} onChange={(e) => setStyle({ ...style, size: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{SIZES.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select></label>
+        </div>
+        <div className="mt-3 rounded-xl border border-line p-3" style={{ fontFamily: FONTS.find((f) => f.key === style.font)?.stack || undefined, fontWeight: WEIGHTS.find((w) => w[0] === style.weight)?.[2], fontSize: 14 * (SIZES.find((z) => z[0] === style.size)?.[2] || 1) }}>
+          <div className="font-semibold">{tr("Sample text")}: Triple Vox — ሰላም · Nagaan · Selam · Nabad</div>
+          <div className="text-muted">{tr("Rent invoices, statements and payroll are shown with this text style.")}</div></div>
+        <div className="mt-2"><Button variant="ghost" small onClick={() => setStyle(styleOf(STYLE_DEFAULT))} disabled={JSON.stringify(styleDiff(style)) === "{}"}>{tr("Back to standard text and colour strength")}</Button></div>
+      </Card>
+
       <div className="grid gap-4 xl:grid-cols-2">
         {(["light", "dark"] as Mode[]).map((m) => (
           <Card key={m} className="p-4">
             <div className="flex items-center justify-between mb-3"><div className="flex items-center gap-2 font-semibold">{m === "light" ? <Sun size={16} /> : <Moon size={16} />}{m === "light" ? tr("Light theme") : tr("Dark theme")}</div>
               <Badge tone="gray">{tr("{0} changed", tr(Object.keys(store(m, draft[m])).length))}</Badge></div>
-            <MiniApp c={draft[m]} />
-            <Checks c={draft[m]} />
+            <MiniApp c={strengthAll(draft[m], style.intensity)} style={style} />
+            <Checks c={strengthAll(draft[m], style.intensity)} />
             <div className="mt-3 grid gap-x-6 md:grid-cols-2">
               {COLOR_FIELDS.map((g) => (
                 <div key={g.group} className="mb-2"><div className="section-title mb-1">{tr(g.group)}</div>
@@ -192,7 +218,7 @@ export function AppearanceEditor() {
 
       <div className="sticky bottom-0 -mx-1 px-1 py-3 flex flex-wrap items-center gap-2 bg-[color-mix(in_srgb,var(--c-bg)_92%,transparent)] backdrop-blur">
         <Button onClick={save} disabled={busy || !dirty || bad}>{tr("Save for {0}", isCompany ? label : tr("all companies"))}</Button>
-        <Button variant="ghost" onClick={() => { setDraft(start()); setPreset(own?.preset || "Custom"); }} disabled={!dirty}>{tr("Discard changes")}</Button>
+        <Button variant="ghost" onClick={() => { setDraft(start()); setStyle(shownStyle()); setPreset(own?.preset || "Custom"); }} disabled={!dirty}>{tr("Discard changes")}</Button>
         <Button variant="danger" onClick={reset} disabled={busy || !own}>{isCompany ? tr("Remove this company's own look") : tr("Restore standard colours")}</Button>
         <span className="text-xs text-muted">{bad ? tr("A colour code is not valid (use six digits such as #1a2b3c).") : dirty ? tr("You have unsaved changes.") : own ? tr("Saved look: {0}", own.preset || "Custom") : isCompany ? tr("This company follows the common look.") : tr("Standard colours are in use.")}</span>
       </div>

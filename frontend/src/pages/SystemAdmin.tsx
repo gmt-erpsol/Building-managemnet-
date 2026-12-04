@@ -147,6 +147,7 @@ export function ApprovalsList() {
 
 /* ------------------------------------------------------------------ settings */
 function Settings() {
+  const { user } = useApp();
   const s = useLoad(() => api("/sysadmin/settings/"), []);
   const [vals, setVals] = useState<Record<string, any>>({});
   useEffect(() => { if (s.data) setVals(Object.fromEntries(s.data.map((x: any) => [x.key, x.value]))); }, [s.data]);
@@ -159,7 +160,7 @@ function Settings() {
     {groups.map((g) => <Card key={g} className="p-4"><h3 className="font-semibold mb-3">{tr(g)}</h3>
       <div className="grid gap-4 md:grid-cols-2">{items.filter((x) => x.group === g).map((x) => (
         <div key={x.key} className="text-sm">
-          {x.type === "bool" ? <label className="flex items-center gap-2 pt-1"><input type="checkbox" checked={!!vals[x.key]} onChange={(e) => setVals({ ...vals, [x.key]: e.target.checked })} />{tr(x.label)}</label>
+          {x.type === "bool" ? <label className="flex items-center gap-2 pt-1"><input type="checkbox" checked={!!vals[x.key]} disabled={x.owner_only && !user?.is_platform_owner} onChange={(e) => setVals({ ...vals, [x.key]: e.target.checked })} />{tr(x.label)}{x.owner_only && <Badge tone="amber">{tr("Platform owner only")}</Badge>}</label>
             : x.type.startsWith("choice:") ? <Select label={tr(x.label)} value={vals[x.key] ?? ""} onChange={(e: any) => setVals({ ...vals, [x.key]: e.target.value })}>{x.type.split(":")[1].split("|").map((o: string) => <option key={o} value={o}>{pretty(o)}</option>)}</Select>
             : x.type === "color" ? <label className="block"><span className="text-muted">{tr(x.label)}</span><div className="flex gap-2 mt-1"><input type="color" value={vals[x.key] || "#0f9d58"} onChange={(e) => setVals({ ...vals, [x.key]: e.target.value })} className="h-9 w-12 rounded border border-line bg-transparent" />
               <input value={vals[x.key] ?? ""} onChange={(e) => setVals({ ...vals, [x.key]: e.target.value })} placeholder="#0f9d58" className="flex-1 rounded-lg bg-surface2 border border-line px-3 py-2 text-sm" /></div></label>

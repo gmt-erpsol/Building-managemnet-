@@ -124,3 +124,82 @@ def test_owner_saves_current_colours_as_a_ready_made_look(owner, org, api):
     assert api.post("/api/v1/platform/appearance/looks/", {"name": "Mine", "light": {}}, format="json").status_code == 400   # a company user cannot
     assert len(c.get("/api/v1/platform/appearance/looks/").data) == 1
     assert c.delete("/api/v1/platform/appearance/looks/?name=mall GREEN").data == []
+
+
+# ---------------- impersonation ----------------
+PW = "x-strong-pass-123"
+
+
+def as_token(access):
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+    return c
+
+
+def test_owner_impersonates_a_staff_user_and_returns(owner, org):
+    from apps.core.models import AuditLog
+    staff = make_user(org, Role.AUDITOR, "aud.imp")
+    boss = token_client("Administrator", "admin")
+    r = boss.post(f"/api/v1/users/{staff.id}/impersonate/")
+    assert r.status_code == 200, r.data
+    me_client = as_token(r.data["access"])
+    me = me_client.get("/api/v1/me/").data
+    assert me["username"] == "aud.imp" and me["impersonator"]["username"] == "Administrator" and me["can_impersonate"] is False
+    assert me_client.post(f"/api/v1/users/{staff.id}/impersonate/").status_code in (400, 403)                    # nobody can start from inside
+    assert me_client.post("/api/v1/me/change-password/", {"current": PW, "new": "other"}, format="json").status_code == 400
+    me_client.patch("/api/v1/me/", {"language": "am"}, format="json")
+    staff.refresh_from_db()
+    assert staff.language != "am" and staff.check_password(PW)                                                   # nothing of the real login changed
+    assert me_client.post("/api/v1/impersonate/stop/").status_code == 200
+    assert set(AuditLog.objects.filter(action__startswith="impersonate.").values_list("action", flat=True)) == {"impersonate.start", "impersonate.stop"}
+    assert boss.get("/api/v1/me/").data["impersonator"] is None                                                  # the owner's own session is untouched
+
+
+def test_impersonation_cannot_target_owner_self_or_switched_off_logins(owner, org):
+    off = make_user(org, Role.AUDITOR, "off.imp"); off.is_active = False; off.save()
+    boss = token_client("Administrator", "admin")
+    assert boss.post(f"/api/v1/users/{off.id}/impersonate/").status_code == 400
+
+
+def test_company_admin_needs_the_owner_to_switch_it_on_and_stays_in_bounds(owner, org):
+    adm = make_user(org, Role.COMPANY_ADMIN, "adm.imp"); staff = make_user(org, Role.AUDITOR, "st.imp"); other_adm = make_user(org, Role.COMPANY_ADMIN, "adm2.imp")
+    foreign = make_user(Organization.objects.create(name="Other Co", slug="otherco"), Role.AUDITOR, "foreign.imp")
+    ca = token_client("adm.imp", PW)
+    assert ca.get("/api/v1/me/").data["can_impersonate"] is False
+    assert ca.post(f"/api/v1/users/{staff.id}/impersonate/").status_code == 400                                  # off by default
+    assert ca.patch("/api/v1/sysadmin/settings/", {"values": {"security.company_admin_impersonation": True}}, format="json").status_code in (400, 403)   # only the owner grants it
+    boss = token_client("Administrator", "admin", company=org.id)
+    assert boss.patch("/api/v1/sysadmin/settings/", {"values": {"security.company_admin_impersonation": True}}, format="json").status_code == 200
+    assert ca.get("/api/v1/me/").data["can_impersonate"] is True
+    r = ca.post(f"/api/v1/users/{staff.id}/impersonate/")
+    assert r.status_code == 200 and as_token(r.data["access"]).get("/api/v1/me/").data["impersonator"]["username"] == "adm.imp"
+    assert ca.post(f"/api/v1/users/{other_adm.id}/impersonate/").status_code == 400                              # not another administrator
+    assert ca.post(f"/api/v1/users/{foreign.id}/impersonate/").status_code == 404                                # not another company
+    assert boss.patch("/api/v1/sysadmin/settings/", {"values": {"security.company_admin_impersonation": False}}, format="json").status_code == 200
+    assert as_token(r.data["access"]).get("/api/v1/me/").status_code == 401                                      # revoked: running sessions end at once
+
+
+def test_impersonation_ends_when_the_real_person_changes_password(owner, org):
+    staff = make_user(org, Role.AUDITOR, "pw.imp")
+    boss = token_client("Administrator", "admin")
+    tok = boss.post(f"/api/v1/users/{staff.id}/impersonate/").data["access"]
+    assert as_token(tok).get("/api/v1/me/").status_code == 200
+    assert boss.post("/api/v1/me/change-password/", {"current": "admin", "new": "brand-new"}, format="json").status_code == 200
+    assert as_token(tok).get("/api/v1/me/").status_code == 401
+
+
+# ---------------- colour strength and text style ----------------
+def test_appearance_style_is_validated_stored_and_inherited_by_companies(owner, org):
+    boss = token_client("Administrator", "admin")
+    ok = {"preset": "Custom", "light": {}, "dark": {}, "style": {"intensity": 130, "weight": "bold", "font": "serif", "size": "large"}}
+    assert boss.put("/api/v1/platform/appearance/save/", ok, format="json").status_code == 200
+    assert boss.get("/api/v1/platform/appearance/").data["config"]["style"] == ok["style"]
+    for bad in ({"intensity": 10}, {"intensity": "high"}, {"font": "comic"}, {"weight": "black"}, {"size": "huge"}, {"colour": 1}):
+        assert boss.put("/api/v1/platform/appearance/save/", {"style": bad}, format="json").status_code == 400, bad
+    # a company that only changes the font keeps the common strength, weight and size
+    assert boss.put("/api/v1/platform/appearance/save/", {"company": org.id, "light": {}, "dark": {}, "style": {"font": "mono"}}, format="json").status_code == 200
+    mine = boss.get(f"/api/v1/platform/appearance/?company={org.id}").data["config"]["style"]
+    assert mine == {"intensity": 130, "weight": "bold", "font": "mono", "size": "large"}
+    # a saved own look keeps the style too
+    r = boss.post("/api/v1/platform/appearance/looks/", {"name": "Bold serif", "light": {"primary": "#116644"}, "style": {"font": "serif", "weight": "bold"}}, format="json")
+    assert r.status_code == 200 and r.data[0]["style"] == {"font": "serif", "weight": "bold"}

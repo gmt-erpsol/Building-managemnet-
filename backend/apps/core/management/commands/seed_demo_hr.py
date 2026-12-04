@@ -53,21 +53,22 @@ class Command(BaseCommand):
             self.fill(org, o.get("actor"))
 
     def fill(self, org, actor=None):
-        if Employee.objects.filter(organization=org).exists():
-            self.stdout.write(f"{org.name}: already has HR records, nothing to do.")
+        # the demo people carry a recognisable pension number; employees somebody saved themselves do not stop the demo data
+        if Employee.objects.filter(organization=org, pension_no__startswith="PN-70", national_id__startswith="ID100").exists():
+            self.stdout.write(f"{org.name}: already has the demo HR records, nothing to do.")
             return
         un = (lambda n: n) if org.slug == "demo" else (lambda n: f"{n}.{org.slug}")
         today = date.today()
         admin = actor or User.objects.filter(organization=org, role=Role.COMPANY_ADMIN).order_by("id").first()
         if not User.objects.filter(username=un("hr")).exists():
             User.objects.create_user(un("hr"), password=PW, organization=org, role=Role.HR_MANAGER)
-        deps = [Department.objects.create(organization=org, name=n) for n in DEPTS]
-        comps = [PayComponent.objects.create(organization=org, name=n, kind=k, calc=c, taxable=t, pension_applies=p, default_amount=Decimal(d))
+        deps = [Department.objects.get_or_create(organization=org, name=n)[0] for n in DEPTS]
+        comps = [PayComponent.objects.get_or_create(organization=org, name=n, defaults=dict(kind=k, calc=c, taxable=t, pension_applies=p, default_amount=Decimal(d)))[0]
                  for n, k, c, t, p, d in COMPONENTS]
         emps = []
         for i, (name, g, job, d, kind, basic, tax_all, free_all, yrs) in enumerate(PEOPLE, 1):
             hire = date(today.year - yrs, 1 + (i * 3) % 12, 1)
-            e = Employee.objects.create(organization=org, employee_no=f"EMP-{i:04d}", full_name=name, gender=g, job_title=job, department=deps[d], employment_type=kind,
+            e = Employee.objects.create(organization=org, employee_no=hr.next_employee_no(org), full_name=name, gender=g, job_title=job, department=deps[d], employment_type=kind,
                                         hire_date=hire, basic_salary=Decimal(basic), allowance_taxable=Decimal(tax_all), allowance_nontaxable=Decimal(free_all),
                                         phone=f"09115{i:05d}", email=f"{name.split()[0].lower()}@example.com", national_id=f"ID{100200 + i}", tin=f"00{400100 + i}",
                                         pension_no=f"PN-{7000 + i}", bank_name="Commercial Bank of Ethiopia", bank_account=f"1000{200000 + i * 13}",

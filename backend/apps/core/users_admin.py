@@ -174,6 +174,11 @@ class UserAdminViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         set_user_password(self.get_object(), request.user, request.data.get("password", ""))
         return Response({"ok": True})
 
+    @action(detail=True, methods=["post"])
+    def impersonate(self, request, pk=None):
+        from . import impersonation
+        return Response(impersonation.start(request.user, self.get_object()))
+
     @action(detail=False, methods=["get"])
     def roles(self, request):
         return Response([{"value": v, "label": l} for v, l in STAFF_ROLES])

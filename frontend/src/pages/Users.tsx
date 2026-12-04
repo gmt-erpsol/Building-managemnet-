@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { KeyRound, Plus } from "lucide-react";
-import { api, fetchAll } from "../api";
+import { KeyRound, Plus, UserCheck } from "lucide-react";
+import { api, fetchAll, startImpersonation } from "../api";
 import { useApp } from "../auth";
 import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Select, Table, Td, act, pretty, useLoad } from "../ui";
 import { tr } from "../i18n";
@@ -17,6 +17,10 @@ export default function Users({ embedded }: { embedded?: boolean }) {
   const R: [string, string][] = roles.data?.map((r: any) => [r.value, r.label]) || [];
   const C: [string, string][] = custom.data?.filter((r: any) => r.is_active).map((r: any) => [String(r.id), r.name]) || [];
   const langs: [string, string][] = [["en", "English"], ["am", "አማርኛ"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]];
+  const impersonate = (u: any) => {
+    if (!window.confirm(tr("Impersonate {0}? You will see and do everything as this person, and the audit trail records both of you. A bar at the top lets you return to your own account.", u.username))) return;
+    act(async () => { const d = await api(`/users/${u.id}/impersonate/`, { method: "POST" }); startImpersonation(d.access, d.refresh); window.location.href = "/"; });
+  };
   if (user?.role !== "company_admin" && !platform) return <ErrorBox msg="Only the company administrator can manage users." />;
   return (
     <div>
@@ -32,6 +36,7 @@ export default function Users({ embedded }: { embedded?: boolean }) {
           <Td><Badge tone={u.is_active ? "green" : "gray"}>{u.is_active ? tr("Active") : tr("Disabled")}</Badge></Td>
           <Td><div className="flex gap-1.5 justify-end whitespace-nowrap"><Button small variant="ghost" onClick={() => setForm(u)}>{tr("Edit")}</Button>
             <Button small variant="ghost" onClick={() => setPw(u)}><KeyRound size={13} />{tr("Password")}</Button>
+            {user?.can_impersonate && u.id !== user.id && u.is_active && (platform || u.role !== "company_admin") && <Button small variant="ghost" title={tr("See the application exactly as this person sees it")} onClick={() => impersonate(u)}><UserCheck size={13} />{tr("Impersonate")}</Button>}
             {u.id !== user.id && <Button small variant={u.is_active ? "danger" : "ghost"} onClick={() => act(() => api(`/users/${u.id}/`, { method: "PATCH", body: { is_active: !u.is_active } }), list.reload)}>{u.is_active ? tr("Disable") : tr("Enable")}</Button>}</div></Td></tr>)}</Table></Card>
       {form && <FormModal title={form.id ? tr("Edit {0}", form.username) : tr("New user")} wide onClose={() => setForm(null)} initial={{ ...form, custom_role: form.custom_role ? String(form.custom_role) : "" }} fields={[
         ...(form.id || !platform ? [] : [{ k: "company", label: tr("Company"), type: "select" as const, required: true, options: (companies.data || []).filter((c: any) => c.is_active).map((c: any) => [String(c.id), c.name] as [string, string]), def: String(user?.organization || ""), hint: tr("The user will belong to this company and see only its data.") }]),

@@ -16,10 +16,15 @@ SETTINGS = {
     "ui.sidebar_default": ("Look and feel", "Menu groups when someone opens the app", "choice:collapsed|expanded", "collapsed", "Collapsed = only the group names are shown until someone opens one.", True),
     "security.idle_timeout_minutes": ("Security", "Sign out after minutes of no activity", "int:0:1440", 0, "0 = never sign out automatically.", True),
     "security.open_read_access": ("Security", "Let every staff role read everything", "bool", False, "Off (recommended): each role reads only the modules meant for it, and journals, statements and supplier bills only finance, management and audit. On: every staff login can read all data, as in the earliest versions.", False),
+    "security.company_admin_impersonation": ("Security", "Let this company's administrators impersonate their staff", "bool", False, "Only the platform owner can change this. On: a company administrator gets an Impersonate button on staff users (not on other administrators) to see the application exactly as that person sees it, for testing roles and permissions. Everything done is recorded under both names. The platform owner can always impersonate.", False),
     "hr.pension_employee_percent": ("Payroll", "Employee pension contribution (% of basic salary)", "int:0:30", 7, "Deducted from the employee's pay. Check the current law with your accountant.", False),
     "hr.pension_employer_percent": ("Payroll", "Employer pension contribution (% of basic salary)", "int:0:30", 11, "Paid by the company on top of the salary.", False),
     "hr.pension_reduces_taxable": ("Payroll", "Employee pension reduces taxable income", "bool", False, "Switch on only if your tax adviser confirms it applies.", False),
 }
+
+
+# settings only the platform owner may change (a company administrator sees them but cannot switch them)
+OWNER_ONLY = {"security.company_admin_impersonation"}
 
 
 def _coerce(key, raw):

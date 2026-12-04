@@ -277,3 +277,35 @@ def test_new_demo_company_has_no_demopass_login(db):
     assert not User.objects.filter(username="admin").exists()
     ghost = User.objects.get(username="demo-admin")
     assert not ghost.is_active and not ghost.has_usable_password()
+
+
+# ---------------- deleting employees, and demo data next to employees somebody saved ----------------
+def test_unpaid_employee_can_be_deleted_but_a_paid_one_must_stay(org, api):
+    from apps.hr.models import Employee
+    a, b = mk_emp(api, full_name="Never Paid"), mk_emp(api, full_name="Paid Once")
+    from datetime import date as _d
+    from apps.hr import services as hrs
+    from apps.hr.models import Employee as _E
+    hrs.request_leave(org, _E.objects.get(pk=a["id"]), "annual", _d(2026, 3, 2), _d(2026, 3, 3), 2, "x", None)    # leave on file does not stop the deletion
+    assert api.delete(f"/api/v1/hr/employees/{a['id']}/").status_code == 204
+    assert not Employee.objects.filter(pk=a["id"]).exists()
+    pid = api.post("/api/v1/hr/payroll/", {"year": 2026, "month": 3}, format="json").data["id"]
+    r = api.delete(f"/api/v1/hr/employees/{b['id']}/")
+    assert r.status_code == 400 and "payroll" in str(r.data).lower() and Employee.objects.filter(pk=b["id"]).exists()
+    assert pid
+
+
+def test_demo_hr_data_is_added_even_when_the_company_already_has_its_own_employees(db):
+    from django.core.management import call_command
+    from apps.core.models import Organization
+    from apps.hr.models import Department, Employee
+    org = Organization.objects.create(name="Mine", slug="mine", is_demo=True)
+    Employee.objects.create(organization=org, employee_no="EMP-0001", full_name="Saved By Hand", hire_date="2025-01-01", basic_salary=5000)
+    Department.objects.create(organization=org, name="Security")
+    call_command("seed_demo_hr")
+    assert Employee.objects.filter(organization=org, pension_no__startswith="PN-70").count() >= 10
+    assert Employee.objects.filter(organization=org, full_name="Saved By Hand").count() == 1
+    assert Department.objects.filter(organization=org, name="Security").count() == 1
+    n = Employee.objects.filter(organization=org).count()
+    call_command("seed_demo_hr")
+    assert Employee.objects.filter(organization=org).count() == n

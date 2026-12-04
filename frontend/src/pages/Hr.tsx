@@ -50,7 +50,7 @@ function People() {
       {rows.map((e: any) => <tr key={e.id} className="hover:bg-surface2/60"><Td className="num">{tr(e.employee_no)}</Td><Td className="font-medium">{tr(e.full_name)}</Td><Td>{e.job_title || "—"}</Td><Td>{e.department_name || "—"}</Td>
         <Td>{tr(TYPES.find((x) => x[0] === e.employment_type)?.[1])}</Td><Td className="num">{money(e.basic_salary)}</Td><Td className="num">{money(e.pension_preview?.employee)}</Td><Td className="num">{money(e.pension_preview?.employer)}</Td><Td className="num">{tr(e.leave?.remaining)}</Td>
         <Td><Badge tone={TONE[e.status]}>{tr(STATUSES.find((x) => x[0] === e.status)?.[1])}</Badge></Td>
-        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(e)}>{tr("Open")}</Button><DocsBtn target="hr.Employee" id={e.id} /></div></Td></tr>)}</Table></Card>
+        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(e)}>{tr("Open")}</Button><DocsBtn target="hr.Employee" id={e.id} /><DeleteBtn path={`/hr/employees/${e.id}/`} what={e.full_name} onDone={list.reload} /></div></Td></tr>)}</Table></Card>
     {form && <FormModal title={form.id ? `${form.employee_no} · ${form.full_name}` : tr("New employee")} wide docs="hr.Employee" onClose={() => setForm(null)}
       initial={{ ...form, department: form.department ? String(form.department) : "", ...Object.fromEntries((form.component_values || []).map((c: any) => [`comp_${c.component}`, String(c.amount)])) }} fields={[
         { k: "full_name", label: tr("Full name"), required: true }, { k: "gender", label: tr("Gender"), type: "select", options: [["M", "Male"], ["F", "Female"]] },
