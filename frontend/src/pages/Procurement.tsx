@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, ExportButtons, act, pretty, today, addDays, useLoad, Input, Select, fmtDate, useQuickNew, DeleteBtn } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, ExportButtons, act, pretty, today, addDays, useLoad, Input, Select, fmtDate, useQuickNew, DeleteBtn, useBanks, bankField } from "../ui";
 import { DocOpen, Sub } from "../DocOpen";
 import { tr } from "../i18n";
 
 /** Pay a supplier bill. The withholding amount is suggested from the company's own WHT rates (Accounting Rules -> Tax rates); the user can still change it. */
 function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => void; onDone: () => void }) {
+  const banks = useBanks();
   const rates = useLoad(() => fetchAll("/accounting/tax-rates/"), []);
   const whtRates = (rates.data || []).filter((r: any) => r.is_withholding);
   const [v, setV] = useState<any>({ amount: bill.balance, date: today(), method: "bank_transfer", reference: "", code: "", withholding: "0" });
@@ -36,7 +37,7 @@ function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => voi
   }, [v.code, v.amount, v.date, edited, whtRates.length]);   // eslint-disable-line
   const submit = async (e: any) => {
     e.preventDefault(); setErr(""); setBusy(true);
-    try { await api(`/procurement/bills/${bill.id}/pay/`, { method: "POST", body: { amount: v.amount, date: v.date, ...(locked ? {} : { withholding: v.withholding || 0 }), method: v.method, reference: v.reference } }); onDone(); onClose(); }
+    try { await api(`/procurement/bills/${bill.id}/pay/`, { method: "POST", body: { amount: v.amount, date: v.date, ...(locked ? {} : { withholding: v.withholding || 0 }), method: v.method, reference: v.reference, bank_account: v.bank_account } }); onDone(); onClose(); }
     catch (x: any) { setErr(x.message); } finally { setBusy(false); }
   };
   const net = Number(v.amount || 0) - Number(v.withholding || 0);
@@ -57,6 +58,7 @@ function PayBillModal({ bill, onClose, onDone }: { bill: any; onClose: () => voi
           </div>
           <Select label={tr("Paid from")} value={v.method} onChange={(e: any) => set("method", e.target.value)}>
             <option value="bank_transfer">{tr("Bank transfer")}</option><option value="cash">{tr("Cash")}</option><option value="cheque">{tr("Cheque")}</option></Select>
+          {banks.length > 1 && v.method !== "cash" && <Select label={tr("Bank account")} value={v.bank_account || ""} onChange={(e: any) => set("bank_account", e.target.value)}><option value="">{tr("Default account")}</option>{banks.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}
           <Input label={tr("Reference")} value={v.reference} onChange={(e: any) => set("reference", e.target.value)} />
         </div>
         <div className="rounded-xl border border-line p-3 text-sm">{tr("Supplier receives")}{" "}<b>{money(net)}</b>{Number(v.withholding) > 0 && <>{" "}{tr("· you keep")}{" "}<b>{money(Number(v.withholding))}</b>{" "}{tr("to pay the tax authority")}</>}.</div>
@@ -200,6 +202,7 @@ export function PurchaseOrders() {
 }
 
 export function SupplierBills() {
+  const banks = useBanks();
   const { t } = useApp();
   const [tab, setTab] = useState("bills");
   const list = useLoad(() => fetchAll("/procurement/bills/"), []);
@@ -248,7 +251,7 @@ export function SupplierBills() {
           {wht.data?.map((r: any) => <tr key={r.id}><Td className="num">{tr(r.number)}</Td><Td className="num">{fmtDate(r.date)}</Td><Td right>{money(r.amount)}</Td><Td>{pretty(r.method)}</Td><Td>{tr(r.reference)}</Td></tr>)}</Table></Card></>}
       {rem && <FormModal title={tr("Remit withholding tax")} onClose={() => setRem(false)} fields={[
         { k: "amount", label: tr("Amount"), type: "number", step: "0.01", required: true, def: tax.data?.withholding_owed_now }, { k: "date", label: tr("Date"), type: "date", def: today() },
-        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"]] }, { k: "reference", label: tr("Payment slip / reference") }]}
+        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"]] }, bankField(banks), { k: "reference", label: tr("Payment slip / reference") }]}
         onSubmit={async (v) => { await api("/procurement/withholding/", { method: "POST", body: v }); reload(); }} />}
       {form && <FormModal title={tr("Direct supplier bill")} onClose={() => setForm(false)} fields={[
         { k: "supplier", label: tr("Supplier"), type: "select", required: true, options: sup.data?.map((s: any) => [String(s.id), s.name]) }, { k: "supplier_ref", label: tr("Supplier invoice no.") },

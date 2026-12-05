@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from apps.core.exceptions import DomainError
 from apps.core.models import Organization, record_audit
 
 from .models import (Account, AccountingError, AccountingPeriod, AccountMapping, AccountType, FiscalYear, JournalEntry,
@@ -333,3 +334,61 @@ def reopen_fiscal_year(fy: FiscalYear, reason, user=None) -> FiscalYear:
     record_audit(user, "fiscal_year.reopen", fy, organization=org, reason=reason.strip())
     fy.refresh_from_db()
     return fy
+
+
+# ---------------------------------------------------------------- bank reconciliation (per bank account)
+def _bank_lines(ba, upto):
+    """Posted ledger lines on the bank account's ledger account up to a date, with the cleared flag. Debit = money in."""
+    from .models import JournalLine
+    return JournalLine.objects.filter(account=ba.account, entry__organization=ba.organization, entry__status__in=["posted", "reversed"], entry__date__lte=upto).select_related("entry").order_by("entry__date", "id")
+
+
+def reconcile_state(ba, upto):
+    """What the screen shows: the cleared balance so far, the book balance, and the lines the bank has not cleared yet."""
+    from .models import BankReconciliation, ClearedLine
+    cleared_ids = set(ClearedLine.objects.filter(line__account=ba.account, reconciliation__bank_account=ba).values_list("line_id", flat=True))
+    other_ids = set(ClearedLine.objects.filter(line__account=ba.account).exclude(reconciliation__bank_account=ba).values_list("line_id", flat=True))   # shared ledger account: cleared by another bank account
+    rows, cleared_bal, book_bal = [], Decimal("0"), Decimal("0")
+    for ln in _bank_lines(ba, upto):
+        net = ln.debit - ln.credit
+        book_bal += net
+        if ln.id in cleared_ids:
+            cleared_bal += net
+        elif ln.id not in other_ids:
+            rows.append({"id": ln.id, "date": str(ln.entry.date), "number": ln.entry.number or "", "memo": ln.description or ln.entry.memo, "in": ln.debit, "out": ln.credit})
+    last = BankReconciliation.objects.filter(bank_account=ba).first()
+    return {"bank_account": ba.id, "name": ba.name, "date": str(upto), "book_balance": book_bal, "cleared_balance": cleared_bal, "uncleared": rows,
+            "last": {"id": last.id, "statement_date": str(last.statement_date), "statement_balance": last.statement_balance} if last else None}
+
+
+@transaction.atomic
+def reconcile_complete(ba, upto, statement_balance, line_ids, note, user):
+    """Mark the chosen lines as cleared. It is only accepted when cleared balance plus the chosen lines equals the statement balance, so a saved reconciliation always balances."""
+    from .models import BankReconciliation, ClearedLine
+    st = reconcile_state(ba, upto)
+    allowed = {r["id"]: r for r in st["uncleared"]}
+    chosen = [allowed[i] for i in line_ids if i in allowed]
+    if len(chosen) != len(set(line_ids)):
+        raise DomainError("Some chosen lines are not open for this account and date. Reload and try again.")
+    if not chosen:
+        raise DomainError("Tick at least one line the bank has cleared.")
+    net = sum((r["in"] - r["out"] for r in chosen), Decimal("0"))
+    diff = Decimal(statement_balance) - (st["cleared_balance"] + net)
+    if diff != 0:
+        raise DomainError(f"The ticked lines do not agree with the statement: difference {diff:,.2f}. Tick the lines that match the bank statement.")
+    rec = BankReconciliation.objects.create(organization=ba.organization, bank_account=ba, statement_date=upto, statement_balance=statement_balance,
+                                            opening_balance=st["cleared_balance"], note=note or "", completed_by=user)
+    for r in chosen:
+        ClearedLine.objects.create(line_id=r["id"], reconciliation=rec)
+    return rec
+
+
+@transaction.atomic
+def reconcile_undo(ba, user):
+    """Undo the latest reconciliation of this bank account (its lines become open again)."""
+    from .models import BankReconciliation
+    rec = BankReconciliation.objects.filter(bank_account=ba).first()
+    if rec is None:
+        raise DomainError("There is no reconciliation to undo.")
+    rec.delete()
+    return rec

@@ -65,7 +65,7 @@ def test_permission_screen_tells_what_standard_means(org, api):
     r = api.get("/api/v1/sysadmin/permissions/?role=accountant").data
     by = {m["module"]: m for m in r["modules"]}
     assert by["billing"]["standard"] == "read" and by["hotel"]["standard"] == "read"
-    assert by["portals"]["standard"] == "none"
+    assert by["portals"]["standard"] == "read"
 
 
 def test_unexpected_server_fault_is_json_not_a_web_page(org, api, monkeypatch):
@@ -264,7 +264,7 @@ def test_remove_demo_admin_command_only_touches_the_old_demo_login(org):
     from apps.core.models import Organization, User
     demo = Organization.objects.create(name="Demo X", slug="demox", is_demo=True)
     old = User.objects.create_user("admin", password="DemoPass-12345", organization=demo, role=Role.COMPANY_ADMIN)
-    kept = User.objects.create_user("admin", password="changed-on-purpose", organization=org, role=Role.COMPANY_ADMIN)
+    kept = User.objects.create_user("admin-kept", password="changed-on-purpose", organization=org, role=Role.COMPANY_ADMIN)
     call_command("remove_demo_admin")
     assert not User.objects.filter(pk=old.pk).exists() or not User.objects.get(pk=old.pk).is_active
     assert User.objects.get(pk=kept.pk).is_active and User.objects.get(pk=kept.pk).check_password("changed-on-purpose")

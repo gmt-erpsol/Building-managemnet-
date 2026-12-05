@@ -3,7 +3,7 @@ import { Plus, Printer } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import { DocsBtn } from "../Attachments";
-import { Badge, Button, Card, DeleteBtn, ErrorBox, FormModal, Input, Modal, PageHeader, Select, Stat, Table, Tabs, Td, act, today, useLoad, fmtDate } from "../ui";
+import { Badge, Button, Card, DeleteBtn, ErrorBox, FormModal, Input, Modal, PageHeader, Select, Stat, Table, Tabs, Td, act, today, useLoad, fmtDate, useBanks, bankField } from "../ui";
 import { tr } from "../i18n";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -17,10 +17,10 @@ const TONE: Record<string, any> = { active: "green", on_leave: "amber", terminat
 export default function Hr() {
   const { user } = useApp();
   const [tab, setTab] = useState("people");
-  const tabs: [string, string][] = [["people", "Employees"], ["departments", "Departments"], ["leave", "Leave"], ["attendance", "Attendance"], ["payroll", "Payroll"], ["components", "Pay components"], ["tax", "Tax & pension"]];
+  const tabs: [string, string][] = [["people", "Employees"], ["departments", "Departments"], ["units", "HR units"], ["leave", "Leave"], ["attendance", "Attendance"], ["payroll", "Payroll"], ["components", "Pay components"], ["tax", "Tax & pension"]];
   if (user?.settings?.__none) return null;
   return (<div><PageHeader title={tr("Human resources")} /><Overview /><Tabs tabs={tabs} value={tab} onChange={setTab} />
-    {tab === "people" && <People />}{tab === "departments" && <Departments />}{tab === "leave" && <Leave />}{tab === "attendance" && <Attendance />}
+    {tab === "people" && <People />}{tab === "departments" && <Departments />}{tab === "units" && <Units />}{tab === "leave" && <Leave />}{tab === "attendance" && <Attendance />}
     {tab === "payroll" && <Payroll />}{tab === "components" && <PayComponents />}{tab === "tax" && <TaxTable />}</div>);
 }
 
@@ -37,12 +37,15 @@ function Overview() {
 function People() {
   const list = useLoad(() => fetchAll("/hr/employees/"), []);
   const deps = useLoad(() => fetchAll("/hr/departments/"), []);
+  const units = useLoad(() => fetchAll("/hr/units/"), []);
+  const [unitF, setUnitF] = useState("");
   const comps = useLoad(() => fetchAll("/hr/components/"), []);
   const activeComps: any[] = (comps.data || []).filter((c: any) => c.is_active);
   const [form, setForm] = useState<any>(null); const [q, setQ] = useState(""); const [all, setAll] = useState(false);
-  const rows = (list.data || []).filter((e: any) => (all || e.status !== "terminated") && (`${e.full_name} ${e.employee_no} ${e.job_title}`).toLowerCase().includes(q.toLowerCase()));
+  const rows = (list.data || []).filter((e: any) => (all || e.status !== "terminated") && (!unitF || String(e.unit || "") === unitF) && (`${e.full_name} ${e.employee_no} ${e.job_title}`).toLowerCase().includes(q.toLowerCase()));
   return (<div>
     <div className="flex flex-wrap gap-2 items-center mb-3"><input className="tv-input max-w-xs" placeholder={tr("Search name, number, job…")} value={q} onChange={(e) => setQ(e.target.value)} />
+      {(units.data || []).length > 0 && <select className="tv-input max-w-[12rem]" value={unitF} onChange={(e) => setUnitF(e.target.value)}><option value="">{tr("All units")}</option>{units.data!.map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
       <label className="text-sm flex items-center gap-1.5"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />{tr("Show people who left")}</label>
       <div className="ml-auto"><Button onClick={() => setForm({})}><Plus size={15} />{tr("New employee")}</Button></div></div>
     <ErrorBox msg={list.error} />
@@ -52,10 +55,11 @@ function People() {
         <Td><Badge tone={TONE[e.status]}>{tr(STATUSES.find((x) => x[0] === e.status)?.[1])}</Badge></Td>
         <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(e)}>{tr("Open")}</Button><DocsBtn target="hr.Employee" id={e.id} /><DeleteBtn path={`/hr/employees/${e.id}/`} what={e.full_name} onDone={list.reload} /></div></Td></tr>)}</Table></Card>
     {form && <FormModal title={form.id ? `${form.employee_no} · ${form.full_name}` : tr("New employee")} wide docs="hr.Employee" onClose={() => setForm(null)}
-      initial={{ ...form, department: form.department ? String(form.department) : "", ...Object.fromEntries((form.component_values || []).map((c: any) => [`comp_${c.component}`, String(c.amount)])) }} fields={[
+      initial={{ ...form, department: form.department ? String(form.department) : "", unit: form.unit ? String(form.unit) : "", ...Object.fromEntries((form.component_values || []).map((c: any) => [`comp_${c.component}`, String(c.amount)])) }} fields={[
         { k: "full_name", label: tr("Full name"), required: true }, { k: "gender", label: tr("Gender"), type: "select", options: [["M", "Male"], ["F", "Female"]] },
         { k: "date_of_birth", label: tr("Date of birth"), type: "date" }, { k: "phone", label: tr("Phone") }, { k: "email", label: tr("Email") }, { k: "address", label: tr("Address") },
         { k: "national_id", label: tr("National ID / Kebele ID") }, { k: "tin", label: tr("TIN (tax number)") }, { k: "pension_no", label: tr("Pension number") },
+        ...((units.data || []).length ? [{ k: "unit", label: tr("HR unit"), type: "select" as const, hint: tr("The part of the company (hotel, a mall…) this person belongs to. Each unit has its own payroll."), options: units.data!.filter((u: any) => u.is_active).map((u: any) => [String(u.id), u.name] as [string, string]) }] : []),
         { k: "department", label: tr("Department"), type: "select", options: deps.data?.filter((d: any) => d.is_active).map((d: any) => [String(d.id), d.name]) },
         { k: "job_title", label: tr("Job title") }, { k: "employment_type", label: tr("Employment type"), type: "select", options: TYPES, def: "permanent" },
         { k: "status", label: tr("Status"), type: "select", options: STATUSES, def: "active", hint: tr("People are never deleted: choose ‘Left the company’ and enter the end date.") },
@@ -90,12 +94,54 @@ function Departments() {
       onSubmit={async (v) => { form.id ? await api(`/hr/departments/${form.id}/`, { method: "PATCH", body: { name: v.name } }) : await api("/hr/departments/", { method: "POST", body: { name: v.name } }); list.reload(); }} />}</div>);
 }
 
+function Units() {
+  const { user } = useApp();
+  const list = useLoad(() => fetchAll("/hr/units/"), []);
+  const props = useLoad(() => fetchAll("/properties/"), []);
+  const staff = useLoad(() => fetchAll("/users/").catch(() => []), []);
+  const [form, setForm] = useState<any>(null); const [mgr, setMgr] = useState<any>(null);
+  return (<div><div className="flex justify-between items-center mb-3"><div className="text-sm text-muted max-w-2xl">{tr("Split HR inside one company, for example Hotel, Mall A and Mall B. Each unit has its own employees and its own monthly payroll. HR staff you assign to a unit see only that unit; staff in no unit see everything.")}</div>
+    <Button onClick={() => setForm({})}><Plus size={15} />{tr("New HR unit")}</Button></div><ErrorBox msg={list.error} />
+    <Card><Table head={[tr("Unit"), tr("Code"), tr("Property"), tr("Employees"), tr("Managed by"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No units yet. Without units the whole company runs one payroll.") : ""}>
+      {list.data?.map((u: any) => <tr key={u.id}><Td className="font-medium">{tr(u.name)}</Td><Td className="num">{u.code}</Td><Td>{u.property_name || "—"}</Td><Td className="num">{tr(u.employees)}</Td>
+        <Td>{(u.staff || []).length ? (u.staff as number[]).map((id) => (staff.data || []).find((x: any) => x.id === id)?.full_name || (staff.data || []).find((x: any) => x.id === id)?.username || id).join(", ") : tr("Everyone with HR access")}</Td>
+        <Td><Badge tone={u.is_active ? "green" : "gray"}>{u.is_active ? tr("Active") : tr("Off")}</Badge></Td>
+        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm({ ...u, property: u.property ? String(u.property) : "" })}>{tr("Edit")}</Button>{user?.role === "company_admin" && <Button small variant="ghost" onClick={() => setMgr({ ...u, pick: [...(u.staff || [])] })}>{tr("Managers")}</Button>}<DeleteBtn path={`/hr/units/${u.id}/`} what={u.name} onDone={list.reload} /></div></Td></tr>)}</Table></Card>
+    {mgr && <Modal title={tr("Who manages {0}?", mgr.name)} onClose={() => setMgr(null)}>
+      <div className="text-xs text-muted mb-2">{tr("People ticked here see only this unit’s employees and payroll (and only the units they are ticked in). Leave everyone unticked and the unit is open to all HR staff.")}</div>
+      <div className="max-h-72 overflow-auto space-y-1">{(staff.data || []).filter((x: any) => x.is_active && x.role !== "company_admin").map((x: any) => <label key={x.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mgr.pick.includes(x.id)} onChange={(e) => setMgr({ ...mgr, pick: e.target.checked ? [...mgr.pick, x.id] : mgr.pick.filter((i: number) => i !== x.id) })} />{x.username} <span className="text-muted">· {x.role_label}</span></label>)}</div>
+      <div className="flex justify-end gap-2 mt-3"><Button variant="ghost" onClick={() => setMgr(null)}>{tr("Cancel")}</Button><Button onClick={() => act(() => api(`/hr/units/${mgr.id}/`, { method: "PATCH", body: { staff: mgr.pick } }), () => { setMgr(null); list.reload(); })}>{tr("Save")}</Button></div></Modal>}
+    {form && <FormModal title={form.id ? tr("Edit HR unit") : tr("New HR unit")} onClose={() => setForm(null)} initial={form} fields={[
+      { k: "name", label: tr("Name"), required: true, hint: tr("e.g. Hotel, Mall A") }, { k: "code", label: tr("Code"), required: true, hint: tr("Short, used in payroll numbers, e.g. HOT") },
+      { k: "property", label: tr("Property (optional)"), type: "select", hint: tr("Tags this unit’s payroll journals with the property, so reports show the cost per property."), options: (props.data || []).map((p: any) => [String(p.id), p.name]) },
+      { k: "is_active", label: tr("Active"), type: "checkbox", def: true }]}
+      onSubmit={async (v) => { const body = { name: v.name, code: String(v.code).toUpperCase(), property: v.property ? Number(v.property) : null, is_active: v.is_active !== false };
+        form.id ? await api(`/hr/units/${form.id}/`, { method: "PATCH", body }) : await api("/hr/units/", { method: "POST", body }); list.reload(); }} />}</div>);
+}
+
+/** Unit picker for the leave and attendance screens: shown only when the company has HR units. */
+function UnitPick({ unit, setUnit }: { unit: string; setUnit: (u: string) => void }) {
+  const units = useLoad(() => fetchAll("/hr/units/"), []);
+  const list = (units.data || []).filter((u: any) => u.is_active);
+  if (!list.length) return null;
+  return <div className="w-52"><Select label={tr("HR unit")} value={unit} onChange={(e: any) => setUnit(e.target.value)}><option value="">{tr("All my units")}</option>{list.map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></div>;
+}
+
 function Leave() {
-  const list = useLoad(() => fetchAll("/hr/leaves/"), []);
-  const emps = useLoad(() => fetchAll("/hr/employees/?status=active"), []);
+  const [unit, setUnit] = useState(""); const [rep, setRep] = useState(false); const [year, setYear] = useState(String(new Date().getFullYear()));
+  const q = unit ? `unit=${unit}` : "";
+  const report = useLoad(() => (rep ? api(`/hr/leaves/report/?year=${year}${unit ? `&unit=${unit}` : ""}`) : Promise.resolve(null)), [rep, year, unit]);
+  const list = useLoad(() => fetchAll(`/hr/leaves/?${unit ? `employee__unit=${unit}` : ""}`), [unit]);
+  const emps = useLoad(() => fetchAll(`/hr/employees/?status=active&${q}`), [unit]);
   const [form, setForm] = useState(false);
   const run = (id: number, a: string) => act(() => api(`/hr/leaves/${id}/${a}/`, { method: "POST", body: {} }), list.reload);
-  return (<div><div className="flex justify-end mb-3"><Button onClick={() => setForm(true)}><Plus size={15} />{tr("New leave request")}</Button></div><ErrorBox msg={list.error} />
+  return (<div><div className="flex flex-wrap items-end justify-between gap-2 mb-3"><div className="flex items-end gap-2"><UnitPick unit={unit} setUnit={setUnit} />
+      <Button variant="ghost" onClick={() => setRep(!rep)}>{rep ? tr("Show requests") : tr("Leave report")}</Button>{rep && <div className="w-24"><Input label={tr("Year")} type="number" value={year} onChange={(e: any) => setYear(e.target.value)} /></div>}</div>
+      <Button onClick={() => setForm(true)}><Plus size={15} />{tr("New leave request")}</Button></div><ErrorBox msg={list.error || report.error} />
+    {rep && <Card><Table head={[tr("Employee"), tr("Unit"), tr("Requests"), tr("Approved days"), tr("Pending days")]} empty={!report.loading && !report.data?.rows?.length ? tr("No leave requests.") : ""}>
+      {report.data?.rows?.map((r: any) => <tr key={r.employee}><Td className="font-medium">{tr(r.name)}</Td><Td>{r.unit || "—"}</Td><Td className="num">{tr(r.requests)}</Td><Td className="num">{tr(r.approved_days)}</Td><Td className="num">{tr(r.pending_days)}</Td></tr>)}
+      {report.data?.rows?.length ? <tr className="font-semibold"><Td>{tr("Total")}</Td><Td></Td><Td></Td><Td className="num">{tr(report.data.approved_days)}</Td><Td className="num">{tr(report.data.pending_days)}</Td></tr> : null}</Table></Card>}
+    {!rep && <>
     <Card><Table head={[tr("Employee"), tr("Type"), tr("From"), tr("To"), tr("Days"), tr("Reason"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No leave requests.") : ""}>
       {list.data?.map((l: any) => <tr key={l.id}><Td className="font-medium">{tr(l.employee_no)} · {tr(l.employee_name)}</Td><Td>{tr(LEAVES.find((x) => x[0] === l.kind)?.[1])}</Td><Td>{fmtDate(l.start_date)}</Td><Td>{fmtDate(l.end_date)}</Td>
         <Td className="num">{tr(l.days)}</Td><Td>{l.reason || "—"}</Td><Td><Badge tone={TONE[l.status]}>{tr(l.status)}</Badge></Td>
@@ -105,40 +151,50 @@ function Leave() {
       { k: "employee", label: tr("Employee"), type: "select", required: true, options: emps.data?.map((e: any) => [String(e.id), `${e.employee_no} · ${e.full_name}`]) },
       { k: "kind", label: tr("Type"), type: "select", options: LEAVES, def: "annual" }, { k: "start_date", label: tr("From"), type: "date", required: true }, { k: "end_date", label: tr("To"), type: "date", required: true },
       { k: "days", label: tr("Days (empty = every calendar day)"), type: "number", step: "0.5", hint: tr("Enter fewer days if weekends or holidays are inside the dates.") }, { k: "reason", label: tr("Reason") }]}
-      onSubmit={async (v) => { await api("/hr/leaves/", { method: "POST", body: { ...v, employee: Number(v.employee), days: v.days || null } }); list.reload(); }} />}</div>);
+      onSubmit={async (v) => { await api("/hr/leaves/", { method: "POST", body: { ...v, employee: Number(v.employee), days: v.days || null } }); list.reload(); }} />}</>}</div>);
 }
 
 function Attendance() {
-  const [day, setDay] = useState(today());
-  const emps = useLoad(() => fetchAll("/hr/employees/?status=active"), []);
-  const recs = useLoad(() => fetchAll(`/hr/attendance/?date=${day}`), [day]);
+  const [day, setDay] = useState(today()); const [unit, setUnit] = useState(""); const [rep, setRep] = useState(false); const [month, setMonth] = useState(today().slice(0, 7));
+  const report = useLoad(() => (rep ? api(`/hr/attendance/report/?month=${month}${unit ? `&unit=${unit}` : ""}`) : Promise.resolve(null)), [rep, month, unit]);
+  const emps = useLoad(() => fetchAll(`/hr/employees/?status=active${unit ? `&unit=${unit}` : ""}`), [unit]);
+  const recs = useLoad(() => fetchAll(`/hr/attendance/?date=${day}${unit ? `&employee__unit=${unit}` : ""}`), [day, unit]);
   const st = (id: number) => recs.data?.find((r: any) => r.employee === id)?.status || "";
   const mark = (id: number, status: string) => act(() => api("/hr/attendance/", { method: "POST", body: { employee: id, date: day, status } }), recs.reload);
-  return (<div><div className="flex flex-wrap gap-2 items-end mb-3"><div><Input label={tr("Day")} type="date" value={day} onChange={(e: any) => setDay(e.target.value)} /></div>
-    <Button variant="ghost" onClick={() => act(() => api("/hr/attendance/bulk/", { method: "POST", body: { date: day, status: "present" } }), recs.reload)}>{tr("Mark everyone not yet marked as present")}</Button></div>
-    <ErrorBox msg={recs.error || emps.error} />
+  return (<div><div className="flex flex-wrap gap-2 items-end mb-3"><UnitPick unit={unit} setUnit={setUnit} />{!rep && <div><Input label={tr("Day")} type="date" value={day} onChange={(e: any) => setDay(e.target.value)} /></div>}
+    {rep && <div><Input label={tr("Month")} type="month" value={month} onChange={(e: any) => setMonth(e.target.value)} /></div>}
+    {!rep && <Button variant="ghost" onClick={() => act(() => api("/hr/attendance/bulk/", { method: "POST", body: { date: day, status: "present", ...(unit ? { unit: Number(unit) } : {}) } }), recs.reload)}>{tr("Mark everyone not yet marked as present")}</Button>}
+    <Button variant="ghost" onClick={() => setRep(!rep)}>{rep ? tr("Daily marking") : tr("Attendance report")}</Button></div>
+    <ErrorBox msg={recs.error || emps.error || report.error} />
+    {rep && <Card><Table head={[tr("Employee"), tr("Unit"), tr("Present"), tr("Late"), tr("Absent"), tr("On leave"), tr("Day off")]} empty={!report.loading && !report.data?.rows?.length ? tr("No attendance recorded.") : ""}>
+      {report.data?.rows?.map((r: any) => <tr key={r.employee}><Td className="font-medium">{tr(r.name)}</Td><Td>{r.unit || "—"}</Td><Td className="num">{tr(r.present)}</Td><Td className="num">{tr(r.late)}</Td><Td className="num">{tr(r.absent)}</Td><Td className="num">{tr(r.leave)}</Td><Td className="num">{tr(r.off)}</Td></tr>)}
+      {report.data?.rows?.length ? <tr className="font-semibold"><Td>{tr("Total")}</Td><Td></Td><Td className="num">{tr(report.data.totals.present)}</Td><Td className="num">{tr(report.data.totals.late)}</Td><Td className="num">{tr(report.data.totals.absent)}</Td><Td className="num">{tr(report.data.totals.leave)}</Td><Td className="num">{tr(report.data.totals.off)}</Td></tr> : null}</Table></Card>}
+    {!rep && <>
     <Card><Table head={[tr("Employee"), tr("Department"), tr("Status")]} empty={!emps.loading && !emps.data?.length ? tr("No active employees.") : ""}>
       {emps.data?.map((e: any) => <tr key={e.id}><Td className="font-medium">{tr(e.employee_no)} · {tr(e.full_name)}</Td><Td>{e.department_name || "—"}</Td>
-        <Td><div className="w-44"><Select value={st(e.id)} onChange={(ev: any) => ev.target.value && mark(e.id, ev.target.value)}><option value="">{tr("not marked")}</option>{ATT.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}</Select></div></Td></tr>)}</Table></Card></div>);
+        <Td><div className="w-44"><Select value={st(e.id)} onChange={(ev: any) => ev.target.value && mark(e.id, ev.target.value)}><option value="">{tr("not marked")}</option>{ATT.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}</Select></div></Td></tr>)}</Table></Card></>}</div>);
 }
 
 function Payroll() {
   const list = useLoad(() => fetchAll("/hr/payroll/"), []);
+  const units = useLoad(() => fetchAll("/hr/units/"), []);
   const [form, setForm] = useState(false); const [open, setOpen] = useState<number | null>(null);
   const now = new Date();
   return (<div><div className="flex justify-between items-center mb-3"><div className="text-sm text-muted max-w-2xl">{tr("One payroll per month. Create it (amounts are calculated from each employee’s pay), adjust overtime and deductions, then finance approves, pays and later remits tax and pension.")}</div>
     <Button onClick={() => setForm(true)}><Plus size={15} />{tr("New monthly payroll")}</Button></div><ErrorBox msg={list.error} />
-    <Card><Table head={[tr("Month"), tr("Employees"), tr("Gross"), tr("Income tax"), tr("Pension (ee + er)"), tr("Net pay"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No payroll yet.") : ""}>
-      {list.data?.map((r: any) => <tr key={r.id}><Td className="font-medium">{tr(MONTHS[r.month - 1])} {tr(r.year)}</Td><Td className="num">{tr(r.employees)}</Td><Td className="num">{money(r.gross)}</Td><Td className="num">{money(r.income_tax)}</Td>
+    <Card><Table head={[tr("Month"), tr("Unit"), tr("Employees"), tr("Gross"), tr("Income tax"), tr("Pension (ee + er)"), tr("Net pay"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No payroll yet.") : ""}>
+      {list.data?.map((r: any) => <tr key={r.id}><Td className="font-medium">{tr(MONTHS[r.month - 1])} {tr(r.year)}</Td><Td>{r.unit_name || tr("Whole company")}</Td><Td className="num">{tr(r.employees)}</Td><Td className="num">{money(r.gross)}</Td><Td className="num">{money(r.income_tax)}</Td>
         <Td className="num">{money(Number(r.employee_pension) + Number(r.employer_pension))}</Td><Td className="num">{money(r.net_pay)}</Td>
         <Td><Badge tone={TONE[r.status]}>{tr(r.status)}</Badge>{r.remitted_at && <Badge tone="blue">remitted</Badge>}</Td><Td><Button small variant="ghost" onClick={() => setOpen(r.id)}>{tr("Open")}</Button></Td></tr>)}</Table></Card>
     {form && <FormModal title={tr("New monthly payroll")} onClose={() => setForm(false)} initial={{ year: now.getFullYear(), month: now.getMonth() + 1 }} fields={[
-      { k: "month", label: tr("Month"), type: "select", required: true, options: MONTHS.map((m, i) => [String(i + 1), m]) }, { k: "year", label: tr("Year"), type: "number", required: true }]}
-      onSubmit={async (v) => { const r = await api("/hr/payroll/", { method: "POST", body: { year: Number(v.year), month: Number(v.month) } }); list.reload(); setOpen(r.id); }} />}
+      { k: "month", label: tr("Month"), type: "select", required: true, options: MONTHS.map((m, i) => [String(i + 1), m]) }, { k: "year", label: tr("Year"), type: "number", required: true },
+      ...((units.data || []).length ? [{ k: "unit", label: tr("HR unit"), type: "select" as const, required: true, hint: tr("Each unit has its own payroll for the month."), options: units.data!.filter((u: any) => u.is_active).map((u: any) => [String(u.id), u.name] as [string, string]) }] : [])]}
+      onSubmit={async (v) => { const r = await api("/hr/payroll/", { method: "POST", body: { year: Number(v.year), month: Number(v.month), ...(v.unit ? { unit: Number(v.unit) } : {}) } }); list.reload(); setOpen(r.id); }} />}
     {open !== null && <RunDetail id={open} onClose={() => { setOpen(null); list.reload(); }} />}</div>);
 }
 
 function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
+  const banks = useBanks();
   const d = useLoad(() => api(`/hr/payroll/${id}/`), [id]);
   const [edit, setEdit] = useState<any>(null); const [pay, setPay] = useState<string | null>(null); const r = d.data;
   const post = (a: string, body: any = {}) => act(() => api(`/hr/payroll/${id}/${a}/`, { method: "POST", body }), d.reload);
@@ -162,7 +218,7 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
       { k: "overtime", label: tr("Overtime pay"), type: "number", step: "0.01" }, { k: "other_deduction", label: tr("Other deductions (advance, penalty…)"), type: "number", step: "0.01", hint: (edit.components || []).length ? tr("Already applied automatically: {0}", (edit.components || []).map((c: any) => `${c.name} ${c.kind === "earning" ? "+" : "−"}${money(c.amount)}`).join(", ")) : undefined }]}
       onSubmit={async (v) => { await api(`/hr/payroll/${id}/lines/${edit.id}/`, { method: "PATCH", body: { overtime: v.overtime || 0, other_deduction: v.other_deduction || 0 } }); d.reload(); }} />}
     {pay && <FormModal title={pay === "pay" ? tr("Pay salaries") : tr("Pay income tax and pension")} onClose={() => setPay(null)} initial={{ date: today(), method: "bank_transfer" }} fields={[
-      { k: "date", label: tr("Date"), type: "date", required: true }, { k: "method", label: tr("Paid from"), type: "select", options: METHODS, required: true }]}
+      { k: "date", label: tr("Date"), type: "date", required: true }, { k: "method", label: tr("Paid from"), type: "select", options: METHODS, required: true }, bankField(banks)]}
       onSubmit={async (v) => { await api(`/hr/payroll/${id}/${pay}/`, { method: "POST", body: v }); d.reload(); }} />}
   </Modal>);
 }

@@ -13,7 +13,7 @@ from django.db import transaction
 from apps.core.exceptions import DomainError
 
 from . import services
-from .models import Meter, UtilityCharge
+from .models import Meter, MeterBill, UtilityCharge
 
 MAX_ROWS = 2000
 MAX_BYTES = 2 * 1024 * 1024
@@ -171,3 +171,130 @@ def template(org, fmt="xlsx"):
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "meter-readings-template.xlsx"
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Utility bills: the exact amount per meter and period (instead of readings), one by one, on one screen, or from a file.
+BILL_HEADERS = {"meter": HEADERS["meter"], "amount": {"amount", "bill amount", "bill", "total", "amount to charge"},
+                "start": {"period start", "from", "start", "start date"}, "end": {"period end", "to", "end", "end date"},
+                "reference": {"reference", "bill no", "bill number", "bill no.", "invoice no"}}
+
+
+def bill_sheet(org):
+    """Every active meter that belongs to a unit (common-area meters have no tenant) with its last billed period."""
+    out = []
+    for m in Meter.objects.filter(organization=org, is_active=True, unit__isnull=False).select_related("unit", "property").order_by("property__name", "code"):
+        last = m.bills.order_by("-period_end", "-id").first()
+        out.append({"id": m.id, "code": m.code, "kind": m.kind, "unit": m.unit.code, "property": m.property.name,
+                    "last_start": last.period_start.isoformat() if last else None, "last_end": last.period_end.isoformat() if last else None,
+                    "last_amount": str(last.amount) if last else None})
+    return out
+
+
+def record_bills_many(org, rows, default_start=None, default_end=None, user=None):
+    """rows: [{"row": n, "meter_id" or "meter": code, "amount": x, "start": optional, "end": optional, "reference": optional}].
+    A row with an empty amount is skipped. Each row is its own transaction and goes through services.record_bill."""
+    if len(rows) > MAX_ROWS:
+        raise DomainError(f"Too many rows (limit {MAX_ROWS}). Split the file.")
+    by_id = {m.id: m for m in Meter.objects.filter(organization=org)}
+    by_code = {m.code.strip().lower(): m for m in by_id.values()}
+    saved, skipped, errors, total = 0, 0, [], Decimal("0")
+    for i, r in enumerate(rows, start=1):
+        n = r.get("row", i)
+        key = r.get("meter_id") if r.get("meter_id") not in (None, "") else r.get("meter")
+        amt = r.get("amount")
+        if amt in (None, "") or str(amt).strip() == "":
+            skipped += 1
+            continue
+        label = str(key)
+        try:
+            if r.get("meter_id") not in (None, ""):
+                m = by_id.get(int(r["meter_id"]))
+            else:
+                m = by_code.get(str(key).strip().lower())
+            if not m:
+                raise DomainError(f"There is no meter \u201c{key}\u201d in this company.")
+            label = m.code
+            start, end = _date(r.get("start"), default_start), _date(r.get("end"), default_end)
+            with transaction.atomic():
+                b = services.record_bill(m, start, end, _num(amt), user, str(r.get("reference") or ""))
+            saved += 1
+            total += b.amount
+        except (DomainError, ValueError) as e:
+            errors.append({"row": n, "meter": label, "message": str(e)})
+    return {"saved": saved, "skipped": skipped, "errors": errors, "charges": saved, "charges_total": str(total)}
+
+
+def parse_bill_upload(f):
+    """Read a .csv or .xlsx upload: columns Meter and Amount (required); Period start, Period end, Bill no (optional)."""
+    if f.size > MAX_BYTES:
+        raise DomainError("The file is too large (limit 2 MB).")
+    name = (getattr(f, "name", "") or "").lower()
+    raw = f.read()
+    if name.endswith(".xlsx") or raw[:2] == b"PK":
+        from openpyxl import load_workbook
+        try:
+            ws = load_workbook(io.BytesIO(raw), read_only=True, data_only=True).worksheets[0]
+        except Exception:
+            raise DomainError("The Excel file could not be read. Save it as .xlsx or .csv and try again.")
+        table = [list(r) for r in ws.iter_rows(values_only=True)]
+    else:
+        text = raw.decode("utf-8-sig", errors="replace")
+        try:
+            dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t")
+        except csv.Error:
+            dialect = csv.excel
+        table = list(csv.reader(io.StringIO(text), dialect))
+    table = [r for r in table if any(c not in (None, "") for c in r)]
+    if not table:
+        raise DomainError("The file is empty.")
+    cols = {}
+    for idx, h in enumerate(table[0]):
+        hh = str(h or "").strip().lower()
+        for k, names in BILL_HEADERS.items():
+            if hh in names and k not in cols:
+                cols[k] = idx
+    if "meter" not in cols or "amount" not in cols:
+        raise DomainError("The first row must have the column names \u201cMeter\u201d and \u201cAmount\u201d (and optionally \u201cPeriod start\u201d, \u201cPeriod end\u201d, \u201cBill no\u201d). Download the template to start.")
+    rows = []
+    for n, r in enumerate(table[1:], start=2):
+        get = lambda k: (r[cols[k]] if k in cols and cols[k] < len(r) else None)
+        if get("meter") in (None, ""):
+            continue
+        mv = get("meter")
+        mv = int(mv) if isinstance(mv, float) and mv.is_integer() else mv
+        ref = get("reference")
+        ref = int(ref) if isinstance(ref, float) and ref.is_integer() else ref
+        rows.append({"row": n, "meter": str(mv).strip(), "amount": get("amount"), "start": get("start"), "end": get("end"), "reference": ref})
+    return rows
+
+
+def bill_template(org, fmt="xlsx"):
+    head = ["Meter", "Unit", "Type", "Last billed to", "Period start", "Period end", "Amount", "Bill no"]
+    lines = [[s["code"], s["unit"], s["kind"], s["last_end"] or "", "", "", "", ""] for s in bill_sheet(org)]
+    if fmt == "csv":
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(head)
+        w.writerows(lines)
+        return buf.getvalue().encode("utf-8-sig"), "text/csv", "utility-bills-template.csv"
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Bills"
+    ws.append(head)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for ln in lines:
+        ws.append(ln)
+    for col, wd in zip("ABCDEFGH", (16, 14, 14, 16, 14, 14, 14, 16)):
+        ws.column_dimensions[col].width = wd
+    ws2 = wb.create_sheet("How to fill")
+    for t in ("Fill Period start, Period end (YYYY-MM-DD) and Amount for each meter whose bill you want to charge. Leave Amount empty for the others.",
+              "Amount is what the tenant is charged for the period, before the company's VAT. Bill no is the utility office bill number (optional).",
+              "Do not rename the columns Meter, Amount, Period start, Period end and Bill no."):
+        ws2.append([t])
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "utility-bills-template.xlsx"

@@ -1,5 +1,6 @@
 import { DocsBtn } from "../Attachments";
 import { ReadingImport, ReadingSheet } from "./Readings";
+import { BillImport, BillSheet } from "./MeterBills";
 import { useState } from "react";
 import { ClipboardList, FileUp, Pencil, Plus, Receipt } from "lucide-react";
 import { api, fetchAll, money } from "../api";
@@ -19,6 +20,7 @@ export function Meters() {
   const [form, setForm] = useState<string | null>(null); const [meter, setMeter] = useState<any>(null); const [hist, setHist] = useState<any>(null);
   const [shares, setShares] = useState<any>(null); const [msg, setMsg] = useState("");
   const uLabel = (id: number) => units.data?.find((u: any) => u.id === id)?.code || "—";
+  const [billFor, setBillFor] = useState<any>(null);
   const [edit, setEdit] = useState<any>(null);   // {k: "meter" | "pool", rec}
   const meterFields: Field[] = [
     { k: "unit", label: tr("Unit (empty = common-area meter, not billed)"), type: "select", options: units.data?.map((u: any) => [String(u.id), u.code]) },
@@ -41,13 +43,13 @@ export function Meters() {
       {tab === "meters" && <>
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mb-4"><Stat label={tr("Meters")} value={String(meters.data?.length || 0)} />
           <Stat label={tr("Unbilled tenant charges")} value={String(charges.data?.length || 0)} sub={money(charges.data?.reduce((a: number, c: any) => a + Number(c.amount), 0) || 0)} /></div>
-        <div className="mb-3 flex flex-wrap gap-2"><Button onClick={() => setForm("meter")}><Plus size={15} />{tr("New meter")}</Button><Button variant="ghost" onClick={() => setForm("sheet")}><ClipboardList size={15} />{tr("Enter all readings")}</Button><Button variant="ghost" onClick={() => setForm("import")}><FileUp size={15} />{tr("Import from Excel / CSV")}</Button></div>
+        <div className="mb-3 flex flex-wrap gap-2"><Button onClick={() => setForm("meter")}><Plus size={15} />{tr("New meter")}</Button><Button variant="ghost" onClick={() => setForm("sheet")}><ClipboardList size={15} />{tr("Enter all readings")}</Button><Button variant="ghost" onClick={() => setForm("billsheet")}><ClipboardList size={15} />{tr("Enter utility bills")}</Button><Button variant="ghost" onClick={() => setForm("billimport")}><FileUp size={15} />{tr("Import utility bills")}</Button><Button variant="ghost" onClick={() => setForm("import")}><FileUp size={15} />{tr("Import from Excel / CSV")}</Button></div>
         <ErrorBox msg={meters.error} />
         <Card><Table head={[tr("Meter"), tr("Type"), tr("Unit"), tr("Tariff"), "", ""]} empty={!meters.loading && !meters.data?.length ? t("common.none") : ""}>
           {meters.data?.map((m: any) => <tr key={m.id} className="hover:bg-surface2/60"><Td className="font-medium num">{tr(m.code)}</Td><Td>{pretty(m.kind)} ({tr(m.uom)})</Td>
             <Td>{m.unit ? uLabel(m.unit) : <Badge>{tr("Common area")}</Badge>}</Td><Td right>{tr(m.rate_per_unit)}</Td>
-            <Td><Button small onClick={() => setMeter(m)}>{tr("Add reading")}</Button> <Button small variant="ghost" onClick={() => setEdit({ k: "meter", rec: m })} aria-label={tr("Edit {0}", m.code)}><Pencil size={13} />{tr("Edit")}</Button> <DeleteBtn path={`/utilities/meters/${m.id}/`} what={tr("meter {0}", m.code)} onDone={meters.reload} /></Td>
-            <Td><Button small variant="ghost" onClick={async () => setHist({ m, rows: await api(`/utilities/readings/?meter=${m.id}`) })}>{tr("History")}</Button></Td></tr>)}</Table></Card></>}
+            <Td><Button small onClick={() => setMeter(m)}>{tr("Add reading")}</Button> {m.unit && <Button small variant="ghost" onClick={() => setBillFor(m)}>{tr("Add bill")}</Button>} <Button small variant="ghost" onClick={() => setEdit({ k: "meter", rec: m })} aria-label={tr("Edit {0}", m.code)}><Pencil size={13} />{tr("Edit")}</Button> <DeleteBtn path={`/utilities/meters/${m.id}/`} what={tr("meter {0}", m.code)} onDone={meters.reload} /></Td>
+            <Td><Button small variant="ghost" onClick={async () => setHist({ m, rows: await api(`/utilities/readings/?meter=${m.id}`), bills: await api(`/utilities/bills/?meter=${m.id}`) })}>{tr("History")}</Button></Td></tr>)}</Table></Card></>}
       {tab === "pools" && <>
         <div className="mb-3"><Button onClick={() => setForm("pool")}><Plus size={15} />{tr("New shared cost")}</Button></div>
         <Card><Table head={[tr("Name"), tr("Period"), tr("Total"), tr("Split"), tr("Status"), ""]} empty={!pools.loading && !pools.data?.length ? t("common.none") : ""}>
@@ -55,6 +57,13 @@ export function Meters() {
             <Td right>{money(p.total_cost)}</Td><Td>{pretty(p.method)}</Td><Td><Badge tone={p.status === "allocated" ? "green" : "amber"}>{pretty(p.status)}</Badge></Td>
             <Td><div className="flex gap-1.5 justify-end">{p.status === "draft" && <Button small variant="ghost" onClick={() => setEdit({ k: "pool", rec: p })}><Pencil size={13} />{tr("Edit")}</Button>}{p.status === "draft" && <DeleteBtn path={`/utilities/pools/${p.id}/`} what={tr("this shared cost")} onDone={pools.reload} />}{p.status === "draft" && <Button small onClick={() => act(() => api(`/utilities/pools/${p.id}/allocate/`, { method: "POST" }), pools.reload)}>{tr("Allocate to tenants")}</Button>}
               {p.status === "allocated" && <Button small variant="ghost" onClick={async () => setShares({ p, rows: await api(`/utilities/pools/${p.id}/shares/`) })}>{tr("Shares")}</Button>}</div></Td></tr>)}</Table></Card></>}
+      {form === "billsheet" && <BillSheet onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
+      {form === "billimport" && <BillImport onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
+      {billFor && <FormModal title={tr("Utility bill · {0}", billFor.code)} onClose={() => setBillFor(null)} fields={[
+        { k: "period_start", label: tr("Period from"), type: "date", required: true, def: today().slice(0, 8) + "01" }, { k: "period_end", label: tr("Period to"), type: "date", required: true, def: today() },
+        { k: "amount", label: tr("Amount to charge the tenant"), type: "number", step: "0.01", required: true, hint: tr("The exact amount of the utility office bill for this meter and period, before the company’s VAT.") },
+        { k: "reference", label: tr("Bill no. (optional)") }]}
+        onSubmit={async (v) => { await api("/utilities/bills/", { method: "POST", body: { ...v, meter: billFor.id } }); charges.reload(); }} />}
       {form === "sheet" && <ReadingSheet onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
       {form === "import" && <ReadingImport onClose={() => setForm(null)} onDone={() => { charges.reload(); meters.reload(); }} />}
       {form === "meter" && <FormModal title={tr("New meter")} fields={meterFields} onClose={() => setForm(null)}
@@ -70,7 +79,10 @@ export function Meters() {
           hint: tr("Must be higher than the last reading. The first reading only sets the starting point.") }]}
         onSubmit={async (v) => { await api("/utilities/readings/", { method: "POST", body: { ...v, meter: meter.id } }); charges.reload(); }} />}
       {hist && <Modal title={tr("Readings · {0}", hist.m.code)} onClose={() => setHist(null)}><Table head={[tr("Date"), tr("Reading"), tr("Used")]} empty={!hist.rows.results?.length ? tr("No readings") : ""}>
-        {hist.rows.results?.map((r: any) => <tr key={r.id}><Td className="num">{fmtDate(r.date)}</Td><Td right>{tr(r.reading)}</Td><Td right>{tr(r.consumption)} {tr(r.uom)}</Td></tr>)}</Table></Modal>}
+        {hist.rows.results?.map((r: any) => <tr key={r.id}><Td className="num">{fmtDate(r.date)}</Td><Td right>{tr(r.reading)}</Td><Td right>{tr(r.consumption)} {tr(r.uom)}</Td></tr>)}</Table>
+        {!!hist.bills?.results?.length && <><div className="text-sm font-medium mt-4 mb-1">{tr("Utility bills")}</div><Table head={[tr("Period"), tr("Amount"), tr("Bill no."), tr("Invoice")]}>
+          {hist.bills.results.map((b: any) => <tr key={b.id}><Td className="num whitespace-nowrap">{fmtDate(b.period_start)} → {tr(b.period_end)}</Td><Td right>{money(b.amount)}</Td><Td>{b.reference || "—"}</Td>
+            <Td>{b.invoice_number ? <Badge tone="green">{tr(b.invoice_number)}</Badge> : <DeleteBtn path={`/utilities/bills/${b.id}/`} what={tr("this bill")} onDone={() => { setHist(null); charges.reload(); }} />}</Td></tr>)}</Table></>}</Modal>}
       {shares && <Modal title={tr("Shares · {0}", shares.p.name)} onClose={() => setShares(null)}><Table head={[tr("Tenant"), tr("Amount"), tr("Invoice")]}>
         {shares.rows.map((s: any) => <tr key={s.id}><Td>{tr(s.tenant_name)}</Td><Td right>{money(s.amount)}</Td><Td>{s.invoice_number ? <Badge tone="green">{tr(s.invoice_number)}</Badge> : <span className="text-muted">{tr("not billed")}</span>}</Td></tr>)}</Table></Modal>}
     </div>
@@ -104,18 +116,19 @@ export function WorkOrders() {
           <Td>{w.unit_code || "—"}</Td><Td><Badge tone={tone[w.priority]}>{pretty(w.priority)}</Badge></Td><Td>{w.assigned_name || "—"}</Td>
           <Td right>{Number(w.total_cost) ? money(w.total_cost) : "—"}</Td><Td><Badge tone={STATUS_TONE[w.status]}>{pretty(w.status)}</Badge></Td>
           <Td><div className="flex gap-1.5 justify-end whitespace-nowrap">
+            {["open", "assigned"].includes(w.status) && <Button small variant="ghost" onClick={() => setForm(w)}>{tr("Edit")}</Button>}
             {["open", "assigned"].includes(w.status) && <Button small variant="ghost" onClick={() => setDlg({ k: "assign", w })}>{tr("Assign")}</Button>}
             {["open", "assigned"].includes(w.status) && <Button small onClick={() => run(`/maintenance/work-orders/${w.id}/start/`)}>{tr("Start")}</Button>}
             {["open", "assigned", "in_progress"].includes(w.status) && <Button small onClick={() => setDlg({ k: "complete", w })}>{tr("Complete")}</Button>}
             {w.status === "completed" && <Button small variant="ghost" onClick={() => run(`/maintenance/work-orders/${w.id}/close/`)}>{tr("Close")}</Button>}
             {["open", "assigned", "in_progress"].includes(w.status) && <Button small variant="danger" onClick={() => confirm(tr("Cancel this work order?")) && run(`/maintenance/work-orders/${w.id}/cancel/`)}>{tr("Cancel")}</Button>}</div><DocsBtn target="maintenance.WorkOrder" id={w.id} /></Td></tr>))}</Table></Card>
-      {form && <FormModal docs="maintenance.WorkOrder" title={tr("New work order")} wide onClose={() => setForm(null)} fields={[
+      {form && <FormModal docs="maintenance.WorkOrder" title={form.id ? tr("Edit work order {0}", form.number) : tr("New work order")} initial={form.id ? { ...form, unit: form.unit ? String(form.unit) : "" } : form} wide onClose={() => setForm(null)} fields={[
             { k: "unit", label: tr("Unit (optional)"), type: "select", options: units.data?.map((u: any) => [String(u.id), u.code]) },
         { k: "title", label: tr("Problem"), required: true }, { k: "category", label: tr("Category"), type: "select", def: "other", addable: "work_category", options: ["electrical", "plumbing", "hvac", "lift", "cleaning", "security", "structural", "other"].map((x) => [x, pretty(x)] as [string, string]) },
         { k: "priority", label: tr("Priority"), type: "select", def: "normal", options: ["low", "normal", "high", "urgent"].map((x) => [x, pretty(x)] as [string, string]) }, { k: "due_date", label: tr("Due date"), type: "date" },
         { k: "charge_tenant", label: tr("Re-bill the tenant of this unit"), type: "checkbox" }, { k: "recharge_amount", label: tr("Amount to re-bill (before tax)"), type: "number", step: "0.01" },
         { k: "description", label: tr("Details"), type: "textarea" }]}
-        onSubmit={async (v) => { const rec = await api("/maintenance/work-orders/", { method: "POST", body: { ...v, unit: v.unit ? Number(v.unit) : null, due_date: v.due_date || null, recharge_amount: v.recharge_amount || 0, charge_tenant: !!v.charge_tenant } }); list.reload(); return rec; }} />}
+        onSubmit={async (v) => { const rec = await api(form.id ? `/maintenance/work-orders/${form.id}/` : "/maintenance/work-orders/", { method: form.id ? "PATCH" : "POST", body: { ...v, unit: v.unit ? Number(v.unit) : null, due_date: v.due_date || null, recharge_amount: v.recharge_amount || 0, charge_tenant: !!v.charge_tenant } }); list.reload(); return rec; }} />}
       {dlg?.k === "assign" && <FormModal title={tr("Assign {0}", dlg.w.number)} onClose={() => setDlg(null)} fields={[{ k: "user", label: tr("Technician"), type: "select", required: true, options: techs.data?.map((x: any) => [String(x.id), x.name]) }]}
         onSubmit={async (v) => { await api(`/maintenance/work-orders/${dlg.w.id}/assign/`, { method: "POST", body: { user: Number(v.user) } }); list.reload(); }} />}
       {dlg?.k === "complete" && <FormModal title={tr("Complete {0}", dlg.w.number)} onClose={() => setDlg(null)} fields={[

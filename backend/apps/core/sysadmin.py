@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from . import approvals
 from .exceptions import DomainError
-from .models import (MODULE_KEYS, PERMISSION_LEVELS, PORTAL_ROLES, ApprovalPolicy, ApprovalRequest, AuditLog, CustomRole, ModuleEntitlement,
+from .models import (MODULE_KEYS, PERMISSION_LEVELS, PORTAL_ROLES, ApprovalCase, ApprovalPolicy, ApprovalRequest, AuditLog, CustomRole, ModuleEntitlement,
                      Role, RolePermission, User, record_audit)
 from .settings_store import OWNER_ONLY, SETTINGS, all_settings, set_settings
 from .users_admin import STAFF_VALUES, IsCompanyAdmin
@@ -166,7 +166,7 @@ class PolicySerializer(serializers.ModelSerializer):
         fields = ["id", "name", "event", "event_label", "min_amount", "approver_role", "approver_label", "is_active"]
 
     def get_event_label(self, p):
-        return approvals.EVENTS.get(p.event, (p.event,))[0]
+        return approvals.event_label(p.organization, p.event)
 
     def get_approver_label(self, p):
         return approvals.role_label(p.organization, p.approver_role)
@@ -174,7 +174,7 @@ class PolicySerializer(serializers.ModelSerializer):
     def validate(self, d):
         org = _org(self.context["request"])
         ev = d.get("event", getattr(self.instance, "event", None))
-        if ev not in approvals.EVENTS:
+        if ev not in approvals.all_events(org):
             raise serializers.ValidationError({"event": "Choose an action from the list."})
         role = d.get("approver_role", getattr(self.instance, "approver_role", None))
         if not approvals.valid_role_code(org, role):
@@ -206,7 +206,52 @@ class PolicyViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def events(self, request):
-        return Response([{"value": k, "label": v[0], "module": v[1]} for k, v in approvals.EVENTS.items()])
+        return Response([{"value": k, "label": v[0], "module": v[1], "automatic": k in approvals.EVENTS} for k, v in approvals.all_events(_org(request)).items()])
+
+
+class CaseSerializer(serializers.ModelSerializer):
+    in_use = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ApprovalCase
+        fields = ["id", "code", "name", "module", "is_active", "in_use"]
+        read_only_fields = ["code"]
+
+    def get_in_use(self, c):
+        return ApprovalPolicy.objects.filter(organization=c.organization, event=c.code).exists() or ApprovalRequest.objects.filter(organization=c.organization, event=c.code).exists()
+
+    def validate_name(self, v):
+        v = (v or "").strip()
+        if len(v) < 3:
+            raise serializers.ValidationError("Give the case a clear name (at least 3 letters).")
+        return v
+
+
+class CaseViewSet(viewsets.ModelViewSet):
+    """The company's own cases that need approval. They appear in the workflow list and in Approvals -> New request."""
+    queryset = ApprovalCase.objects.all()
+    serializer_class = CaseSerializer
+    permission_classes = [IsAuthenticated, IsCompanyAdmin]
+
+    def get_queryset(self):
+        return ApprovalCase.objects.filter(organization=_org(self.request))
+
+    def perform_create(self, ser):
+        import re as _re
+        org = _org(self.request)
+        base = "custom." + (_re.sub(r"[^a-z0-9]+", "_", ser.validated_data["name"].lower()).strip("_") or "case")[:28]
+        code, n = base, 1
+        while ApprovalCase.objects.filter(organization=org, code=code).exists():
+            n += 1
+            code = f"{base}_{n}"
+        obj = ser.save(organization=org, code=code)
+        record_audit(self.request.user, "approval_case.create", obj, name=obj.name)
+
+    def perform_destroy(self, obj):
+        if self.get_serializer(obj).data["in_use"]:
+            raise DomainError("This case is used by a workflow or a request. Switch it off instead of deleting it.")
+        record_audit(self.request.user, "approval_case.delete", obj, name=obj.name)
+        obj.delete()
 
 
 class RequestSerializer(serializers.ModelSerializer):
@@ -222,7 +267,7 @@ class RequestSerializer(serializers.ModelSerializer):
                   "decided_by_name", "decided_at", "note", "created_at", "can_decide"]
 
     def get_event_label(self, r):
-        return approvals.EVENTS.get(r.event, (r.event,))[0]
+        return approvals.event_label(r.organization, r.event)
 
     def get_approver_label(self, r):
         return approvals.role_label(r.organization, r.approver_role)
@@ -251,6 +296,33 @@ class ApprovalViewSet(viewsets.ReadOnlyModelViewSet):
         elif scope == "mine":
             qs = qs.filter(requested_by=u)
         return qs.order_by("-id")
+
+    @action(detail=False, methods=["get"])
+    def cases(self, request):
+        """Cases a person can open a request for by hand."""
+        org = request.user.organization
+        return Response([{"value": k, "label": v[0], "module": v[1]} for k, v in approvals.all_events(org).items() if approvals.is_manual(k)])
+
+    @action(detail=False, methods=["post"], url_path="new")
+    def new(self, request):
+        if not request.user.organization_id or request.user.role in PORTAL_ROLES:
+            raise DomainError("Requests are for staff.")
+        d = request.data
+        r = approvals.open_request(request.user, d.get("event"), d.get("amount") or 0, d.get("summary", ""))
+        return Response(RequestSerializer(r, context={"request": request}).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def done(self, request, pk=None):
+        """The requester marks an approved manual request as carried out (so it is not left open)."""
+        r = self.get_object()
+        if r.requested_by_id != request.user.pk and request.user.role != Role.COMPANY_ADMIN:
+            raise DomainError("Only the person who asked can close it.")
+        if r.status != "approved":
+            raise DomainError("Only an approved request can be marked as done.")
+        r.status = "used"
+        r.save(update_fields=["status"])
+        record_audit(request.user, "approval.used", r, event=r.event, subject=r.subject)
+        return Response(RequestSerializer(r, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -431,3 +503,4 @@ router = SimpleRouter()
 router.register("sysadmin/roles", CustomRoleViewSet, basename="sysadmin-roles")
 router.register("sysadmin/workflows", PolicyViewSet, basename="sysadmin-workflows")
 router.register("approvals", ApprovalViewSet, basename="approvals")
+router.register("sysadmin/approval-cases", CaseViewSet, basename="sysadmin-approval-cases")

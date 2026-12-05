@@ -36,6 +36,7 @@ def _out(o: Organization):
 @transaction.atomic
 def create_company(actor, name, slug, admin_username, admin_password, currency="ETB", language="en", modules=None, fy_start=None):
     from apps.accounting.seed import create_fiscal_year, seed_default_chart
+    from apps.construction.seed import seed_default_cost_codes
     from .users_admin import _check_password
     name = (name or "").strip()
     if not name:
@@ -64,6 +65,7 @@ def create_company(actor, name, slug, admin_username, admin_password, currency="
     u.set_password(admin_password)
     u.save()
     seed_default_chart(org)
+    seed_default_cost_codes(org)
     y = int(fy_start[:4]) if fy_start else date.today().year
     create_fiscal_year(org, date(y, 1, 1), f"FY{y}")
     record_audit(actor, "company.create", None, organization=org, company=name, slug=slug)

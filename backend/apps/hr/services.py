@@ -11,7 +11,7 @@ from apps.core.exceptions import DomainError
 from apps.core.models import Organization, record_audit
 from apps.core.settings_store import get_setting
 
-from .models import Employee, EmployeeComponent, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
+from .models import Employee, HrUnit, EmployeeComponent, LeaveRequest, PayrollLine, PayrollRun, TaxBracket
 
 D = Decimal
 ZERO = D("0.00")
@@ -195,18 +195,22 @@ def _totals(run):
 
 
 @transaction.atomic
-def create_run(org, year, month, user):
+def create_run(org, year, month, user, unit=None):
     year, month = int(year), int(month)
     if not (1 <= month <= 12 and 2000 <= year <= 2100):
         raise DomainError("Choose a valid month and year.")
-    if PayrollRun.objects.filter(organization=org, year=year, month=month).exists():
+    if PayrollRun.objects.filter(organization=org, year=year, month=month, unit=unit).exists():
         raise DomainError("A payroll for this month already exists. Open it from the list.")
+    if unit is None and HrUnit.objects.filter(organization=org, is_active=True).exists() and Employee.objects.filter(organization=org, unit__isnull=False).exists():
+        raise DomainError("This company has separate HR units. Choose the unit to run payroll for.")
     first, last = date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
     emps = Employee.objects.filter(organization=org, hire_date__lte=last).exclude(status="terminated").order_by("employee_no")
+    if unit is not None:
+        emps = emps.filter(unit=unit)
     emps = [e for e in emps if e.end_date is None or e.end_date >= first]
     if not emps:
         raise DomainError("There are no active employees to pay for this month.")
-    run = PayrollRun.objects.create(organization=org, number=f"PAY-{year}-{month:02d}", year=year, month=month, created_by=user)
+    run = PayrollRun.objects.create(organization=org, number=f"PAY-{year}-{month:02d}" + (f"-{unit.code.upper()}" if unit else ""), year=year, month=month, unit=unit, created_by=user)
     skipped = []
     for e in emps:
         try:
@@ -244,6 +248,17 @@ def delete_run(run, user):
     run.delete()
 
 
+def _dims(run):
+    """Ledger dimensions for a unit's payroll journals: the unit's property, when one is set."""
+    return {"property": run.unit.property} if run.unit_id and run.unit.property_id else {}
+
+
+def unit_scope(user, qs, field="unit"):
+    """HR staff who are assigned to one or more units see only those units' records; everyone else sees all."""
+    mine = list(user.hr_units.values_list("pk", flat=True)) if getattr(user, "pk", None) else []
+    return qs.filter(**{f"{field}__in": mine}) if mine else qs
+
+
 def _last_day(run):
     return date(run.year, run.month, calendar.monthrange(run.year, run.month)[1])
 
@@ -263,12 +278,14 @@ def approve_run(run, user):
     _totals(run)
     run.refresh_from_db()
     gross_pay = run.gross
+    run.status = "approved"                      # while posting, this payroll counts as pending: a rule upgrade must wait until it is remitted
+    run.save(update_fields=["status"])
     je = rules.post_event(run.organization, "payroll.approve", _last_day(run),
                           [{"role": "salary", "amount": gross_pay}, {"role": "employer_pension", "amount": run.employer_pension},
                            {"role": "paye", "amount": run.income_tax}, {"role": "pension", "amount": run.employee_pension + run.employer_pension},
                            {"role": "employee_pension", "amount": run.employee_pension}, {"role": "employer_pension_payable", "amount": run.employer_pension},
                            {"role": "deductions", "amount": run.other_deductions}, {"role": "net", "amount": run.net_pay}],
-                          memo=f"Payroll {run.number}", user=user, source_type="payroll", source_id=run.number, idempotency_key=f"payroll-approve-{run.pk}")
+                          memo=f"Payroll {run.number}", dims=_dims(run), user=user, source_type="payroll", source_id=run.number, idempotency_key=f"payroll-approve-{run.pk}")
     run.status, run.approve_journal, run.approved_at = "approved", je, timezone.now()
     run.save(update_fields=["status", "approve_journal", "approved_at"])
     record_audit(user, "payroll.approve", run, net=str(run.net_pay))
@@ -282,7 +299,7 @@ def pay_run(run, method, on, user):
         raise DomainError("Approve the payroll before paying it." if run.status == "draft" else "This payroll is already paid.")
     je = rules.post_event(run.organization, "payroll.pay", on,
                           [{"role": "payable", "amount": run.net_pay}, {"role": "settlement", "amount": run.net_pay, "account": rules.method_account(run.organization, method)}],
-                          memo=f"Salaries {run.number}", user=user, source_type="payroll_pay", source_id=run.number, idempotency_key=f"payroll-pay-{run.pk}")
+                          memo=f"Salaries {run.number}", dims=_dims(run), user=user, source_type="payroll_pay", source_id=run.number, idempotency_key=f"payroll-pay-{run.pk}")
     run.status, run.pay_journal, run.paid_at = "paid", je, timezone.now()
     run.save(update_fields=["status", "pay_journal", "paid_at"])
     record_audit(user, "payroll.pay", run, net=str(run.net_pay), method=method)
@@ -302,7 +319,7 @@ def remit_run(run, method, on, user):
                           [{"role": "paye", "amount": run.income_tax}, {"role": "pension", "amount": pension},
                            {"role": "employee_pension", "amount": run.employee_pension}, {"role": "employer_pension_payable", "amount": run.employer_pension},
                            {"role": "settlement", "amount": total, "account": rules.method_account(run.organization, method)}],
-                          memo=f"Tax and pension {run.number}", user=user, source_type="payroll_remit", source_id=run.number, idempotency_key=f"payroll-remit-{run.pk}")
+                          memo=f"Tax and pension {run.number}", dims=_dims(run), user=user, source_type="payroll_remit", source_id=run.number, idempotency_key=f"payroll-remit-{run.pk}")
     run.remit_journal, run.remitted_at = je, timezone.now()
     run.save(update_fields=["remit_journal", "remitted_at"])
     record_audit(user, "payroll.remit", run, total=str(total), method=method)

@@ -38,10 +38,14 @@ def test_draft_po_can_be_edited_and_approved_po_cannot(api):
 def test_bill_edit_only_reference_due_date_and_note(api):
     s, it, po = mk_po(api)
     api.post(f"/api/v1/procurement/orders/{po['id']}/approve/")
+    line = api.get(f"/api/v1/procurement/orders/{po['id']}/").data["lines"][0]["id"]
+    assert api.post(f"/api/v1/procurement/orders/{po['id']}/receive/", {"date": "2026-03-02", "lines": [{"line": line, "qty": 50}]}, format="json").status_code == 201   # a bill needs received goods
     b = api.post("/api/v1/procurement/bills/", {"supplier": s["id"], "po": po["id"], "date": "2026-03-03", "due_date": "2026-04-03",
                  "amount": "1000", "supplier_ref": "B-1"}, format="json")
     assert b.status_code == 201, b.data
     r = api.patch(f"/api/v1/procurement/bills/{b.data['id']}/", {"supplier_ref": "B-2", "due_date": "2026-04-10", "memo": "ok", "amount": "5"}, format="json")
+    assert r.status_code == 400                                      # amounts cannot be changed on a posted bill
+    r = api.patch(f"/api/v1/procurement/bills/{b.data['id']}/", {"supplier_ref": "B-2", "due_date": "2026-04-10", "memo": "ok"}, format="json")
     assert r.status_code == 200, r.data
     got = api.get(f"/api/v1/procurement/bills/{b.data['id']}/").data
     assert got["supplier_ref"] == "B-2" and got["due_date"] == "2026-04-10" and got["memo"] == "ok"
@@ -72,6 +76,8 @@ def test_invoice_and_receipt_edit_limits(api, mall, vat):
     inv = api.get("/api/v1/billing/invoices/").data["results"][0]
     assert inv["contract_no"] == l["contract_no"] and inv["summary"]
     r = api.patch(f"/api/v1/billing/invoices/{inv['id']}/", {"due_date": "2026-01-20", "memo": "agreed", "total": "1"}, format="json")
+    assert r.status_code == 400                                          # amounts cannot be changed on an issued invoice
+    r = api.patch(f"/api/v1/billing/invoices/{inv['id']}/", {"due_date": "2026-01-20", "memo": "agreed"}, format="json")
     assert r.status_code == 200, r.data
     got = api.get(f"/api/v1/billing/invoices/{inv['id']}/").data
     assert got["due_date"] == "2026-01-20" and got["memo"] == "agreed" and got["total"] == inv["total"]
@@ -80,6 +86,8 @@ def test_invoice_and_receipt_edit_limits(api, mall, vat):
     assert p.status_code == 201
     api.post("/api/v1/billing/payments/", {"tenant": t["id"], "amount": "100", "method": "telebirr", "reference": "TB9", "date": "2026-01-07"}, format="json")
     r = api.patch(f"/api/v1/billing/payments/{p.data['id']}/", {"reference": "TB2", "memo": "slip", "amount": "9"}, format="json")
+    assert r.status_code == 400                                      # amounts cannot be changed on a recorded receipt
+    r = api.patch(f"/api/v1/billing/payments/{p.data['id']}/", {"reference": "TB2", "memo": "slip"}, format="json")
     assert r.status_code == 200, r.data
     got = api.get(f"/api/v1/billing/payments/{p.data['id']}/").data
     assert got["reference"] == "TB2" and got["memo"] == "slip" and got["amount"] == "5000.00" and got["applied_to"]

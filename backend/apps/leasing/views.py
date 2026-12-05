@@ -67,8 +67,13 @@ class LeaseViewSet(OrgScopedViewSet):
 
     @action(detail=True, methods=["post"])
     def terminate(self, request, pk=None):
+        from apps.core.approvals import gate
         d = request.data.get("date")
-        lease = services.terminate_lease(self.get_object(), date.fromisoformat(d) if d else date.today(),
+        lease0 = self.get_object()
+        blocked = gate(request, "lease.terminate", f"terminate:{lease0.pk}", 0, f"End lease {lease0.pk}")
+        if blocked:
+            return blocked
+        lease = services.terminate_lease(lease0, date.fromisoformat(d) if d else date.today(),
                                          request.data.get("reason", ""), request.user)
         return Response(LeaseSerializer(lease).data)
 
@@ -94,8 +99,13 @@ class LeaseViewSet(OrgScopedViewSet):
 
     @action(detail=True, methods=["post"], url_path="settle-deposit")
     def settle_deposit(self, request, pk=None):
+        from apps.core.approvals import gate
         d = request.data
-        lease = billing.settle_deposit(self.get_object(), d.get("refund", 0), d.get("apply_to_arrears", 0),
+        lease0 = self.get_object()
+        blocked = gate(request, "deposit.settle", f"deposit:{lease0.pk}", d.get("refund", 0), f"Settle deposit of lease {lease0.pk}")
+        if blocked:
+            return blocked
+        lease = billing.settle_deposit(lease0, d.get("refund", 0), d.get("apply_to_arrears", 0),
                                        d.get("deduction_income", 0), date.fromisoformat(d.get("date") or str(date.today())),
                                        request.user, refund_method=d.get("refund_method", ""))
         return Response(LeaseSerializer(lease).data)

@@ -1,0 +1,136 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Triple Vox ERP: implementation plan for the bakery, injera and stew production client</title>
+<style>
+@page{size:A4;margin:14mm 13mm 16mm}
+body{font-family:Segoe UI,Helvetica,Arial,sans-serif;font-size:10pt;line-height:1.42;color:#1d2433;max-width:980px;margin:0 auto;padding:18px}
+h1{font-size:22pt;margin:0 0 4px;color:#0b3d91}h2{font-size:14pt;margin:22px 0 6px;padding:6px 10px;background:#eaf1ff;border-left:5px solid #0b3d91;break-after:avoid}
+h3{font-size:11pt;margin:14px 0 4px;color:#0b3d91;break-after:avoid}p{margin:5px 0}.sub{color:#5b6577;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;margin:6px 0 10px;font-size:9pt}th,td{border:1px solid #cfd8e6;padding:4px 6px;vertical-align:top;text-align:left}th{background:#f2f5fb}
+tr{break-inside:avoid}.ok{background:#e9f7ee}.part{background:#fff6dd}.gap{background:#fdecec}
+.box{border:1px solid #cfd8e6;border-left:4px solid #e0a100;background:#fffaf0;padding:6px 10px;margin:8px 0;break-inside:avoid}
+code{background:#f1f3f7;padding:0 3px;border-radius:3px;font-size:9pt}ul{margin:4px 0 6px 18px;padding:0}li{margin:2px 0}
+.tag{display:inline-block;padding:0 6px;border-radius:8px;font-size:8pt;font-weight:600}
+.t-ok{background:#cdeedb}.t-part{background:#ffe9a8}.t-gap{background:#f9c9c9}
+</style></head><body>
+<h1>Implementation plan: food production, distribution and shops</h1>
+<div class="sub">For the second client (bakery, injera and stew production with its own shops). Built on the Triple Vox Property &amp; Hospitality ERP. Prepared 5 December 2026 from the client&rsquo;s &ldquo;Internal Control&rdquo; document, Articles 8 to 13 (English and Amharic copies; both have the same content).</div>
+
+<h2>1. In short</h2>
+<p>The client runs a chain: <b>Main Store &rarr; Mini Stores (Bakery, Injera, Stew) &rarr; Production &rarr; Inventory of finished goods &rarr; Distribution &rarr; Distribution assistants &rarr; Shops &rarr; daily cash and stock reconciliation with Finance</b>. Every hand-over is a numbered paper form (Forms 1, 5, 6, 7, 8, 9, 10, 11 and a carry-over form) with signatures, approvals and fixed copies.</p>
+<p><b>What we already have</b> covers the money side and the basic stock: warehouses, stock items with weighted-average and FIFO cost, purchase orders, goods received, supplier bills and payments, issuing stock to a cost centre, journals through the posting engine, VAT and withholding, roles and permissions, approvals, attachments, exports, five languages, multi-company, HR and payroll for the staff.</p>
+<p><b>What is missing</b> is the operational middle: requisition and issue documents with approvals and signatures, <b>recipes and production orders</b>, spoilage control, distribution to shops, <b>shop daily close</b> (sales, cash register X/Z reports, bank deposit, stock count) and the discrepancy reports to Finance. These are about six new building blocks, in five phases (section 7). Phase 0 can start the day the client signs, using what exists.</p>
+
+<h2>2. What the document says (the rules the system must enforce)</h2>
+<table><tr><th>Where</th><th>Rule</th><th>System meaning</th></tr>
+<tr><td>Art. 8</td><td>A department asks the Main Store for inputs on <b>Form 1</b>, verified by its department head. The store checks stock, issues, and gets the receiver&rsquo;s signature on <b>Form 5</b>. Form 5 has 4 copies: Finance, Main Store, the person handing over, and the pad.</td><td>Requisition with approval; transfer note with receiver signature; print 4 copies; stock check before issue.</td></tr>
+<tr><td>Art. 9</td><td>Mini Store (one view per Bakery, Injera, Stew) keeps <b>at least two days&rsquo; stock</b>. Supervisors raise <b>Form 6</b> (day&rsquo;s inputs from the quantity ordered by Marketing and Sales), approved by the Section head. Mini Store calculates the inputs, has the <b>Portioning</b> section prepare what needs it, issues on <b>Form 7</b> with the supervisors&rsquo; signature.</td><td>Input requisition approved by section head; issue note signed; preparation (portioning) as a recorded step; a calculated &ldquo;days of stock&rdquo; per item.</td></tr>
+<tr><td>Art. 9</td><td>Below two days: Mini Store sends a summary of Form 7 and asks the Main Store for replenishment on Form 1, approved by the <b>Operations Manager</b> (Bakery, Injera) or the <b>Outlet Manager</b> (Stew).</td><td>Automatic replenishment proposal from usage; approver depends on section.</td></tr>
+<tr><td>Art. 9</td><td>Bakery may hold up to <b>500 kg of wheat flour</b> on hand.</td><td>Maximum stock per item per store, with a warning on receipt.</td></tr>
+<tr><td>Art. 9</td><td>Stew: Mini Store records every item sent to and received back from the Portioning and Raw Materials sections; those sections keep their own records.</td><td>Preparation job with out/in quantities and yield.</td></tr>
+<tr><td>Art. 10</td><td>Production works from the company <b>recipe</b>. <b>Daily spoilage must not exceed 1%</b> per product. After Quality Control, supervisors count and hand finished goods to Inventory on <b>Form 8</b> and report the same day. Unsellable goods go to Distribution on <b>Form 11</b>. Unused inputs, unfinished work and un-handed products are written on the <b>carry-over form</b> for the next shift. Section heads consolidate Forms 8, 11 and carry-over and send them to Finance daily.</td><td>Recipes, production orders, expected vs actual output, spoilage % with alert, carry-over documents, daily consolidation pack for Finance.</td></tr>
+<tr><td>Art. 11</td><td>Distribution receives finished goods from Inventory (<b>Form 9</b>), counts them, and hands them to distribution assistants (Form 9). Spoiled goods from Production (Form 11) and sell-by returns from shops (Form 11) go to the <b>QC holding area</b>; QC counts and hands them to <b>approved charities</b> and obtains a valid receipt.</td><td>Dispatch lists; QC holding stock; donation record with receipt attached and charity register.</td></tr>
+<tr><td>Art. 12</td><td>Assistants deliver to shops on schedule; the shop verifies the count; <b>Form 10</b>. Shop-to-shop transfers ordered by the Sales Manager. Sell-by returns are collected from shops on Form 11.</td><td>Delivery with shop confirmation of count (differences recorded), inter-shop transfer, returns.</td></tr>
+<tr><td>Art. 13</td><td>Shops record receipts in the Finance Excel template, issue cash-register receipts (handwritten if power fails, with notice to the revenue authority), reconcile the day&rsquo;s sales in the <b>Maraki</b> view report with the register <b>X-report</b>, deposit cash, hand over between morning and afternoon shifts with a stock count, record the <b>Z-report</b>, check closing stock equals the Excel balance, report discrepancies to Finance, send Z-report, handwritten receipts and the deposit slip.</td><td>Shop daily close screen replacing the Excel template: opening stock, receipts, sales, returns, closing count, cash vs Z-report vs recorded sales, deposit slip, attachments, discrepancy report.</td></tr></table>
+
+<div class="box"><b>Points in the document to confirm with the client before building</b> (they change the design):
+<ul><li><b>Form numbers are reused.</b> Form 9 is both &ldquo;Finished Product Receipt&rdquo; and &ldquo;Distribution Handover&rdquo;. Form 11 is Spoilage Handover, Returns Receipt, Shop Product Receipt and Product Handover. We will model each <i>purpose</i> as its own document type and print the client&rsquo;s form number on it, unless they want the forms renumbered.</li>
+<li>Article 8 says Bahir Dar Baltina &ldquo;acting as a main store&rdquo; sends inputs on Form 5. Is it a supplier, an affiliate or the same company? It decides whether it is a warehouse or a supplier with its own bills.</li>
+<li>Article 10 says Production requests inputs from <i>Main Store and Mini Store</i> on Form 6, but Article 9 says supervisors submit Form 6 to the Mini Store only. Which store serves which input?</li>
+<li>Replenishment approver: Operations Manager (Bakery, Injera) but Outlet Manager (Stew). Intended?</li>
+<li>&ldquo;Two days&rdquo; of stock: based on the last 7 or 30 days&rsquo; usage, or on the production plan? We propose usage of the last 14 days, editable per item.</li>
+<li>How many shops, one legal entity or several, one cash register each, and how does Maraki export (file, database, API)?</li>
+<li>Is selling price set per shop or one list? VAT 15% or turnover tax on bread and injera? (Settings, to be confirmed with their tax adviser.)</li></ul></div>
+
+<h2>3. Fit and gap against the app we have</h2>
+<table><tr><th>Need</th><th>Today</th><th>What to add</th></tr>
+<tr class="ok"><td>Companies, users, roles, five languages, audit trail, attachments</td><td><span class="tag t-ok">have</span></td><td>New roles (section 5); Amharic forms print.</td></tr>
+<tr class="ok"><td>Items, units, suppliers, purchase orders, goods received, supplier bills, payments, withholding, VAT</td><td><span class="tag t-ok">have</span></td><td>Min/max stock per store; expiry dates on lots (flour, yeast, eggs, meat).</td></tr>
+<tr class="part"><td>Main Store and Mini Stores</td><td><span class="tag t-part">partly</span> warehouses exist, no hierarchy or type</td><td>Warehouse <b>type</b> (main, mini, production, finished goods, QC holding, shop) and parent; per-store item limits.</td></tr>
+<tr class="part"><td>Form 1 / Form 6 requisitions with approval</td><td><span class="tag t-part">partly</span> approvals exist (maker-checker for journals); stock issue is a direct action</td><td>Requisition document with lines, status, approval by section head / Operations or Outlet Manager, link to the issue.</td></tr>
+<tr class="part"><td>Form 5 / Form 7 signed transfer and issue</td><td><span class="tag t-part">partly</span> stock issue and transfer between warehouses</td><td>Transfer/issue note with receiver confirmation (PIN or signature on tablet), numbered, printable with 4 copies.</td></tr>
+<tr class="gap"><td>Recipes, input calculation from quantity ordered</td><td><span class="tag t-gap">missing</span></td><td>Recipe (bill of materials) with yield, versions, per product; &ldquo;calculate inputs&rdquo; button on Form 6.</td></tr>
+<tr class="gap"><td>Production order, actual output, spoilage, Form 8, carry-over</td><td><span class="tag t-gap">missing</span></td><td>Production order and run; expected vs actual; spoilage % with 1% alert; carry-over document; finished goods into stock at recipe cost.</td></tr>
+<tr class="gap"><td>Portioning / raw-material preparation</td><td><span class="tag t-gap">missing</span></td><td>Preparation job: out to the section, back prepared, yield and loss.</td></tr>
+<tr class="gap"><td>Quality Control hold, charity donations</td><td><span class="tag t-gap">missing</span></td><td>QC holding warehouse; donation with charity register, receipt attached; posts spoilage / donation expense.</td></tr>
+<tr class="gap"><td>Distribution to shops, shop confirmation, shop-to-shop transfer, returns</td><td><span class="tag t-gap">missing</span> (hotel outlets are hotel-only)</td><td>Dispatch note per route and shop, shop count confirmation with differences, transfer, returns document.</td></tr>
+<tr class="gap"><td>Shop daily close, X/Z-report, cash and deposit, discrepancies</td><td><span class="tag t-gap">missing</span> (Excel today)</td><td>Shop day screen and daily Finance consolidation (section 4.6).</td></tr>
+<tr class="part"><td>Sales posting, cash, bank deposit</td><td><span class="tag t-part">partly</span> receipts and bank accounts (batch 74)</td><td>Daily sales journal per shop; deposit as a transfer cash to bank account; shortage and overage accounts.</td></tr>
+<tr class="part"><td>Maraki POS</td><td><span class="tag t-gap">missing</span></td><td>Import of the Maraki view report (file or API) and match with typed figures. Needs a sample file.</td></tr>
+<tr class="ok"><td>Staff, payroll, leave</td><td><span class="tag t-ok">have</span></td><td>HR units (batch 74): Production, Shops, Distribution as separate payrolls.</td></tr></table>
+
+<h2>4. Design</h2>
+<h3>4.1 Stores and stock</h3>
+<ul><li>Warehouse types: <code>main</code>, <code>mini</code> (Bakery, Injera, Stew), <code>prep</code> (Portioning, Raw Materials), <code>production</code> (floor stock of the day), <code>finished</code> (Inventory of finished goods), <code>qc_hold</code>, <code>shop</code>. Each warehouse has an optional parent and a responsible person.</li>
+<li>Per item and store: <b>minimum days</b> (default 2), <b>maximum quantity</b> (flour 500 kg in the Bakery Mini Store), shelf life; lots with expiry where it matters.</li>
+<li>Every movement is one <b>stock document</b> with a number, lines, status (draft, approved, issued, received, cancelled), signer names and times. Existing issue and transfer functions are reused underneath so costing and journals stay the same.</li></ul>
+<h3>4.2 Documents (the forms)</h3>
+<table><tr><th>Form</th><th>Document type</th><th>From &rarr; To</th><th>Approval / signature</th></tr>
+<tr><td>1</td><td>Materials requisition</td><td>Department or Mini Store &rarr; Main Store</td><td>Department head; for replenishment Operations or Outlet Manager</td></tr>
+<tr><td>5</td><td>Transfer / handover note (4 copies)</td><td>Main Store &rarr; requester</td><td>Receiver signs; copies: Finance, Main Store, giver, pad</td></tr>
+<tr><td>6</td><td>Input requisition (with &ldquo;calculate from recipe&rdquo;)</td><td>Section supervisor &rarr; Mini Store</td><td>Section head</td></tr>
+<tr><td>7</td><td>Input issue note</td><td>Mini Store &rarr; Section</td><td>Supervisor signs</td></tr>
+<tr><td>8</td><td>Finished product handover</td><td>Production &rarr; finished-goods Inventory</td><td>Supervisor counts after QC; Section head informed same day</td></tr>
+<tr><td>9</td><td>Finished product receipt / Distribution handover</td><td>Inventory &rarr; Distribution &rarr; assistant</td><td>Receiver signs each step</td></tr>
+<tr><td>10</td><td>Shop delivery</td><td>Assistant &rarr; shop</td><td>Shop staff verify count; differences recorded</td></tr>
+<tr><td>11</td><td>Spoilage handover, returns receipt, shop product receipt, product handover</td><td>Production, shop or assistant &rarr; Distribution &rarr; QC holding</td><td>Receiver signs</td></tr>
+<tr><td>&mdash;</td><td>Carry-over (inputs and/or products)</td><td>Supervisor &rarr; next shift supervisor, Section head</td><td>Both supervisors</td></tr></table>
+<p>Signature options, to be chosen with the client: PIN confirmation by the receiver on a phone or tablet (default), a drawn signature on a tablet, or print and sign on paper then attach the scan. Every printed form shows the document number, date, giver, receiver and a QR code that opens the record (the QR component already exists from batch 73).</p>
+<h3>4.3 Recipes and production</h3>
+<ul><li><b>Recipe</b>: product, batch size and unit, list of inputs with quantity per batch, expected yield, version and active dates. Changing a recipe makes a new version; old production keeps its version.</li>
+<li><b>Production order</b> from Marketing and Sales (product, quantity, date, shop or route if known). &ldquo;Calculate inputs&rdquo; fills Form 6 from the recipe.</li>
+<li><b>Production run</b> (per section and shift): inputs actually issued (from Form 7), good output, spoilage, unused inputs, unfinished work. Spoilage % = spoiled / (good + spoiled); over 1% turns red and notifies the Section head and Operations Manager.</li>
+<li>Accounting: issue to production Dr Production inputs (WIP) / Cr Raw materials; Form 8 Dr Finished goods / Cr WIP at recipe cost; spoilage Dr Spoilage expense / Cr WIP; any difference between recipe and actual input is a <b>usage variance</b> report.</li></ul>
+<h3>4.4 Quality Control, distribution and charity</h3>
+<ul><li>QC approval is a status on the Form 8 lines (accepted / rejected). Rejected goods go to the <b>QC holding</b> warehouse via Distribution (Form 11).</li>
+<li>Dispatch: Distribution plans deliveries per shop and schedule from stock and shop orders; the assistant takes the load (Form 9), the shop confirms counts (Form 10). A count difference creates an adjustment that needs the Distribution head&rsquo;s approval.</li>
+<li>Sell-by returns come back by Form 11 into QC holding. QC counts and records a <b>donation</b> to an approved charity from a charity register, with the receipt scanned and attached. Posting: Dr Donations (or spoilage) expense / Cr Finished goods.</li></ul>
+<h3>4.5 Replenishment rules</h3>
+<ul><li>Days of stock = quantity on hand / average daily use over a chosen period. Below the minimum days the system proposes a Form 1 with the quantity needed to reach a target (default 3 days), for the right approver.</li>
+<li>Receiving above a maximum (flour 500 kg) warns the Mini Store keeper and needs a reason to continue.</li></ul>
+<h3>4.6 Shop daily close</h3>
+<p>One screen per shop and day, replacing the Finance Excel template: opening stock; receipts (Form 10) and transfers; sales by product (typed, or imported from Maraki); returns (Form 11); expected closing stock; counted closing stock; <b>X-report</b> (morning shift) and <b>Z-report</b> (afternoon shift) totals; cash counted; bank deposit amount and slip number; handwritten receipts (number range and reason, power outage note); attachments (Z-report photo, deposit slip). The system compares: sales recorded vs Z-report, cash vs Z-report cash, closing stock vs counted. Any difference above a tolerance becomes a <b>discrepancy</b> sent to Finance. Posting per day and shop: Dr Cash or Bank / Cr Sales and VAT; Dr Cost of goods sold / Cr Finished goods; cash short or over to its own accounts. Shift hand-over between morning and afternoon staff records the count and both names under the shop manager.</p>
+<h3>4.7 Finance consolidation</h3>
+<p>A daily pack for Finance: all Forms 8, 11 and carry-over by section, shop closes with discrepancies, deposits against bank statement lines, stock movements. The Finance user marks each item as reviewed. Month-end: production cost per product, spoilage by section, shop margin.</p>
+
+<h2>5. Roles and permissions</h2>
+<table><tr><th>Person in the document</th><th>Role in the system</th><th>Can</th></tr>
+<tr><td>Department head</td><td>Department approver</td><td>Approve Form 1 for own department</td></tr>
+<tr><td>Main Store keeper</td><td>Storekeeper (main)</td><td>Receive purchases, issue on Form 5</td></tr>
+<tr><td>Mini Store keeper</td><td>Storekeeper (mini), limited to own store</td><td>Issue on Form 7, raise Form 1</td></tr>
+<tr><td>Bakery / Injera / Stew supervisor</td><td>Production supervisor (own section)</td><td>Raise Form 6, sign Form 7, make Form 8 / 11 / carry-over</td></tr>
+<tr><td>Section head</td><td>Production section head</td><td>Approve Form 6, consolidate daily forms</td></tr>
+<tr><td>Operations Manager / Outlet Manager</td><td>Manager approver</td><td>Approve replenishment Form 1, see spoilage alerts</td></tr>
+<tr><td>Quality Control</td><td>QC officer</td><td>Accept or reject finished goods, manage the holding area and donations</td></tr>
+<tr><td>Distribution staff, assistants</td><td>Distribution / driver</td><td>Form 9, Form 10, returns; see only their own loads</td></tr>
+<tr><td>Shop staff, shop manager</td><td>Shop user (own shop only), shop manager</td><td>Confirm deliveries, do the daily close; manager approves shift hand-over</td></tr>
+<tr><td>Sales Manager</td><td>Sales manager</td><td>Production orders, shop transfers</td></tr>
+<tr><td>Finance</td><td>Accountant / Finance Manager (existing)</td><td>Review pack, discrepancies, post, deposits</td></tr></table>
+<p>The existing per-company role permissions and a new &ldquo;limited to store / shop&rdquo; scope (same idea as the HR unit scope added in batch 74) keep each person to their own place.</p>
+
+<h2>6. Reports and alerts</h2>
+<ul><li>Stock days per item per store; items below minimum or above maximum; expiring lots.</li>
+<li>Spoilage % per product, section and day (red above 1%); top causes.</li>
+<li>Recipe versus actual input (usage variance); yield per batch.</li>
+<li>Delivery differences per shop and per assistant; returns and donations by product and shop.</li>
+<li>Shop daily close status (done, late, discrepancy) and cash deposit status.</li>
+<li>Production cost per unit, shop sales and margin, daily consolidation pack.</li>
+<li>Forms not signed or not approved within a day.</li></ul>
+
+<h2>7. Phases</h2>
+<table><tr><th>Phase</th><th>Content</th><th>Size</th><th>Result</th></tr>
+<tr><td>0. Set-up now</td><td>Company, users and roles, items and units, warehouses named as the client&rsquo;s stores, suppliers, opening stock, chart of accounts for production and shops, bank accounts, HR units.</td><td>Days, no code</td><td>Purchasing, store stock and payroll live while the rest is built.</td></tr>
+<tr><td>1. Documents and approvals</td><td>Warehouse types, Form 1, 5, 6, 7 with approvals, PIN signature, printing with copies and QR, min/max and days of stock, replenishment proposal.</td><td>Medium</td><td>Paper flow between stores replaced and traceable.</td></tr>
+<tr><td>2. Recipes and production</td><td>Recipes with versions, production orders, calculate inputs, runs, spoilage alert, Form 8, carry-over, preparation jobs, journals.</td><td>Large</td><td>Production cost and spoilage control.</td></tr>
+<tr><td>3. QC, distribution, charity</td><td>QC status, holding area, Forms 9, 10, 11, dispatch, shop count confirmation, returns, shop transfer, donations with receipts.</td><td>Medium</td><td>Every loaf traced from oven to shop or charity.</td></tr>
+<tr><td>4. Shops</td><td>Shop day screen, X/Z reports, deposits, handwritten receipts, shift hand-over, discrepancies, Maraki import, sales and cost posting.</td><td>Large</td><td>Excel template retired; Finance sees the day in one pack.</td></tr>
+<tr><td>5. Finance and polish</td><td>Daily consolidation, variance and cost reports, dashboards, mobile and low-connection use for shops, Amharic printed forms, translations reviewed by the client&rsquo;s staff.</td><td>Medium</td><td>Month-end close and management reporting.</td></tr></table>
+<p>Each phase is delivered as a batch with tests, the four guides updated (a new section for this client) and a hand-over note. We suggest the client uses phase 1 for two weeks before phase 2 starts, so the paper forms and the system run side by side.</p>
+
+<h2>8. Risks and what we need from the client</h2>
+<ul><li><b>Connectivity in shops and at the production floor.</b> If the connection drops, the day cannot stop. Plan: tablets with a saved-draft mode and quick sync; confirm the real conditions first.</li>
+<li><b>Recipes are the heart.</b> Without correct recipes, input calculation and the 1% rule are meaningless. The client must supply each recipe with batch size and expected yield, including how portioning changes weight.</li>
+<li><b>Maraki.</b> We need a sample view report and the cash-register X and Z reports. If Maraki has no export, shops type the totals and attach the photo.</li>
+<li><b>Tax.</b> VAT or turnover tax on products, receipts from the fiscal cash register, handwritten receipts rules: configured as settings and confirmed by the client&rsquo;s tax adviser.</li>
+<li><b>Adoption.</b> Supervisors and shop staff change from paper. Start with PIN sign-off and keep the printed copy; train section by section.</li>
+<li>Answers to the questions in section 2, a list of shops and stores, the item list with units and opening balances, the approver names, and the charities.</li></ul>
+<p class="sub">Nothing in this plan is built yet. The existing functions named above are in the app from earlier batches; the new parts are proposals to agree with the client before the build starts.</p>
+</body></html>

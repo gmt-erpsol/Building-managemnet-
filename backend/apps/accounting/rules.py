@@ -393,9 +393,23 @@ def resolve_rule(org, event, on, ctx):
 def method_account(org, method):
     """Account for a payment method. A company can map any method ('mobile_money', 'cheque', ...) to its own account under Default accounts
     with the key 'method_<name>'; otherwise cash goes to 'cash' and everything else to 'bank'."""
+    if method != "cash":
+        from .bankctx import current
+        from .models import BankAccount
+        want = current()
+        if want:                                                       # the person picked one of the company's bank accounts on the form
+            b = BankAccount.objects.filter(organization=org, pk=want, is_active=True).select_related("account").first()
+            if b is None:
+                raise AccountingError("Unknown or inactive bank account.")
+            return b.account
     m = AccountMapping.objects.filter(organization=org, key=f"method_{method}").select_related("account").first()
     if m:
         return m.account
+    if method != "cash":
+        from .models import BankAccount
+        d = BankAccount.objects.filter(organization=org, is_default=True, is_active=True).select_related("account").first()
+        if d:                                                          # the company's default bank account
+            return d.account
     return _acct(org, "cash" if method == "cash" else "bank")
 
 
@@ -437,6 +451,8 @@ def build_lines(org, rule: PostingRule, components, dims=None, memo=""):
         for c in [c for c in comps if c["role"] == rl.role]:
             if rl.account_id:
                 account = rl.account
+            elif c.get("account") is not None and c.get("override"):
+                account = _acct(org, c["account"])          # the transaction insists on this account (e.g. a deposit refunded from cash) over the rule's default key
             elif rl.account_key:
                 account = _acct(org, rl.account_key)
             elif c.get("account") is not None:

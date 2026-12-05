@@ -278,7 +278,7 @@ def settle_deposit(lease: Lease, refund, apply_to_arrears, deduction_income, dat
         raise DomainError(f"Only {open_balance} is owed by this tenant; the amount applied to arrears cannot be higher. Refund the rest or record it as a deduction.")
     ctx, dims = rules.unit_context(lease.unit)
     rules.post_event(org, "tenant.deposit.settlement", date,
-                     [{"role": "held", "amount": held}, {"role": "refund", "amount": refund, **({"account": rules.method_account(org, refund_method)} if refund_method else {})}, {"role": "arrears", "amount": arrears}, {"role": "deduction", "amount": ded}],
+                     [{"role": "held", "amount": held}, {"role": "refund", "amount": refund, **({"account": rules.method_account(org, refund_method), "override": True} if refund_method else {})}, {"role": "arrears", "amount": arrears}, {"role": "deduction", "amount": ded}],
                      ctx=ctx, dims=dims, memo=f"Deposit settlement {lease.contract_no}", user=user, source_type="deposit_settlement", source_id=lease.pk,
                      idempotency_key=f"deposit-settle-{lease.pk}-{lease.deposit_received}-{lease.deposit_settled}")
     lease.deposit_settled += held

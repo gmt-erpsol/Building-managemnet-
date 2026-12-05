@@ -6,7 +6,18 @@ from . import services
 from .models import CostAllocation, CostCode, CostEntry, Project, ProgressUpdate
 
 ProgressSerializer = plain(ProgressUpdate, read_only=("project",))
-CostCodeSerializer = plain(CostCode)
+class CostCodeSerializer(plain(CostCode)):
+    group = serializers.SerializerMethodField()
+    group_code = serializers.SerializerMethodField()
+
+    def get_group(self, o):
+        g = o.parent or o
+        return f"{g.code} {g.name}"
+
+    def get_group_code(self, o):
+        return (o.parent or o).code
+
+
 AllocationSerializer = plain(CostAllocation, read_only=("cost",))
 class CostSerializer(plain(CostEntry, read_only=("journal", "source", "created_by", "project", "paid", "retention_released"))):
     allocations = AllocationSerializer(many=True, read_only=True)

@@ -215,6 +215,54 @@ class AccountingSettings(OrgScopedModel):
         constraints = [models.UniqueConstraint(fields=["organization"], name="uniq_acc_settings")]
 
 
+class BankAccount(OrgScopedModel):
+    """One of the company's own bank (or mobile-money) accounts. Each has its own ledger account, so receipts and payments land on the right
+    bank. A payment that names no account uses the default one."""
+    name = models.CharField(max_length=120, help_text="Short name people pick, e.g. 'CBE Birr - main'")
+    bank_name = models.CharField(max_length=120, blank=True)
+    account_number = models.CharField(max_length=60, blank=True)
+    account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="bank_accounts", help_text="Ledger account (an asset account) that this bank account posts to")
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    show_on_invoices = models.BooleanField(default=True, help_text="Print this account in the 'Pay to' list on invoices")
+    notes = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-is_default", "name"]
+        constraints = [models.UniqueConstraint(fields=["organization", "name"], name="uniq_bankaccount_name")]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *a, **k):
+        super().save(*a, **k)
+        if self.is_default:                                           # only one default
+            BankAccount.objects.filter(organization=self.organization, is_default=True).exclude(pk=self.pk).update(is_default=False)
+
+
+class BankReconciliation(OrgScopedModel):
+    """One completed reconciliation of one bank account against its statement: the ledger lines the bank has cleared up to the statement date."""
+    bank_account = models.ForeignKey(BankAccount, on_delete=models.PROTECT, related_name="reconciliations")
+    statement_date = models.DateField()
+    statement_balance = models.DecimalField(max_digits=18, decimal_places=2)
+    opening_balance = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"), help_text="Cleared balance before this reconciliation")
+    note = models.CharField(max_length=300, blank=True)
+    completed_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    completed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-statement_date", "-id"]
+
+    def __str__(self):
+        return f"{self.bank_account} {self.statement_date}"
+
+
+class ClearedLine(models.Model):
+    """A journal line the bank has cleared. A line can be cleared once; undoing the latest reconciliation frees its lines."""
+    line = models.OneToOneField(JournalLine, on_delete=models.PROTECT, related_name="cleared")
+    reconciliation = models.ForeignKey(BankReconciliation, on_delete=models.CASCADE, related_name="cleared_lines")
+
+
 class PostingRule(OrgScopedModel):
     """Which accounts a business transaction hits. The posting service picks the most specific active rule
     whose conditions match the transaction. Active rules are never edited: a change is a new version."""

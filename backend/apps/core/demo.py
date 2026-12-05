@@ -12,13 +12,13 @@ from django.db.models import ProtectedError
 
 from apps.accounting.seed import create_fiscal_year, seed_default_chart
 from .exceptions import DomainError
-from .models import (ApprovalPolicy, AuditLog, CustomRole, ModuleEntitlement, Organization, Role, RolePermission, SystemSetting, User,
+from .models import (ApprovalPolicy, ApprovalCase, AuditLog, CustomRole, ModuleEntitlement, Organization, Role, RolePermission, SystemSetting, User,
                      record_audit)
 
 CONFIRM = "CLEAR DEMO DATA"
 DEMO_STAFF = ["finance", "buyer", "tech", "store", "leasing", "reception", "hr"]
 # the company's own configuration survives a clear
-KEEP = {Organization, ModuleEntitlement, User, CustomRole, RolePermission, ApprovalPolicy, SystemSetting, AuditLog}
+KEEP = {Organization, ModuleEntitlement, User, CustomRole, RolePermission, ApprovalPolicy, ApprovalCase, SystemSetting, AuditLog}
 WATCH = [("properties", "Building"), ("leasing", "Tenant"), ("leasing", "Lease"), ("billing", "Invoice"), ("hotel", "Hotel"), ("procurement", "Supplier"),
          ("construction", "Project"), ("accounting", "JournalEntry"), ("assets", "FixedAsset"),
          ("billing", "Payment"), ("hr", "Employee"), ("procurement", "StockItem"), ("procurement", "PurchaseOrder"), ("maintenance", "WorkOrder")]
@@ -115,6 +115,8 @@ def _clear(org, actor, confirm):
     User.objects.filter(pk__in=ids).delete()                             # normal delete: also removes group/permission links
     connection.check_constraints()                                       # nothing half-deleted: fails (and rolls back) if a link was missed
     seed_default_chart(org)
+    from apps.construction.seed import seed_default_cost_codes
+    seed_default_cost_codes(org)
     create_fiscal_year(org, date(date.today().year, 1, 1), f"FY{date.today().year}")
     org.is_demo = False
     org.save(update_fields=["is_demo"])

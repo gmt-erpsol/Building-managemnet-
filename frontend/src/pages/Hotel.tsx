@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BedDouble, KeyRound, LogIn, LogOut, Moon, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn } from "../ui";
+import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, act, addDays, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn, useBanks, bankField } from "../ui";
 import { tr, trMsg } from "../i18n";
 import { SlipModal } from "../PortalSlip";
 
@@ -25,6 +25,7 @@ export function useHotel() {
 export const NoHotel = () => <Card className="p-8 text-center text-muted">{tr("No hotel is set up yet. Go to")}{" "}<b>{tr("Settings → Hotel setup")}</b>{" "}{tr("to add your hotel, room types and rooms.")}</Card>;
 
 function Folio({ id, onClose, onChange }: { id: number; onClose: () => void; onChange: () => void }) {
+  const banks = useBanks();
   const f = useLoad(() => api(`/hotel/reservations/${id}/folio/`), [id]);
   const [form, setForm] = useState<"charge" | "payment" | "deposit" | "discount" | null>(null);
   const d = f.data; const r = d?.reservation;
@@ -58,7 +59,7 @@ function Folio({ id, onClose, onChange }: { id: number; onClose: () => void; onC
         onSubmit={async (v) => { await api(`/hotel/reservations/${id}/discount/`, { method: "POST", body: v }); refresh(); }} />}
       {(form === "payment" || form === "deposit") && <FormModal title={form === "deposit" ? tr("Take deposit") : tr("Take payment")} onClose={() => setForm(null)} fields={[
         { k: "amount", label: tr("Amount"), type: "number", step: "0.01", required: true, def: form === "payment" && d ? Math.max(0, Number(d.balance_due)) : undefined },
-        { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" }, { k: "date", label: tr("Date"), type: "date", def: today() }, { k: "reference", label: tr("Reference") }]}
+        { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" }, bankField(banks), { k: "date", label: tr("Date"), type: "date", def: today() }, { k: "reference", label: tr("Reference") }]}
         onSubmit={async (v) => { await api(`/hotel/reservations/${id}/payment/`, { method: "POST", body: { ...v, kind: form } }); refresh(); }} />}
     </Modal>
   );
@@ -70,7 +71,7 @@ export function FrontDesk() {
   const [date, setDate] = useState(today());
   const fd = useLoad(() => (id ? api(`/hotel/frontdesk/?hotel=${id}&date=${date}`) : Promise.resolve(null)), [id, date]);
   const rooms = useLoad(() => (id ? fetchAll(`/hotel/rooms/?hotel=${id}`) : Promise.resolve([])), [id]);
-  const [folio, setFolio] = useState<number | null>(null); const [msg, setMsg] = useState(""); const [assign, setAssign] = useState<any>(null); const [slip, setSlip] = useState<any>(null);
+  const [folio, setFolio] = useState<number | null>(null); const [msg, setMsg] = useState(""); const [assign, setAssign] = useState<any>(null); const [extend, setExtend] = useState<any>(null); const [slip, setSlip] = useState<any>(null);
   if (!loading && !hotels?.length) return <div><PageHeader title={t("nav.frontdesk")} /><NoHotel /></div>;
   const d = fd.data;
   const reload = () => { fd.reload(); rooms.reload(); };
@@ -81,7 +82,8 @@ export function FrontDesk() {
           <div className="flex-1 min-w-40"><button className="font-medium text-left hover:text-primary" onClick={() => setFolio(r.id)}>{tr(r.guest_name)}</button>
             <div className="text-xs text-muted">{r.room_number ? tr("Room {0} · ", r.room_number) : ""}{tr(r.room_type_name)} · {tr(r.check_in)} → {tr(r.check_out)}</div></div>
           {kind === "out" && Number(r.balance_due) > 0 && <Badge tone="amber">{tr("Due {0}", money(r.balance_due))}</Badge>}
-          {kind === "in" && <Button small onClick={() => (r.room ? act(async () => { const x = await api(`/hotel/reservations/${r.id}/check-in/`, { method: "POST", body: { date } }); if (x?.portal_login) setSlip(x.portal_login); }, reload) : setAssign(r))}><LogIn size={13} />{tr("Check in")}</Button>}
+          {kind === "in" && <Button small onClick={() => setAssign(r)}><LogIn size={13} />{tr("Check in")}</Button>}
+          {kind !== "in" && <Button small variant="ghost" onClick={() => setExtend(r)}>{tr("Extend")}</Button>}
           {kind !== "in" && <Button small variant="ghost" title={tr("Guest portal login")} onClick={() => act(async () => { const x = await api("/portals/accounts/stay-login/", { method: "POST", body: { reservation: r.id } }); setSlip(x.slip); })}><KeyRound size={13} /></Button>}
           {kind === "out" && <Button small variant="ghost" onClick={() => act(() => api(`/hotel/reservations/${r.id}/check-out/`, { method: "POST", body: { date } }), reload)}><LogOut size={13} />{tr("Check out")}</Button>}
         </li>))}
@@ -95,10 +97,18 @@ export function FrontDesk() {
       {msg && <div className="mb-3 text-sm rounded-lg bg-success/10 text-success px-3 py-2 border border-success/30">{tr(msg)}</div>}
       <ErrorBox msg={fd.error} />
       <div className="grid gap-4 lg:grid-cols-3">{list("Arrivals", d?.arrivals || [], "in")}{list("Departures", d?.departures || [], "out")}{list("In house", d?.in_house || [], "house")}</div>
-      {assign && <FormModal title={tr("Choose a room for {0}", assign.guest_name)} onClose={() => setAssign(null)}
-        fields={[{ k: "room", label: tr("Room (clean & ready only)"), type: "select", required: true,
-          options: rooms.data?.filter((r: any) => r.room_type === assign.room_type && !r.occupied && ["available", "inspected"].includes(r.status)).map((r: any) => [String(r.id), `${r.number} (floor ${r.floor_level})`]) }]}
-        onSubmit={async (v) => { const x = await api(`/hotel/reservations/${assign.id}/check-in/`, { method: "POST", body: { room: Number(v.room), date } }); if (x?.portal_login) setSlip(x.portal_login); reload(); }} />}
+      {assign && (() => {
+        const ready = (rooms.data || []).filter((r: any) => !r.occupied && ["available", "inspected"].includes(r.status));
+        const mine = assign.room && ready.some((r: any) => r.id === assign.room) ? String(assign.room) : "";
+        return <FormModal title={tr("Check in {0}", assign.guest_name)} onClose={() => setAssign(null)}
+          initial={{ room: mine }}
+          fields={[{ k: "room", label: tr("Room (clean & ready only)"), type: "select", required: true,
+            hint: assign.room ? (mine ? tr("Reserved room {0}. You can pick a different one.", assign.room_number) : tr("Reserved room {0} is not ready. Pick another room.", assign.room_number)) : tr("No room was chosen at booking. Pick one now."),
+            options: [...ready.filter((r: any) => r.room_type === assign.room_type), ...ready.filter((r: any) => r.room_type !== assign.room_type)].map((r: any) => [String(r.id), `${r.number} (floor ${r.floor_level})${r.room_type === assign.room_type ? "" : " · " + (r.type_name || "other type")}`]) }]}
+          onSubmit={async (v) => { const x = await api(`/hotel/reservations/${assign.id}/check-in/`, { method: "POST", body: { room: Number(v.room), date } }); if (x?.portal_login) setSlip(x.portal_login); reload(); }} />; })()}
+      {extend && <FormModal title={tr("Extend stay of {0}", extend.guest_name)} onClose={() => setExtend(null)}
+        fields={[{ k: "check_out", label: tr("New check-out date"), type: "date", required: true, def: addDays(extend.check_out, 1), hint: tr("Now ends {0}. The same room is kept if nobody else has it.", extend.check_out) }]}
+        onSubmit={async (v) => { await api(`/hotel/reservations/${extend.id}/extend/`, { method: "POST", body: { check_out: v.check_out } }); reload(); }} />}
       {slip && <SlipModal slip={slip} onClose={() => setSlip(null)} />}
       {folio && <Folio id={folio} onClose={() => setFolio(null)} onChange={reload} />}
     </div>
@@ -114,18 +124,26 @@ export function Reservations() {
   const types = useLoad(() => (id ? fetchAll(`/hotel/room-types/?hotel=${id}`) : Promise.resolve([])), [id]);
   const guests = useLoad(() => fetchAll("/hotel/guests/"), []);
   const [form, setForm] = useState<any>(null); const [folio, setFolio] = useState<number | null>(null);
-  const [avail, setAvail] = useState<any[]>([]);
-  useEffect(() => { if (form?.check_in && form?.check_out && form.check_out > form.check_in && id)
-    api(`/hotel/availability/?hotel=${id}&check_in=${form.check_in}&check_out=${form.check_out}`).then(setAvail).catch(() => setAvail([])); }, [form?.check_in, form?.check_out, id]);
+  const [avail, setAvail] = useState<any[]>([]); const [freeRooms, setFreeRooms] = useState<any[]>([]); const [vals, setVals] = useState<any>({});
+  const [ext, setExt] = useState<any>(null);
+  useEffect(() => { const ci = vals.check_in || form?.check_in || today(), co = vals.check_out || form?.check_out || addDays(today(), 1);
+    if (form && co > ci && id) {
+      api(`/hotel/availability/?hotel=${id}&check_in=${ci}&check_out=${co}`).then(setAvail).catch(() => setAvail([]));
+      api(`/hotel/rooms/free/?hotel=${id}&check_in=${ci}&check_out=${co}`).then(setFreeRooms).catch(() => setFreeRooms([])); } }, [vals.check_in, vals.check_out, form?.id, !!form, id]);
   if (!loading && !hotels?.length) return <div><PageHeader title={t("nav.reservations")} /><NoHotel /></div>;
+  const inHouse = form?.status === "checked_in";                                  // a guest in the house keeps room, dates and rate
   const fields: Field[] = [
-    { k: "check_in", label: "Check-in", type: "date", required: true, def: today() }, { k: "check_out", label: "Check-out", type: "date", required: true, def: addDays(today(), 1) },
-    { k: "room_type", label: tr("Room type"), type: "select", required: true, options: types.data?.map((x: any) => [String(x.id), `${x.name} — ${money(x.base_rate)}${avail.find((a) => a.room_type === x.id) ? ` (${avail.find((a) => a.room_type === x.id).available} free)` : ""}`]) },
-    { k: "guest", label: tr("Existing guest"), type: "select", options: guests.data?.map((g: any) => [String(g.id), `${g.full_name}${g.phone ? " · " + g.phone : ""}`]), hint: tr("…or enter a new guest below") },
-    { k: "g_name", label: tr("New guest name") }, { k: "g_phone", label: tr("Phone") },
+    { k: "check_in", label: "Check-in", type: "date", required: true, def: today(), disabled: inHouse }, { k: "check_out", label: "Check-out", type: "date", required: true, def: addDays(today(), 1), disabled: inHouse },
+    { k: "room_type", label: tr("Room type"), type: "select", required: true, disabled: inHouse, options: types.data?.map((x: any) => [String(x.id), `${x.name} — ${money(x.base_rate)}${avail.find((a) => a.room_type === x.id) ? ` (${avail.find((a) => a.room_type === x.id).available} free)` : ""}`]) },
+    { k: "room", label: tr("Exact room (optional)"), type: "select", disabled: inHouse, hint: tr("Leave blank to choose the room at check-in."),
+      optionsFor: (v: any) => { const cur = form?.room ? [[String(form.room), `${form.room_number} (current)`]] : [];
+        const rows = freeRooms.filter((r: any) => String(r.room_type) === String(v.room_type)).map((r: any) => [String(r.id), tr("{0} (floor {1})", r.number, r.floor_level)] as [string, string]);
+        return [...cur.filter((c) => !rows.some((r: any) => r[0] === c[0]) && String(form?.room_type) === String(v.room_type)), ...rows] as [string, string][]; } },
+    ...(form?.id ? [] : [{ k: "guest", label: tr("Existing guest"), type: "select", options: guests.data?.map((g: any) => [String(g.id), `${g.full_name}${g.phone ? " · " + g.phone : ""}`]), hint: tr("…or enter a new guest below") } as Field,
+    { k: "g_name", label: tr("New guest name") } as Field, { k: "g_phone", label: tr("Phone") } as Field]),
     { k: "adults", label: tr("Adults"), type: "number", def: 1 }, { k: "children", label: tr("Children"), type: "number", def: 0 },
     { k: "source", label: tr("Source"), type: "select", def: "direct", options: [["direct", "Direct"], ["walk_in", "Walk-in"], ["phone", "Phone"], ["corporate", "Corporate"], ["agency", "Travel agency"]] },
-    { k: "company", label: tr("Company") }, { k: "rate", label: tr("Rate per night (blank = standard)"), type: "number", step: "0.01" }, { k: "notes", label: tr("Notes"), type: "textarea" },
+    { k: "company", label: tr("Company") }, { k: "rate", label: tr("Rate per night (blank = standard)"), type: "number", step: "0.01", disabled: inHouse }, { k: "notes", label: tr("Notes"), type: "textarea" },
   ];
   return (
     <div>
@@ -141,14 +159,21 @@ export function Reservations() {
           <Td className="num font-medium"><button className="text-primary hover:underline" onClick={() => setFolio(r.id)}>{tr(r.number)}</button></Td>
           <Td>{tr(r.guest_name)}</Td><Td>{r.room_number ? `${r.room_number} · ` : ""}{tr(r.room_type_name)}</Td><Td className="num whitespace-nowrap">{fmtDate(r.check_in)} → {tr(r.check_out)}</Td>
           <Td right>{tr(r.nights)}</Td><Td>{pretty(r.source)}</Td><Td><Badge tone={STATUS_TONE[r.status]}>{pretty(r.status)}</Badge></Td>
-          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setFolio(r.id)}>{tr("Open")}</Button>{r.status === "reserved" && <>
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setFolio(r.id)}>{tr("Open")}</Button>{["reserved", "checked_in"].includes(r.status) && <Button small variant="ghost" onClick={() => setExt(r)}>{tr("Extend")}</Button>}{["reserved", "checked_in"].includes(r.status) && <Button small variant="ghost" onClick={() => setForm({ ...r, room_type: String(r.room_type), room: r.room ? String(r.room) : "", rate: r.rate })}>{tr("Edit")}</Button>}{r.status === "reserved" && <>
             <Button small variant="ghost" onClick={() => act(async () => { try { await api(`/hotel/reservations/${r.id}/cancel/`, { method: "POST", body: {} }); } catch (e: any) { if (!String(e.message).includes("deposit of")) throw e; const forfeit = window.confirm(trMsg(String(e.message)) + "\n\n" + tr("OK = keep the deposit (cancellation policy, booked as income)") + "\n" + tr("Cancel = refund it to the guest in cash")); await api(`/hotel/reservations/${r.id}/cancel/`, { method: "POST", body: { deposit: forfeit ? "forfeit" : "refund" } }); } }, list.reload)}>{tr("Cancel")}</Button></>}</div><DocsBtn target="hotel.Reservation" id={r.id} /></Td></tr>))}
       </Table></Card>
-      {form && <FormModal title={tr("New reservation")} fields={fields} initial={form} wide onClose={() => setForm(null)} onSubmit={async (v) => {
-        const body: any = { hotel: Number(id), room_type: Number(v.room_type), check_in: v.check_in, check_out: v.check_out, adults: Number(v.adults || 1), children: Number(v.children || 0), source: v.source || "direct", company: v.company || "", notes: v.notes || "" };
+      {form && <FormModal onValues={setVals} title={form.id ? tr("Edit reservation {0}", form.number) : tr("New reservation")} fields={fields} initial={form} wide onClose={() => setForm(null)} onSubmit={async (v) => {
+        if (form.id) {
+          const common: any = { adults: Number(v.adults || 1), children: Number(v.children || 0), source: v.source || "direct", company: v.company || "", notes: v.notes || "" };
+          const body = inHouse ? common : { ...common, room_type: Number(v.room_type), check_in: v.check_in, check_out: v.check_out, ...(v.rate ? { rate: v.rate } : {}), room: v.room ? Number(v.room) : null };
+          await api(`/hotel/reservations/${form.id}/`, { method: "PATCH", body }); list.reload(); return; }
+        const body: any = { hotel: Number(id), ...(v.room ? { room: Number(v.room) } : {}), room_type: Number(v.room_type), check_in: v.check_in, check_out: v.check_out, adults: Number(v.adults || 1), children: Number(v.children || 0), source: v.source || "direct", company: v.company || "", notes: v.notes || "" };
         if (v.rate) body.rate = v.rate;
         if (v.guest) body.guest = Number(v.guest); else body.guest_data = { full_name: v.g_name || "", phone: v.g_phone || "" };
         await api("/hotel/reservations/", { method: "POST", body }); list.reload(); guests.reload(); }} />}
+      {ext && <FormModal title={tr("Extend stay of {0}", ext.guest_name)} onClose={() => setExt(null)}
+        fields={[{ k: "check_out", label: tr("New check-out date"), type: "date", required: true, def: addDays(ext.check_out, 1), hint: tr("Now ends {0}. The same room is kept if nobody else has it.", ext.check_out) }]}
+        onSubmit={async (v) => { await api(`/hotel/reservations/${ext.id}/extend/`, { method: "POST", body: { check_out: v.check_out } }); list.reload(); }} />}
       {folio && <Folio id={folio} onClose={() => setFolio(null)} onChange={list.reload} />}
     </div>
   );

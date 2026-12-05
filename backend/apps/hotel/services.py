@@ -56,6 +56,8 @@ def create_reservation(*, hotel, guest, room_type, check_in, check_out, rate=Non
         raise DomainError(f"No {room_type.name} rooms available for these dates.")
     if room is not None and room.room_type_id != room_type.id:
         raise DomainError("Room does not match the room type.")
+    if room is not None and room.status in Room.NOT_SELLABLE:
+        raise DomainError(f"Room {room.number} cannot be sold now ({room.status.replace('_', ' ')}). Choose another room or leave the room open.")
     number = next_number(hotel.organization, Reservation, "number", "RSV", check_in.year)
     r = Reservation(organization=hotel.organization, number=number, hotel=hotel, guest=guest, room_type=room_type,
                     room=room, check_in=check_in, check_out=check_out, adults=adults, children=children,
@@ -64,6 +66,33 @@ def create_reservation(*, hotel, guest, room_type, check_in, check_out, rate=Non
     r.save()  # model enforces room double-booking
     record_audit(user, "reservation.create", r, number=number)
     return r
+
+
+@transaction.atomic
+def extend_stay(res: Reservation, new_check_out, user=None) -> Reservation:
+    """Move the check-out date later (a guest who wants to stay longer, including one whose end day has been reached). The same room
+    is kept when nobody else has it; otherwise the message says who, so the desk can move the guest to another room instead."""
+    from apps.core.models import Organization
+    Organization.objects.select_for_update().get(pk=res.organization_id)
+    res = Reservation.objects.select_related("room", "room_type").get(pk=res.pk)
+    if res.status not in (Reservation.Status.RESERVED, Reservation.Status.CHECKED_IN):
+        raise DomainError("Only a reservation that has not checked out, or a guest in the house, can be extended.")
+    if new_check_out <= res.check_out:
+        raise DomainError("The new check-out date must be later than the current one.")
+    if res.room_id:
+        clash = (Reservation.objects.filter(room_id=res.room_id, status__in=ACTIVE_RES, check_in__lt=new_check_out, check_out__gt=res.check_out)
+                 .exclude(pk=res.pk).order_by("check_in").first())
+        if clash:
+            raise DomainError(f"Room {res.room.number} is booked from {clash.check_in} ({clash.number}). Extend up to {clash.check_in}, or move the guest to another room first.")
+        if res.room.status in Room.NOT_SELLABLE:
+            raise DomainError(f"Room {res.room.number} is {res.room.status.replace('_', ' ')}.")
+    elif type_availability(res.hotel, res.room_type, res.check_out, new_check_out, exclude_pk=res.pk) < 1:
+        raise DomainError(f"No {res.room_type.name} rooms available for the extra nights.")
+    old = res.check_out
+    res.check_out = new_check_out
+    res.save()
+    record_audit(user, "reservation.extend", res, frm=str(old), to=str(new_check_out))
+    return res
 
 
 @transaction.atomic

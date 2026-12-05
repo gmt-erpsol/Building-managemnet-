@@ -203,3 +203,21 @@ def test_appearance_style_is_validated_stored_and_inherited_by_companies(owner, 
     # a saved own look keeps the style too
     r = boss.post("/api/v1/platform/appearance/looks/", {"name": "Bold serif", "light": {"primary": "#116644"}, "style": {"font": "serif", "weight": "bold"}}, format="json")
     assert r.status_code == 200 and r.data[0]["style"] == {"font": "serif", "weight": "bold"}
+
+
+# ---------------- sidebar transparency and shape (batch 76) ----------------
+def test_appearance_style_accepts_transparency_and_shape_only_in_range(owner, org):
+    boss = token_client("Administrator", "admin")
+    ok = {"light": {}, "dark": {}, "style": {"side_alpha": 40, "side_blur": 20, "card_alpha": 15, "side_shape": "classic"}}
+    assert boss.put("/api/v1/platform/appearance/save/", ok, format="json").status_code == 200
+    assert boss.get("/api/v1/platform/appearance/").data["config"]["style"]["side_alpha"] == 40
+    for bad in ({"side_alpha": 95}, {"side_blur": -1}, {"card_alpha": 60}, {"side_alpha": "half"}, {"side_alpha": True}, {"side_shape": "round"}):
+        assert boss.put("/api/v1/platform/appearance/save/", {"style": bad}, format="json").status_code == 400, bad
+
+
+def test_appearance_menu_text_intensity_is_validated(owner, org):
+    boss = token_client("Administrator", "admin")
+    assert boss.put("/api/v1/platform/appearance/save/", {"light": {}, "dark": {}, "style": {"label_alpha": 70}}, format="json").status_code == 200
+    assert boss.get("/api/v1/platform/appearance/").data["config"]["style"]["label_alpha"] == 70
+    for bad in (20, 101, "high", True):
+        assert boss.put("/api/v1/platform/appearance/save/", {"style": {"label_alpha": bad}}, format="json").status_code == 400, bad

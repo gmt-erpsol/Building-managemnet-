@@ -277,8 +277,13 @@ class BillViewSet(_ReadCreate, mixins.CreateModelMixin):
 
     @action(detail=True, methods=["post"])
     def pay(self, request, pk=None):
+        from apps.core.approvals import gate
         d = request.data
-        p = services.pay_bill(self.get_object(), d.get("amount", 0), d.get("method", "bank_transfer"), _d(d.get("date"), date.today()),
+        bill0 = self.get_object()
+        blocked = gate(request, "supplier.payment", f"billpay:{bill0.pk}", d.get("amount", 0), f"Pay supplier bill {bill0.pk}")
+        if blocked:
+            return blocked
+        p = services.pay_bill(bill0, d.get("amount", 0), d.get("method", "bank_transfer"), _d(d.get("date"), date.today()),
                               d.get("reference", ""), request.user, withholding=d.get("withholding"))
         return Response(s.SupplierPaymentSerializer(p).data, status=201)
 

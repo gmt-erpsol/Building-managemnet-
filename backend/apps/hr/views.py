@@ -1,6 +1,6 @@
 from datetime import date
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -13,7 +13,7 @@ from apps.core.permissions import ModuleLicensed, OrgRolePermission
 
 from . import serializers as s
 from . import services
-from .models import AttendanceRecord, Department, Employee, EmployeeComponent, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
+from .models import AttendanceRecord, Department, Employee, EmployeeComponent, HrUnit, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
 
 HR = (Role.HR_MANAGER,)
 PAY = (Role.FINANCE_MANAGER, Role.ACCOUNTANT)
@@ -38,6 +38,24 @@ class _Hr(OrgScopedViewSet):
     write_roles = HR
 
 
+class _Scoped:
+    """Limits a register to the HR units the signed-in user manages (no units assigned = sees all)."""
+    unit_field = "unit"
+
+    def get_queryset(self):
+        return services.unit_scope(self.request.user, super().get_queryset(), self.unit_field)
+
+
+class HrUnitViewSet(_Hr):
+    queryset = HrUnit.objects.annotate(_n=Count("employees", filter=~Q(employees__status="terminated")))
+    serializer_class = s.HrUnitSerializer
+
+    def perform_destroy(self, instance):
+        if instance.employees.exists() or instance.runs.exists():
+            raise DomainError("This unit has employees or payrolls. Move them first, or switch the unit off.")
+        super().perform_destroy(instance)
+
+
 class DepartmentViewSet(_Hr):
     queryset = Department.objects.annotate(_n=Count("employees", filter=~Q(employees__status="terminated")))
     serializer_class = s.DepartmentSerializer
@@ -48,14 +66,21 @@ class DepartmentViewSet(_Hr):
         super().perform_destroy(instance)
 
 
-class EmployeeViewSet(_Hr):
-    queryset = Employee.objects.select_related("department").prefetch_related("leaves", "components__component")
+class EmployeeViewSet(_Scoped, _Hr):
+    queryset = Employee.objects.select_related("department", "unit").prefetch_related("leaves", "components__component")
     serializer_class = s.EmployeeSerializer
-    filterset_fields = ["status", "department", "employment_type"]
+    filterset_fields = ["status", "department", "employment_type", "unit"]
     search_fields = ["full_name", "employee_no", "phone", "job_title"]
+
+    def _check_unit(self, serializer):
+        unit = serializer.validated_data.get("unit")
+        mine = set(self.request.user.hr_units.values_list("pk", flat=True))
+        if mine and (unit is None or unit.pk not in mine):
+            raise DomainError("You manage HR for specific units. Choose one of them for this employee.")
 
     def perform_create(self, serializer):
         from django.db import transaction
+        self._check_unit(serializer)
         with transaction.atomic():
             no = (serializer.validated_data.get("employee_no") or "").strip() or services.next_employee_no(self.request.user.organization)
             obj = serializer.save(organization=self.request.user.organization, employee_no=no)
@@ -65,6 +90,8 @@ class EmployeeViewSet(_Hr):
 
     def perform_update(self, serializer):
         from django.db import transaction
+        if "unit" in serializer.validated_data:
+            self._check_unit(serializer)
         with transaction.atomic():
             obj = serializer.save()
             services.save_employee_components(obj, self.request.data.get("components"))
@@ -100,15 +127,16 @@ class PayComponentViewSet(_Hr):
         super().perform_destroy(instance)
 
 
-class LeaveViewSet(_Hr):
+class LeaveViewSet(_Scoped, _Hr):
+    unit_field = "employee__unit"
     queryset = LeaveRequest.objects.select_related("employee")
     serializer_class = s.LeaveSerializer
-    filterset_fields = ["status", "employee", "kind"]
+    filterset_fields = ["status", "employee", "kind", "employee__unit"]
     action_roles = {"approve": HR, "reject": HR, "cancel": HR}
 
     def create(self, request, *a, **k):
         d = request.data
-        emp = Employee.objects.filter(organization=request.user.organization, pk=d.get("employee")).first()
+        emp = services.unit_scope(request.user, Employee.objects.filter(organization=request.user.organization)).filter(pk=d.get("employee")).first()
         if emp is None:
             raise DomainError("Choose an employee.")
         try:
@@ -125,6 +153,25 @@ class LeaveViewSet(_Hr):
 
     def perform_destroy(self, instance):
         raise DomainError("Leave records are kept. Use Cancel instead.")
+
+    @action(detail=False, methods=["get"])
+    def report(self, request):
+        """Leave days per employee for a year, limited to the user's HR units and optionally to one unit: ?year=2026&unit=3"""
+        try:
+            year = int(request.query_params.get("year") or date.today().year)
+        except ValueError:
+            raise DomainError("Enter the year.")
+        qs = self.filter_queryset(self.get_queryset()).filter(start_date__year=year, status__in=["pending", "approved"])
+        unit = request.query_params.get("unit")
+        if unit:
+            qs = qs.filter(employee__unit_id=unit)
+        rows = {}
+        for r in qs.values("employee_id", "employee__full_name", "employee__unit__name", "status").annotate(days=Sum("days"), n=Count("id")):
+            row = rows.setdefault(r["employee_id"], {"employee": r["employee_id"], "name": r["employee__full_name"], "unit": r["employee__unit__name"] or "", "approved_days": 0, "pending_days": 0, "requests": 0})
+            row[r["status"] + "_days"] = r["days"] or 0
+            row["requests"] += r["n"]
+        out = sorted(rows.values(), key=lambda x: x["name"])
+        return Response({"year": year, "unit": unit or None, "rows": out, "approved_days": sum(x["approved_days"] for x in out), "pending_days": sum(x["pending_days"] for x in out)})
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -145,14 +192,15 @@ class LeaveViewSet(_Hr):
         return Response(s.LeaveSerializer(lr).data)
 
 
-class AttendanceViewSet(_Hr):
+class AttendanceViewSet(_Scoped, _Hr):
+    unit_field = "employee__unit"
     queryset = AttendanceRecord.objects.select_related("employee")
     serializer_class = s.AttendanceSerializer
-    filterset_fields = ["employee", "status", "date"]
+    filterset_fields = ["employee", "status", "date", "employee__unit"]
 
     def create(self, request, *a, **k):
         d = request.data
-        emp = Employee.objects.filter(organization=request.user.organization, pk=d.get("employee")).first()
+        emp = services.unit_scope(request.user, Employee.objects.filter(organization=request.user.organization)).filter(pk=d.get("employee")).first()
         if emp is None:
             raise DomainError("Choose an employee.")
         try:
@@ -175,13 +223,43 @@ class AttendanceViewSet(_Hr):
         if status not in AttendanceRecord.Status.values:
             raise DomainError("Choose a status.")
         n = 0
-        for e in Employee.objects.filter(organization=request.user.organization, status="active", hire_date__lte=day):
+        emps = services.unit_scope(request.user, Employee.objects.filter(organization=request.user.organization, status="active", hire_date__lte=day))
+        if request.data.get("unit"):
+            emps = emps.filter(unit_id=request.data["unit"])             # mark just one unit's staff
+        for e in emps:
             _, made = AttendanceRecord.objects.get_or_create(employee=e, date=day, defaults={"organization": request.user.organization, "status": status})
             n += made
         return Response({"created": n})
 
     def perform_destroy(self, instance):
         super().perform_destroy(instance)
+
+    @action(detail=False, methods=["get"])
+    def report(self, request):
+        """Attendance for one month, one line per employee, limited to the user's HR units and optionally to one unit: ?month=2026-05&unit=3"""
+        year, month = _month(request)
+        qs = self.filter_queryset(self.get_queryset()).filter(date__year=year, date__month=month)
+        unit = request.query_params.get("unit")
+        if unit:
+            qs = qs.filter(employee__unit_id=unit)
+        rows = {}
+        for r in qs.values("employee_id", "employee__full_name", "employee__unit__name", "status").annotate(n=Count("id")):
+            row = rows.setdefault(r["employee_id"], {"employee": r["employee_id"], "name": r["employee__full_name"], "unit": r["employee__unit__name"] or "", "present": 0, "late": 0, "absent": 0, "leave": 0, "off": 0})
+            row[r["status"]] = r["n"]
+        out = sorted(rows.values(), key=lambda x: x["name"])
+        tot = {k: sum(x[k] for x in out) for k in ("present", "late", "absent", "leave", "off")}
+        return Response({"year": year, "month": month, "unit": unit or None, "rows": out, "totals": tot})
+
+
+def _month(request):
+    try:
+        y, m = (request.query_params.get("month") or str(date.today())[:7]).split("-")[:2]
+        y, m = int(y), int(m)
+        if not 1 <= m <= 12:
+            raise ValueError
+        return y, m
+    except ValueError:
+        raise DomainError("Enter the month as YYYY-MM.")
 
 
 class PensionSettingsView(APIView):
@@ -260,15 +338,22 @@ class TaxBracketView(APIView):
         return Response(s.BracketSerializer(services.ensure_brackets(org), many=True).data)
 
 
-class PayrollViewSet(_Hr):
-    queryset = PayrollRun.objects.annotate(_n=Count("lines"))
+class PayrollViewSet(_Scoped, _Hr):
+    queryset = PayrollRun.objects.select_related("unit").annotate(_n=Count("lines"))
     serializer_class = s.RunSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     write_roles = HR + PAY
     action_roles = {"approve": PAY, "pay": PAY, "remit": PAY}
 
     def create(self, request, *a, **k):
-        run = services.create_run(request.user.organization, request.data.get("year"), request.data.get("month"), request.user)
+        unit = None
+        if request.data.get("unit"):
+            unit = services.unit_scope(request.user, HrUnit.objects.filter(organization=request.user.organization, is_active=True), "pk").filter(pk=request.data.get("unit")).first()
+            if unit is None:
+                raise DomainError("Unknown unit, or you do not manage it.")
+        elif request.user.hr_units.exists():
+            raise DomainError("Choose the unit to run payroll for.")
+        run = services.create_run(request.user.organization, request.data.get("year"), request.data.get("month"), request.user, unit)
         return Response(s.RunSerializer(run).data, status=201)
 
     def partial_update(self, request, *a, **k):
@@ -297,12 +382,22 @@ class PayrollViewSet(_Hr):
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
-        return Response(s.RunSerializer(services.approve_run(self.get_object(), request.user)).data)
+        from apps.core.approvals import gate
+        run = self.get_object()
+        blocked = gate(request, "payroll.approve", f"payroll:{run.pk}", run.net_pay, f"Approve payroll {run.number}")
+        if blocked:
+            return blocked
+        return Response(s.RunSerializer(services.approve_run(run, request.user)).data)
 
     @action(detail=True, methods=["post"])
     def pay(self, request, pk=None):
+        from apps.core.approvals import gate
         d = request.data
-        return Response(s.RunSerializer(services.pay_run(self.get_object(), d.get("method", "bank_transfer"), _day(d), request.user)).data)
+        run = self.get_object()
+        blocked = gate(request, "payroll.pay", f"payrollpay:{run.pk}", run.net_pay, f"Pay payroll {run.number}")
+        if blocked:
+            return blocked
+        return Response(s.RunSerializer(services.pay_run(run, d.get("method", "bank_transfer"), _day(d), request.user)).data)
 
     @action(detail=True, methods=["post"])
     def remit(self, request, pk=None):
@@ -323,13 +418,19 @@ class HrSummary(APIView):
 
     def get(self, request):
         org = request.user.organization
-        emps = Employee.objects.filter(organization=org)
+        unit = request.query_params.get("unit")
+        emps = services.unit_scope(request.user, Employee.objects.filter(organization=org))
+        if unit:
+            emps = emps.filter(unit_id=unit)
+        leaves = services.unit_scope(request.user, LeaveRequest.objects.filter(organization=org), "employee__unit")
+        if unit:
+            leaves = leaves.filter(employee__unit_id=unit)
         act = emps.exclude(status="terminated")
         by_dept = list(act.values("department__name").annotate(n=Count("id")).order_by("-n"))
-        last = PayrollRun.objects.filter(organization=org).first()
+        last = services.unit_scope(request.user, PayrollRun.objects.filter(organization=org)).first()
         return Response({
-            "headcount": act.count(), "on_leave_today": LeaveRequest.objects.filter(organization=org, status="approved", start_date__lte=date.today(), end_date__gte=date.today()).count(),
-            "pending_leave": LeaveRequest.objects.filter(organization=org, status="pending").count(),
+            "headcount": act.count(), "on_leave_today": leaves.filter(status="approved", start_date__lte=date.today(), end_date__gte=date.today()).count(),
+            "pending_leave": leaves.filter(status="pending").count(),
             "left_this_year": emps.filter(end_date__year=date.today().year).count(),
             "by_department": [{"name": r["department__name"] or "No department", "count": r["n"]} for r in by_dept],
             "by_type": list(act.values("employment_type").annotate(n=Count("id"))),

@@ -48,7 +48,7 @@ class ProjectViewSet(OrgScopedViewSet):
     write_roles = MGR
     action_roles = {"pay_cost": FIN, "release_retention": FIN, "revise_budget": MGR + FIN, "cancel": MGR, "start": MGR, "cost": SITE + FIN, "progress": SITE, "complete": MGR, "capitalize": FIN,
                     "handover": MGR + (Role.PROPERTY_MANAGER, Role.MALL_MANAGER),
-                    "add_package": MGR, "package_progress": SITE, "add_milestone": MGR, "achieve_milestone": MGR,
+                    "add_package": MGR, "update_package": MGR, "update_milestone": MGR, "package_progress": SITE, "add_milestone": MGR, "achieve_milestone": MGR,
                     "allocate": MGR + FIN, "etc": MGR, "review_capitalization": FIN, "costing": MGR + FIN + SITE}
     filterset_fields = ["status", "property", "kind"]
     search_fields = ["code", "name"]
@@ -109,6 +109,18 @@ class ProjectViewSet(OrgScopedViewSet):
         d = request.data
         w = services.add_package(self.get_object(), d.get("name", ""), _need(d, "start_date"), _need(d, "end_date"), d.get("contractor", ""), request.user)
         return Response({"id": w.id}, status=201)
+
+    @action(detail=True, methods=["post"], url_path="update-package")
+    def update_package(self, request, pk=None):
+        d = request.data
+        w = services.update_package(self.get_object(), d.get("package"), d.get("name", ""), _need(d, "start_date"), _need(d, "end_date"), d.get("contractor", ""), request.user)
+        return Response({"id": w.id})
+
+    @action(detail=True, methods=["post"], url_path="update-milestone")
+    def update_milestone(self, request, pk=None):
+        d = request.data
+        m = services.update_milestone(self.get_object(), d.get("milestone"), d.get("name", ""), _need(d, "due_date"), request.user)
+        return Response({"id": m.id})
 
     @action(detail=True, methods=["post"], url_path="package-progress")
     def package_progress(self, request, pk=None):

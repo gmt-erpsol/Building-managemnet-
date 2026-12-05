@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounting.services import D, ZERO
@@ -11,7 +12,7 @@ from apps.core.exceptions import DomainError
 from apps.core.models import record_audit
 from apps.leasing.models import Lease
 
-from .models import Meter, MeterReading, ServiceChargePool, ServiceChargeShare, UtilityCharge
+from .models import Meter, MeterBill, MeterReading, ServiceChargePool, ServiceChargeShare, UtilityCharge
 
 BILLABLE = ("active", "terminated", "expired")
 
@@ -35,9 +36,14 @@ def record_reading(meter: Meter, date, reading, user=None, note="") -> MeterRead
         raise DomainError(f"Reading {reading} is lower than the previous reading {last.reading}. "
                           "If the meter was replaced, record the new meter as a new meter.")
     consumption = (reading - last.reading) if last else Decimal("0")
+    covered = None
+    if last:                              # a utility bill already charged the tenant for part of the time since the last reading
+        covered = meter.bills.filter(period_start__lte=date, period_end__gt=last.date).order_by("period_end").first()
+    if covered:
+        note = (note + " " if note else "") + f"No charge from this reading: {covered.period_start} to {covered.period_end} was billed from a utility bill."
     r = MeterReading.objects.create(organization=meter.organization, meter=meter, date=date, reading=reading,
                                     consumption=consumption, note=note, recorded_by=user if getattr(user, "pk", None) else None)
-    if meter.unit_id and consumption > 0 and meter.rate_per_unit > 0:
+    if meter.unit_id and consumption > 0 and meter.rate_per_unit > 0 and not covered:
         lease = lease_on(meter.unit, date)
         if lease:
             UtilityCharge.objects.create(
@@ -45,6 +51,49 @@ def record_reading(meter: Meter, date, reading, user=None, note="") -> MeterRead
                 description=f"{meter.kind.replace("_", " ").capitalize()} {last.date} to {date}: {consumption.normalize():f} {meter.uom}")
     record_audit(user, "meter.reading", r, meter=meter.code, reading=str(reading))
     return r
+
+
+@transaction.atomic
+def record_bill(meter: Meter, period_start, period_end, amount, user=None, reference="", note="") -> MeterBill:
+    """Charge the tenant of the meter's unit exactly `amount` for the period (the utility office bill, instead of readings).
+    One bill per meter and period: periods may not overlap other bills, nor a charge already made from readings."""
+    meter = Meter.objects.select_for_update().get(pk=meter.pk)
+    amount = D(amount)
+    if amount <= 0:
+        raise DomainError("The bill amount must be greater than zero.")
+    if period_end < period_start:
+        raise DomainError("The period must end on or after the day it starts.")
+    if not meter.unit_id:
+        raise DomainError(f"Meter {meter.code} is a common-area meter with no tenant. Record its cost under Shared costs.")
+    clash = meter.bills.filter(period_start__lte=period_end, period_end__gte=period_start).first()
+    if clash:
+        raise DomainError(f"Meter {meter.code} already has a bill for {clash.period_start} to {clash.period_end}.")
+    rd = UtilityCharge.objects.filter(reading__meter=meter, reading__date__gte=period_start, reading__date__lte=period_end).select_related("reading").first()
+    if rd:
+        raise DomainError(f"Meter {meter.code} already has a charge from the reading of {rd.reading.date}, inside this period. Choose another period.")
+    lease = lease_on(meter.unit, period_end)
+    if not lease:
+        raise DomainError(f"Unit {meter.unit.code} has no lease on {period_end}, so there is no tenant to charge.")
+    b = MeterBill.objects.create(organization=meter.organization, meter=meter, period_start=period_start, period_end=period_end, amount=amount,
+                                 reference=(reference or "").strip(), note=note or "", recorded_by=user if getattr(user, "pk", None) else None)
+    ref = f" (bill {b.reference})" if b.reference else ""
+    UtilityCharge.objects.create(organization=meter.organization, meter_bill=b, lease=lease, amount=amount,
+                                 description=f"{meter.kind.replace('_', ' ').capitalize()} bill {period_start} to {period_end}{ref}")
+    record_audit(user, "meter.bill", b, meter=meter.code, amount=str(amount))
+    return b
+
+
+@transaction.atomic
+def delete_bill(bill: MeterBill, user=None):
+    """A bill entered by mistake can be removed until the tenant has been invoiced for it."""
+    bill = MeterBill.objects.select_for_update().get(pk=bill.pk)
+    ch = UtilityCharge.objects.filter(meter_bill=bill).first()
+    if ch and ch.invoice_id:
+        raise DomainError(f"This bill is already on invoice {ch.invoice.number}. Cancel that invoice first.")
+    record_audit(user, "meter.bill.delete", bill, meter=bill.meter.code, amount=str(bill.amount))
+    if ch:
+        ch.delete()
+    bill.delete()
 
 
 def _weights(pool):
@@ -97,7 +146,8 @@ def bill_recoveries(org, as_of, user=None, due_days=15):
     """One invoice per lease for all unbilled utility charges and service-charge shares up to `as_of`.
     All-or-nothing and safe to repeat: items already on an invoice are skipped."""
     per = defaultdict(lambda: {"util": [], "share": []})
-    for c in UtilityCharge.objects.select_for_update().filter(organization=org, invoice__isnull=True, reading__date__lte=as_of):
+    due = UtilityCharge.objects.filter(Q(reading__date__lte=as_of) | Q(meter_bill__period_end__lte=as_of), organization=org, invoice__isnull=True).values_list("pk", flat=True)
+    for c in UtilityCharge.objects.select_for_update().filter(pk__in=list(due), invoice__isnull=True):
         per[c.lease_id]["util"].append(c)
     for s in ServiceChargeShare.objects.select_for_update().filter(organization=org, invoice__isnull=True,
                                                                    pool__status="allocated", pool__period_end__lte=as_of):

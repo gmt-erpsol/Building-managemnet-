@@ -38,6 +38,8 @@ def test_estimate_change_after_booking_is_prospective_and_ends_exactly(org):
     asv.run_depreciation(org, date(2026, 4, 30))
     a.refresh_from_db()
     assert a.entries.order_by("period_end").last().amount == D("428.57")
+    from apps.accounting.seed import create_fiscal_year
+    create_fiscal_year(org, date(2027, 1, 1), "FY2027")          # the last months fall in the next year
     asv.run_depreciation(org, date(2027, 12, 31))
     a.refresh_from_db()
     assert a.accumulated == D("12000.00") and a.entries.count() == 24

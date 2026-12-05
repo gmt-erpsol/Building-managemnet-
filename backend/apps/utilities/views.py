@@ -15,7 +15,7 @@ from apps.core.permissions import ModuleLicensed, OrgRolePermission
 
 from . import serializers as s
 from . import bulk, services
-from .models import Meter, MeterReading, ServiceChargePool, ServiceChargeShare, UtilityCharge
+from .models import Meter, MeterBill, MeterReading, ServiceChargePool, ServiceChargeShare, UtilityCharge
 
 TECH = (Role.PROPERTY_MANAGER, Role.MALL_MANAGER, Role.MAINTENANCE_MANAGER, Role.MAINTENANCE_TECHNICIAN)
 FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
@@ -53,6 +53,31 @@ class ReadingViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mi
         r = services.record_reading(meter, ser.validated_data["date"], ser.validated_data["reading"], request.user,
                                     ser.validated_data.get("note", ""))
         return Response(self.get_serializer(r).data, status=201)
+
+
+class BillViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """The exact utility-office amount charged to a tenant for a meter and period (the alternative to readings)."""
+    queryset = MeterBill.objects.select_related("meter__unit", "charge__lease__tenant", "charge__invoice")
+    serializer_class = s.BillSerializer
+    permission_classes = [IsAuthenticated, ModuleLicensed, OrgRolePermission]
+    write_roles = TECH + FIN
+    filterset_fields = ["meter"]
+
+    def get_queryset(self):
+        oid = self.request.user.organization_id
+        return super().get_queryset().filter(organization_id=oid) if oid else MeterBill.objects.none()
+
+    def create(self, request, *a, **k):
+        ser = self.get_serializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        v = ser.validated_data
+        if v["meter"].organization_id != request.user.organization_id:
+            raise DomainError("Invalid meter.")
+        b = services.record_bill(v["meter"], v["period_start"], v["period_end"], v["amount"], request.user, v.get("reference", ""), v.get("note", ""))
+        return Response(self.get_serializer(MeterBill.objects.get(pk=b.pk)).data, status=201)
+
+    def perform_destroy(self, instance):
+        services.delete_bill(instance, self.request.user)
 
 
 class ChargeViewSet(_Base, mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -140,6 +165,43 @@ class ReadingTemplateView(_ReadingTool):
     """GET ?fmt=xlsx|csv: a sheet with one line per meter and its previous reading, ready to fill."""
     def get(self, request):
         data, ctype, name = bulk.template(request.user.organization, "csv" if request.query_params.get("fmt") == "csv" else "xlsx")
+        r = HttpResponse(data, content_type=ctype)
+        r["Content-Disposition"] = f'attachment; filename="{name}"'
+        return r
+
+
+class _BillTool(_ReadingTool):
+    write_roles = TECH + FIN
+
+
+class BillSheetView(_BillTool):
+    """GET: every tenant meter with its last billed period (the monthly bills screen)."""
+    def get(self, request):
+        return Response(bulk.bill_sheet(request.user.organization))
+
+
+class BillBulkView(_BillTool):
+    """POST {start, end, rows:[{meter_id, amount, reference?, start?, end?}]}: save the filled boxes."""
+    def post(self, request):
+        rows = request.data.get("rows") or []
+        if not isinstance(rows, list):
+            raise DomainError("rows must be a list.")
+        return Response(bulk.record_bills_many(request.user.organization, rows, _day(request.data.get("start")), _day(request.data.get("end")), request.user))
+
+
+class BillImportView(_BillTool):
+    """POST (multipart) file=.csv/.xlsx [+ start, end]: read the file and save every good row."""
+    def post(self, request):
+        f = request.FILES.get("file")
+        if not f:
+            raise DomainError("Choose a .csv or .xlsx file.")
+        rows = bulk.parse_bill_upload(f)
+        return Response(bulk.record_bills_many(request.user.organization, rows, _day(request.data.get("start")), _day(request.data.get("end")), request.user))
+
+
+class BillTemplateView(_BillTool):
+    def get(self, request):
+        data, ctype, name = bulk.bill_template(request.user.organization, "csv" if request.query_params.get("fmt") == "csv" else "xlsx")
         r = HttpResponse(data, content_type=ctype)
         r["Content-Disposition"] = f'attachment; filename="{name}"'
         return r

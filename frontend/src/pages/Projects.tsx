@@ -7,13 +7,14 @@ import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
 import Gantt from "../gantt";
 import { HBars, Meter, Ring } from "../charts";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, EmptyState, act, fmtDate, pretty, today, useLoad, useQuickNew } from "../ui";
+import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Tabs, Td, EmptyState, act, fmtDate, pretty, today, useLoad, useQuickNew, useBanks, bankField } from "../ui";
 import { DocOpen } from "../DocOpen";
 import { tr } from "../i18n";
 
 const PTONE: any = { planned: "gray", active: "blue", completed: "amber", capitalized: "green", cancelled: "red" };
 
 function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => void; onChange: () => void }) {
+  const banks = useBanks();
   const { t } = useApp();
   const p = useLoad(() => api(`/construction/projects/${id}/`), [id]);
   const costs = useLoad(() => api(`/construction/projects/${id}/cost/`), [id]);
@@ -68,10 +69,10 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
           <div className="rounded-xl border border-line p-3"><Gantt packages={tl.data.packages} milestones={tl.data.milestones} start={tl.data.project.start} end={tl.data.project.planned_end} /></div>
           <Table head={[tr("Work package"), tr("Contractor"), tr("Start"), tr("End"), tr("Progress"), ""]} empty={!tl.data.packages.length ? tr("No work packages yet") : ""} plain>
             {tl.data.packages.map((x: any) => <tr key={x.id}><Td>{tr(x.name)}{x.late && <span className="ml-2"><Badge tone="red">late</Badge></span>}</Td><Td>{x.contractor || "—"}</Td><Td className="num">{fmtDate(x.start)}</Td><Td className="num">{fmtDate(x.end)}</Td><Td right>{tr(x.percent)}%</Td>
-              <Td>{["planned", "active"].includes(d.status) && <Button small variant="ghost" onClick={() => { setTarget(x); setForm("pkgprogress"); }}>{tr("Update %")}</Button>}</Td></tr>)}</Table>
+              <Td>{["planned", "active"].includes(d.status) && <div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => { setTarget(x); setForm("editpkg"); }}>{tr("Edit")}</Button><Button small variant="ghost" onClick={() => { setTarget(x); setForm("pkgprogress"); }}>{tr("Update %")}</Button></div>}</Td></tr>)}</Table>
           <Table head={[tr("Milestone"), tr("Due"), tr("Status"), ""]} empty={!tl.data.milestones.length ? tr("No milestones yet") : ""} plain>
             {tl.data.milestones.map((m: any) => <tr key={m.id}><Td>{tr(m.name)}</Td><Td className="num">{fmtDate(m.due)}</Td><Td><Badge tone={m.achieved_on ? "green" : m.late ? "red" : "blue"}>{m.achieved_on ? tr("Achieved {0}", fmtDate(m.achieved_on)) : m.late ? tr("Overdue") : tr("Upcoming")}</Badge></Td>
-              <Td>{!m.achieved_on && ["planned", "active"].includes(d.status) && <Button small variant="ghost" onClick={() => call("achieve-milestone", { milestone: m.id, date: today() })}>{tr("Mark achieved")}</Button>}</Td></tr>)}</Table>
+              <Td>{!m.achieved_on && ["planned", "active"].includes(d.status) && <div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => { setTarget(m); setForm("editms"); }}>{tr("Edit")}</Button><Button small variant="ghost" onClick={() => call("achieve-milestone", { milestone: m.id, date: today() })}>{tr("Mark achieved")}</Button></div>}</Td></tr>)}</Table>
         </div>}
         {tab === "costs" && <Table head={[tr("Date"), tr("Description"), tr("Type"), tr("Amount"), tr("Retention"), tr("Still owed"), tr("Retention held"), tr("Source"), ""]} empty={!costs.data?.length ? tr("No costs yet") : ""}>
           {costs.data?.map((c: any) => <tr key={c.id}><Td className="num">{fmtDate(c.date)}</Td><Td>{tr(c.description)}{!c.capitalizable && <span className="ml-2"><Badge tone="amber">expensed</Badge></span>}</Td><Td>{pretty(c.category)}</Td>
@@ -97,18 +98,24 @@ function ProjectDetail({ id, onClose, onChange }: { id: number; onClose: () => v
       {form === "package" && <FormModal title={tr("Add work package")} onClose={() => setForm(null)} fields={[{ k: "name", label: tr("Name"), required: true }, { k: "contractor", label: tr("Contractor") },
         { k: "start_date", label: tr("Start"), type: "date", required: true, def: today() }, { k: "end_date", label: tr("End"), type: "date", required: true }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/add-package/`, { method: "POST", body: v }); refresh(); }} />}
+      {form === "editpkg" && target && <FormModal title={tr("Edit work package")} onClose={() => setForm(null)} initial={{ name: target.name, contractor: target.contractor || "", start_date: target.start, end_date: target.end }}
+        fields={[{ k: "name", label: tr("Name"), required: true }, { k: "contractor", label: tr("Contractor") }, { k: "start_date", label: tr("Start"), type: "date", required: true }, { k: "end_date", label: tr("End"), type: "date", required: true }]}
+        onSubmit={async (v) => { await api(`/construction/projects/${id}/update-package/`, { method: "POST", body: { ...v, package: target.id } }); refresh(); }} />}
+      {form === "editms" && target && <FormModal title={tr("Edit milestone")} onClose={() => setForm(null)} initial={{ name: target.name, due_date: target.due }}
+        fields={[{ k: "name", label: tr("Name"), required: true }, { k: "due_date", label: tr("Due date"), type: "date", required: true }]}
+        onSubmit={async (v) => { await api(`/construction/projects/${id}/update-milestone/`, { method: "POST", body: { ...v, milestone: target.id } }); refresh(); }} />}
       {form === "pkgprogress" && target && <FormModal title={tr("Progress · {0}", target.name)} onClose={() => setForm(null)} fields={[{ k: "percent", label: tr("Percent complete"), type: "number", required: true, def: target.percent }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/package-progress/`, { method: "POST", body: { package: target.id, percent: Number(v.percent) } }); refresh(); }} />}
       {form === "milestone" && <FormModal title={tr("Add milestone")} onClose={() => setForm(null)} fields={[{ k: "name", label: tr("Name"), required: true }, { k: "due_date", label: tr("Due date"), type: "date", required: true }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/add-milestone/`, { method: "POST", body: v }); refresh(); }} />}
       {form === "pay" && target && <FormModal title={tr("Pay contractor · {0}", target.description)} onClose={() => setForm(null)} fields={[
         { k: "amount", label: tr("Amount"), type: "number", step: "0.01", required: true, def: target.outstanding, hint: `Still owed: ${money(target.outstanding)}` },
-        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] },
+        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] }, bankField(banks),
         { k: "date", label: tr("Date"), type: "date", def: today() }, { k: "reference", label: tr("Reference") }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/pay-cost/`, { method: "POST", body: { ...v, cost: target.id } }); refresh(); }} />}
       {form === "release" && target && <FormModal title={tr("Release retention · {0}", target.description)} onClose={() => setForm(null)} fields={[
         { k: "amount", label: tr("Amount to release"), type: "number", step: "0.01", required: true, def: target.retention_held, hint: `Retention held: ${money(target.retention_held)}` },
-        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] },
+        { k: "method", label: tr("Paid from"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] }, bankField(banks),
         { k: "date", label: tr("Date"), type: "date", def: today() }, { k: "reference", label: tr("Reference") }]}
         onSubmit={async (v) => { await api(`/construction/projects/${id}/release-retention/`, { method: "POST", body: { ...v, cost: target.id } }); refresh(); }} />}
       {form === "edit" && d && <FormModal title={tr("Edit project")} initial={d} onClose={() => setForm(null)} fields={[

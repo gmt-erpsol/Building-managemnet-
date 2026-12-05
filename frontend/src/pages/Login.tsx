@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2, Languages, Building2, HardHat, BedDouble, Landmark } from "lucide-react";
 import { useApp } from "../auth";
 import { LANGS, tr } from "../i18n";
@@ -14,6 +14,14 @@ export default function Login() {
   const saved = localStorage.getItem(REMEMBER) || "";
   const [u, setU] = useState(saved); const [p, setP] = useState(""); const [remember, setRemember] = useState(!!saved);
   const [show, setShow] = useState(false); const [forgot, setForgot] = useState(false); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  // A printed QR code opens  /login#u=USERNAME&p=PASSWORD : the part after # never travels to the server. Fill the form, signs in, then wipe it from the address bar.
+  useEffect(() => {
+    const h = new URLSearchParams(window.location.hash.replace(/^#/, "")); const hu = h.get("u"), hp = h.get("p");
+    if (!hu || !hp) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setU(hu); setP(hp); setBusy(true); setErr("");
+    login(hu.trim(), hp).catch(() => setErr(t("auth.failed"))).finally(() => setBusy(false));
+  }, []);  // eslint-disable-line
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
     try { await login(u.trim(), p); if (remember) localStorage.setItem(REMEMBER, u.trim()); else localStorage.removeItem(REMEMBER); }

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { addDays, Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn } from "../ui";
+import { addDays, Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, act, pretty, today, useLoad, fmtDate, useQuickNew, DeleteBtn, useBanks, bankField } from "../ui";
 import { tr } from "../i18n";
 
 const KINDS: [string, string][] = [["individual", "Individual"], ["sole_proprietor", "Sole proprietorship"], ["private_company", "Private company"],
@@ -52,6 +52,7 @@ export function Tenants() {
 }
 
 export function Leases() {
+  const banks = useBanks();
   useQuickNew(() => setForm({}));
   const { t } = useApp();
   const [status, setStatus] = useState(""); const [q, setQ] = useState("");
@@ -121,7 +122,7 @@ export function Leases() {
 
       {dlg?.kind === "deposit" && <FormModal title={tr("Collect deposit · {0}", dlg.lease.contract_no)} onClose={() => setDlg(null)}
         fields={[{ k: "amount", label: tr("Amount"), type: "number", step: "0.01", required: true, def: Number(dlg.lease.security_deposit) - Number(dlg.lease.deposit_received) },
-          { k: "method", label: tr("Method"), type: "select", def: "cash", options: [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"]] },
+          { k: "method", label: tr("Method"), type: "select", def: "cash", options: [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"]] }, bankField(banks),
           { k: "date", label: tr("Date"), type: "date", def: today() }, { k: "reference", label: tr("Reference") }]}
         onSubmit={async (v) => { await api(`/leasing/leases/${dlg.lease.id}/deposit/`, { method: "POST", body: v }); list.reload(); }} />}
       {dlg?.kind === "terminate" && <FormModal title={tr("Terminate · {0}", dlg.lease.contract_no)} onClose={() => setDlg(null)}

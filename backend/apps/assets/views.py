@@ -64,8 +64,13 @@ class AssetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Dest
 
     @action(detail=True, methods=["post"])
     def dispose(self, request, pk=None):
+        from apps.core.approvals import gate
         d = request.data
-        a = services.dispose_asset(self.get_object(), _d(d.get("date"), date.today()), d.get("proceeds") or 0, d.get("method", "bank_transfer"),
+        asset0 = self.get_object()
+        blocked = gate(request, "asset.dispose", f"dispose:{asset0.pk}", asset0.cost, f"Dispose of asset {asset0.pk}")
+        if blocked:
+            return blocked
+        a = services.dispose_asset(asset0, _d(d.get("date"), date.today()), d.get("proceeds") or 0, d.get("method", "bank_transfer"),
                                    d.get("reference", ""), request.user)
         return Response(s.AssetSerializer(a).data)
 

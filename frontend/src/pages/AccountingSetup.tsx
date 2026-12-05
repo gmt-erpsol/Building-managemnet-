@@ -13,11 +13,13 @@ export default function AccountingSetup() {
   const { t } = useApp();
   const [tab, setTab] = useState("setup");
   return (<div><PageHeader title={t("setup.title")} />
-    <Tabs value={tab} onChange={setTab} tabs={[["setup", t("setup.checklist")], ["chart", t("nav.chart")], ["accounts", t("setup.defaults")], ["rules", t("setup.rules")], ["periods", t("setup.periods")], ["cc", t("setup.costCenters")], ["tax", t("setup.tax")], ["codes", t("setup.costCodes")], ["settings", t("setup.settings")], ["history", t("setup.history")]]} />
+    <Tabs value={tab} onChange={setTab} tabs={[["setup", t("setup.checklist")], ["chart", t("nav.chart")], ["accounts", t("setup.defaults")], ["rules", t("setup.rules")], ["periods", t("setup.periods")], ["cc", t("setup.costCenters")], ["banks", tr("Bank accounts")], ["reconcile", tr("Bank reconciliation")], ["tax", t("setup.tax")], ["codes", t("setup.costCodes")], ["settings", t("setup.settings")], ["history", t("setup.history")]]} />
     {tab === "setup" && <Checklist go={setTab} />}
     {tab === "chart" && <ChartTab />}
     {tab === "periods" && <PeriodsTab />}
     {tab === "cc" && <CostCentersTab />}
+    {tab === "banks" && <BankAccountsTab />}
+    {tab === "reconcile" && <BankReconcile />}
     {tab === "tax" && <TaxTab />}
     {tab === "codes" && <CostCodesTab />}
     {tab === "accounts" && <Defaults />}
@@ -310,6 +312,49 @@ function PeriodsTab() {
   </div>);
 }
 
+/** Reconcile one bank account at a time: tick the ledger lines that appear on the bank statement; it saves only when they add up to the statement balance. */
+function BankReconcile() {
+  const banks = useLoad(() => fetchAll("/accounting/bank-accounts/?is_active=true"), []);
+  const [bank, setBank] = useState(""); const [day, setDay] = useState(today()); const [bal, setBal] = useState(""); const [ticked, setTicked] = useState<number[]>([]); const [note, setNote] = useState("");
+  const st = useLoad(() => (bank ? api(`/accounting/bank-accounts/${bank}/reconcile/?date=${day}`) : Promise.resolve(null)), [bank, day]);
+  const d = st.data; const rows: any[] = d?.uncleared || [];
+  const sel = rows.filter((r) => ticked.includes(r.id));
+  const net = sel.reduce((a, r) => a + Number(r.in) - Number(r.out), 0);
+  const expected = d ? Number(d.cleared_balance) + net : 0;
+  const diff = bal === "" ? null : Number(bal) - expected;
+  const m = (v: number) => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const save = () => act(async () => { await api(`/accounting/bank-accounts/${bank}/reconcile/`, { method: "POST", body: { date: day, statement_balance: bal, lines: ticked, note } }); toast(tr("Reconciliation saved.")); setTicked([]); setBal(""); setNote(""); }, st.reload);
+  const undo = () => act(async () => { await api(`/accounting/bank-accounts/${bank}/reconcile/?date=${day}`, { method: "DELETE" }); toast(tr("Last reconciliation undone.")); }, st.reload);
+  return (<div><div className="text-sm text-muted mb-3 max-w-3xl">{tr("Pick a bank account, enter the statement date and closing balance, then tick the lines that appear on the bank statement. It can be saved only when the difference is zero. Each bank account is reconciled on its own.")}</div>
+    <div className="flex flex-wrap gap-2 items-end mb-3"><div className="w-64"><Select label={tr("Bank account")} value={bank} onChange={(e: any) => { setBank(e.target.value); setTicked([]); }}><option value="">{tr("Choose…")}</option>{(banks.data || []).map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></div>
+      <div><Input label={tr("Statement date")} type="date" value={day} onChange={(e: any) => { setDay(e.target.value); setTicked([]); }} /></div>
+      <div><Input label={tr("Statement closing balance")} type="number" step="0.01" value={bal} onChange={(e: any) => setBal(e.target.value)} /></div></div>
+    <ErrorBox msg={st.error || banks.error} />
+    {d && <><div className="grid gap-3 md:grid-cols-4 mb-3"><Stat label={tr("Book balance (ledger)")} value={m(Number(d.book_balance))} /><Stat label={tr("Already reconciled")} value={m(Number(d.cleared_balance))} /><Stat label={tr("Ticked now")} value={m(net)} />
+      <Stat label={tr("Difference")} value={diff === null ? "—" : m(diff)} /></div>
+      <Card><Table head={["", tr("Date"), tr("Journal"), tr("Description"), tr("Money in"), tr("Money out")]} empty={!st.loading && !rows.length ? tr("Nothing left to reconcile up to this date.") : ""}>
+        {rows.map((r) => <tr key={r.id} className="cursor-pointer" onClick={() => setTicked(ticked.includes(r.id) ? ticked.filter((x) => x !== r.id) : [...ticked, r.id])}>
+          <Td><input type="checkbox" checked={ticked.includes(r.id)} onChange={() => {}} aria-label={tr("Cleared by the bank")} /></Td><Td>{fmtDate(r.date)}</Td><Td>{r.number || "—"}</Td><Td>{r.memo || "—"}</Td>
+          <Td className="num">{Number(r.in) ? m(Number(r.in)) : ""}</Td><Td className="num">{Number(r.out) ? m(Number(r.out)) : ""}</Td></tr>)}</Table></Card>
+      <div className="flex flex-wrap gap-2 items-end mt-3"><div className="w-80"><Input label={tr("Note")} value={note} onChange={(e: any) => setNote(e.target.value)} /></div>
+        <Button onClick={save} disabled={!ticked.length || diff === null || Math.abs(diff) > 0.005}>{tr("Save reconciliation")}</Button>
+        {d.last && <Button variant="ghost" onClick={undo}>{tr("Undo last reconciliation")} ({fmtDate(d.last.statement_date)})</Button>}</div></>}</div>);
+}
+
+function BankAccountsTab() {
+  const { t } = useApp();
+  const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
+  return <Crud del path="/accounting/bank-accounts/" title={tr("Bank accounts")}
+    hint={tr("List every bank or mobile-money account the company uses. Each one posts to its own ledger account. On a payment form people pick which one; if they pick none, the default is used.")}
+    head={[t("common.name"), tr("Bank"), tr("Account no."), tr("Ledger account"), tr("Default"), tr("On invoices"), tr("Active")]}
+    cols={[["n", (r) => <b>{r.name}</b>], ["b", (r) => r.bank_name || "—"], ["a", (r) => <span className="num">{r.account_number || "—"}</span>], ["l", (r) => (accts.data || []).find((a: any) => a.id === r.account)?.name || r.account],
+      ["d", (r) => (r.is_default ? tr("Yes") : "")], ["s", (r) => (r.show_on_invoices ? tr("Yes") : tr("No"))], ["x", (r) => (r.is_active ? tr("Yes") : tr("No"))]]}
+    fields={() => [{ k: "name", label: t("common.name"), required: true, hint: tr("e.g. CBE main account") }, { k: "bank_name", label: tr("Bank") }, { k: "account_number", label: tr("Account no.") },
+      { k: "account", label: tr("Ledger account"), type: "select", required: true, hint: tr("An asset account, one per bank account, so each bank reconciles on its own."), options: (accts.data || []).filter((a: any) => a.type === "asset" && a.is_postable && a.is_active).map((a: any) => [String(a.id), `${a.code} ${a.name}`]) },
+      { k: "is_default", label: tr("Default account"), type: "checkbox" }, { k: "show_on_invoices", label: tr("Print on invoices (Pay to list)"), type: "checkbox", def: true }, { k: "is_active", label: tr("Active"), type: "checkbox", def: true }]}
+    toBody={(v) => ({ ...v, account: Number(v.account) })} />;
+}
+
 function CostCentersTab() {
   const { t } = useApp();
   return <Crud path="/accounting/cost-centers/" title={t("setup.costCenters")} hint={t("setup.ccHint")} head={[t("common.code"), t("common.name")]}
@@ -336,8 +381,8 @@ function CostCodesTab() {
   const CATS: [string, string][] = [["materials", "Direct materials"], ["labour", "Direct labour"], ["equipment", "Equipment & machinery"], ["contractor", "Contractor / subcontractor"], ["professional", "Professional & consultancy"],
     ["permits", "Permits & regulatory"], ["transport", "Transport & logistics"], ["site_overhead", "Site overhead"], ["general_overhead", "General overhead"], ["contingency", "Contingency"], ["other", "Other"]];
   return <Crud path="/construction/cost-codes/" title={t("setup.costCodes")} hint={t("setup.codesHint")}
-    head={[t("common.code"), t("common.name"), t("setup.category"), t("setup.capitalizable"), t("setup.parent")]}
-    cols={[["c", (r) => <b className="num">{tr(r.code)}</b>], ["n", (r) => r.name], ["k", (r) => pretty(r.category)], ["cap", (r) => yn(r.capitalizable)], ["w", (r) => r.parent || "—"]]}
+    head={[t("common.code"), t("common.name"), tr("Group"), t("setup.category"), t("setup.capitalizable")]}
+    cols={[["c", (r) => <b className="num">{tr(r.code)}</b>], ["n", (r) => r.name], ["g", (r) => r.group], ["k", (r) => pretty(r.category)], ["cap", (r) => yn(r.capitalizable)]]}
     toBody={(v) => ({ ...v, parent: num(v.parent) })}
     fields={(rows) => [{ k: "code", label: t("common.code"), required: true }, { k: "name", label: t("common.name"), required: true }, { k: "category", label: t("setup.category"), type: "select", options: CATS, required: true },
       { k: "parent", label: t("setup.wbs"), type: "select", hint: tr("Parent cost code in your work breakdown structure"), options: rows.map((r) => [String(r.id), `${r.code} ${r.name}`]) }, { k: "capitalizable", label: t("setup.capitalizable"), type: "checkbox", def: true }, { k: "is_active", label: t("common.active"), type: "checkbox", def: true }]} />;

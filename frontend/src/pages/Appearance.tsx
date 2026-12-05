@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Check, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../auth";
-import { COLOR_FIELDS, Colors, DEFAULTS, FONTS, Mode, PRESETS, SIZES, STYLE_DEFAULT, StyleCfg, WEIGHTS, contrast, diff, full, isHex, onColor, strengthAll, styleDiff, styleOf } from "../appearance";
+import { COLOR_FIELDS, Colors, DEFAULTS, FONTS, Mode, PRESETS, SIDE_SHAPES, SIZES, STYLE_DEFAULT, StyleCfg, WEIGHTS, contrast, diff, full, isHex, onColor, strengthAll, styleDiff, styleOf } from "../appearance";
 import { Badge, Button, Card, act, toast } from "../ui";
 import { tr } from "../i18n";
 
@@ -14,9 +14,10 @@ function MiniApp({ c, style }: { c: Colors; style?: ReturnType<typeof styleOf> }
   const card: CSSProperties = { background: c.surface, border: `1px solid ${line}`, borderRadius: 8, padding: 7 };
   const nav = ["Dashboard", "Portfolio", "Leasing", "Hotel", "Accounting"];
   return (
-    <div aria-hidden style={{ background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9, fontFamily: fam, fontWeight: wt }}>
+    <div aria-hidden style={{ position: "relative", background: c.bg, color: c.text, height: 262, display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: `1px solid ${line}`, fontSize: 9, fontFamily: fam, fontWeight: wt }}>
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
-        <div style={{ width: 96, padding: 8, color: c.side_text, background: `linear-gradient(180deg, ${c.side_bg}, color-mix(in srgb, ${c.side_bg} 84%, #000))`, borderRight: `1px solid color-mix(in srgb, ${c.side_text} 14%, transparent)` }}>
+        <span style={{ position: "absolute", left: 18, top: 70, width: 80, height: 80, borderRadius: 99, background: `radial-gradient(circle, ${c.accent}, transparent 70%)`, filter: "blur(6px)" }} />
+        <div style={{ position: "relative", width: 96, padding: 8, margin: style?.side_shape === "classic" ? 0 : 4, borderRadius: style?.side_shape === "classic" ? 0 : 14, color: c.side_text, backdropFilter: "blur(6px)", background: `linear-gradient(180deg, color-mix(in srgb, ${c.side_bg} ${100 - (style?.side_alpha || 0)}%, transparent), color-mix(in srgb, color-mix(in srgb, ${c.side_bg} 84%, #000) ${100 - (style?.side_alpha || 0)}%, transparent))`, borderRight: `1px solid color-mix(in srgb, ${c.side_text} 14%, transparent)` }}>
           <div style={{ fontWeight: 700, letterSpacing: 1.2, marginBottom: 9, fontSize: 8.5 }}>{tr("TRIPLE VOX")}</div>
           {nav.map((n, i) => (
             <div key={n} style={{ display: "flex", alignItems: "center", gap: 5, padding: "4px 5px", borderRadius: 6, marginBottom: 2,
@@ -194,6 +195,23 @@ export function AppearanceEditor() {
             <select value={style.font} onChange={(e) => setStyle({ ...style, font: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{FONTS.map((f) => <option key={f.key} value={f.key}>{tr(f.label)}</option>)}</select></label>
           <label className="block text-sm"><span className="text-muted">{tr("Text size")}</span>
             <select value={style.size} onChange={(e) => setStyle({ ...style, size: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{SIZES.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select></label>
+        </div>
+        <div className="text-sm font-semibold mt-5 mb-1">{tr("Transparency and sidebar shape")}</div>
+        <div className="text-xs text-muted mb-3">{tr("Make the sidebar and the cards see-through (frosted glass) so the background shows through, and choose the shape of the sidebar. These work with every colour you pick.")}</div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <label className="block text-sm"><span className="text-muted">{tr("Sidebar transparency")}: <b className="text-fg">{style.side_alpha}%</b></span>
+            <input type="range" min={0} max={80} step={5} value={style.side_alpha} onChange={(e) => setStyle({ ...style, side_alpha: Number(e.target.value) })} className="w-full mt-2" aria-label={tr("Sidebar transparency")} />
+            <div className="flex justify-between text-[11px] text-muted"><span>{tr("Solid")}</span><span>{tr("Glass")}</span></div></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Glass blur")}: <b className="text-fg">{style.side_blur}px</b></span>
+            <input type="range" min={0} max={40} step={2} value={style.side_blur} onChange={(e) => setStyle({ ...style, side_blur: Number(e.target.value) })} className="w-full mt-2" aria-label={tr("Glass blur")} /></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Card transparency")}: <b className="text-fg">{style.card_alpha}%</b></span>
+            <input type="range" min={0} max={50} step={5} value={style.card_alpha} onChange={(e) => setStyle({ ...style, card_alpha: Number(e.target.value) })} className="w-full mt-2" aria-label={tr("Card transparency")} />
+            <div className="flex justify-between text-[11px] text-muted"><span>{tr("Solid")}</span><span>{tr("Glass")}</span></div></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Menu text intensity")}: <b className="text-fg">{style.label_alpha}%</b></span>
+            <input type="range" min={40} max={100} step={5} value={style.label_alpha} onChange={(e) => setStyle({ ...style, label_alpha: Number(e.target.value) })} className="w-full mt-2" aria-label={tr("Menu text intensity")} />
+            <div className="flex justify-between text-[11px] text-muted"><span>{tr("Soft")}</span><span>{tr("Strong")}</span></div></label>
+          <label className="block text-sm"><span className="text-muted">{tr("Sidebar shape")}</span>
+            <select value={style.side_shape} onChange={(e) => setStyle({ ...style, side_shape: e.target.value })} className="mt-1 w-full rounded-lg bg-surface2 border border-line px-3 py-2 text-sm">{SIDE_SHAPES.map(([k, l]) => <option key={k} value={k}>{tr(l)}</option>)}</select></label>
         </div>
         <div className="mt-3 rounded-xl border border-line p-3" style={{ fontFamily: FONTS.find((f) => f.key === style.font)?.stack || undefined, fontWeight: WEIGHTS.find((w) => w[0] === style.weight)?.[2], fontSize: 14 * (SIZES.find((z) => z[0] === style.size)?.[2] || 1) }}>
           <div className="font-semibold">{tr("Sample text")}: Triple Vox — ሰላም · Nagaan · Selam · Nabad</div>

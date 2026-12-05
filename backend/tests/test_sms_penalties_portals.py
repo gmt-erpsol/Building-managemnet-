@@ -114,8 +114,7 @@ def tenant_user(org, name, tenant, pw="Str0ng-portal-pass-1"):
 
 
 def test_portal_account_rules(org, tenant):
-    with pytest.raises(DomainError):
-        portals.create_account(org, "weak1", "", tenant=tenant)
+    assert portals.create_account(org, "weak1", "", tenant=tenant).user.is_active        # an empty password makes a random temporary one
     portals.create_account(org, "tenant1", "Str0ng-portal-pass-1", tenant=tenant)
     with pytest.raises(DomainError, match="available"):
         portals.create_account(org, "tenant1", "Str0ng-portal-pass-1", tenant=tenant)

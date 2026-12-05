@@ -113,9 +113,11 @@ class AccountViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.G
     @action(detail=False, methods=["post"], url_path="stay-login")
     def stay_login(self, request):
         """The login slip of a checked-in guest's stay (made now when the stay has none yet)."""
-        res = Reservation.objects.filter(organization=request.user.organization, pk=request.data.get("reservation")).select_related("hotel", "guest", "organization").first()
+        want = request.data.get("reservation")
+        qs = Reservation.objects.filter(organization_id=request.user.organization_id).select_related("hotel", "guest", "organization")
+        res = (qs.filter(pk=want).first() if str(want).isdigit() else qs.filter(number=str(want)).first()) if want not in (None, "") else None
         if res is None:
-            raise DomainError("Unknown reservation.")
+            raise DomainError(f"Unknown reservation (received {want!r}).")
         self._may_manage(False)
         a = services.issue_stay_login(res, request.user)
         return Response({**AccountSerializer(a, context={"request": request}).data, "slip": services.slip(a, a.stay_password)})

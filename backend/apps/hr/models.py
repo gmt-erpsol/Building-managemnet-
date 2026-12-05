@@ -17,6 +17,24 @@ class Department(OrgScopedModel):
         return self.name
 
 
+class HrUnit(OrgScopedModel):
+    """A separate HR section inside one company, e.g. 'Hotel', 'Mall A', 'Mall B'. Each unit has its own employees and its own monthly payroll
+    (journals are tagged with the unit's property). HR staff listed in `staff` see only their unit's people; staff in no unit see everyone."""
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=12, help_text="Short code used in payroll numbers, e.g. HOT")
+    property = models.ForeignKey("properties.Property", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", help_text="Optional: tag this unit's payroll journals with a property")
+    staff = models.ManyToManyField(User, blank=True, related_name="hr_units", help_text="Users who manage this unit's HR")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["organization", "name"], name="uniq_hrunit_name"),
+                       models.UniqueConstraint(fields=["organization", "code"], name="uniq_hrunit_code")]
+
+    def __str__(self):
+        return self.name
+
+
 class Employee(OrgScopedModel):
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -40,6 +58,7 @@ class Employee(OrgScopedModel):
     tin = models.CharField("TIN", max_length=30, blank=True)
     pension_no = models.CharField(max_length=40, blank=True)
     department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT, related_name="employees")
+    unit = models.ForeignKey(HrUnit, null=True, blank=True, on_delete=models.PROTECT, related_name="employees", help_text="HR section (hotel, a mall...) the person belongs to")
     job_title = models.CharField(max_length=100, blank=True)
     employment_type = models.CharField(max_length=12, choices=Kind.choices, default=Kind.PERMANENT)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ACTIVE)
@@ -138,6 +157,7 @@ class PayrollRun(OrgScopedModel):
     number = models.CharField(max_length=30)
     year = models.PositiveIntegerField()
     month = models.PositiveIntegerField()
+    unit = models.ForeignKey(HrUnit, null=True, blank=True, on_delete=models.PROTECT, related_name="runs")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     gross = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     income_tax = models.DecimalField(max_digits=16, decimal_places=2, default=0)
@@ -157,7 +177,8 @@ class PayrollRun(OrgScopedModel):
 
     class Meta:
         ordering = ["-year", "-month"]
-        constraints = [models.UniqueConstraint(fields=["organization", "year", "month"], name="one_payroll_per_month"),
+        constraints = [models.UniqueConstraint(fields=["organization", "year", "month"], condition=Q(unit__isnull=True), name="one_payroll_per_month"),
+                       models.UniqueConstraint(fields=["organization", "unit", "year", "month"], condition=Q(unit__isnull=False), name="one_payroll_per_unit_month"),
                        models.UniqueConstraint(fields=["organization", "number"], name="uniq_payroll_number")]
 
 

@@ -36,17 +36,19 @@ export function HotelSetup() {
   const rooms = useLoad(() => fetchAll("/hotel/rooms/"), []);
   const floors = useLoad(() => fetchAll("/floors/"), []);
   const blds = useLoad(() => fetchAll("/buildings/"), []);
-  const [form, setForm] = useState<string | null>(null);
+  const [form, setForm] = useState<string | null>(null); const [rec, setRec] = useState<any>(null);              // rec = the record being edited
+  const open = (k: string, r?: any) => { setRec(r ? Object.fromEntries(Object.entries(r).map(([a, b]) => [a, ["building", "floor", "hotel", "room_type"].includes(a) && b != null ? String(b) : b])) : null); setForm(k); };
+  const close = () => { setForm(null); setRec(null); };
   const bcode = (id: number) => blds.data?.find((b: any) => b.id === id)?.code || "";
   const H = (hotels.data || []).map((h: any): [string, string] => [String(h.id), h.name]);
-  const cfg: Record<string, { title: string; fields: Field[]; path: string; map?: (v: any) => any }> = {
-    hotel: { title: tr("Add hotel"), path: "/hotel/hotels/", fields: [{ k: "building", label: tr("Building"), type: "select", required: true, options: blds.data?.map((b: any) => [String(b.id), `${b.code} · ${b.name}`]) },
+  const cfg: Record<string, { title: string; editTitle: string; fields: Field[]; path: string; map?: (v: any) => any }> = {
+    hotel: { title: tr("Add hotel"), editTitle: tr("Edit hotel"), path: "/hotel/hotels/", fields: [{ k: "building", label: tr("Building"), type: "select", required: true, options: blds.data?.map((b: any) => [String(b.id), `${b.code} · ${b.name}`]) },
       { k: "floor", label: tr("Floor (optional)"), type: "select", options: floors.data?.map((f: any) => [String(f.id), `${blds.data?.find((b: any) => b.id === f.building)?.code || ""} · ${f.name || f.level}`]) },
       { k: "code", label: tr("Code"), required: true }, { k: "name", label: tr("Hotel name"), required: true }], map: (v) => ({ ...v, building: Number(v.building), floor: v.floor ? Number(v.floor) : null }) },
-    type: { title: tr("Add room type"), path: "/hotel/room-types/", fields: [{ k: "hotel", label: tr("Hotel"), type: "select", required: true, options: H, def: H[0]?.[0] },
+    type: { title: tr("Add room type"), editTitle: tr("Edit room type"), path: "/hotel/room-types/", fields: [{ k: "hotel", label: tr("Hotel"), type: "select", required: true, options: H, def: H[0]?.[0], disabled: !!rec },
       { k: "name", label: tr("Name (Standard, Deluxe…)"), required: true }, { k: "base_rate", label: tr("Base rate / night (before tax)"), type: "number", step: "0.01", required: true },
       { k: "max_occupancy", label: tr("Max guests"), type: "number", def: 2 }, { k: "description", label: tr("Description") }], map: (v) => ({ ...v, hotel: Number(v.hotel) }) },
-    room: { title: tr("Add room"), path: "/hotel/rooms/", fields: [{ k: "hotel", label: tr("Hotel"), type: "select", required: true, options: H, def: H[0]?.[0] },
+    room: { title: tr("Add room"), editTitle: tr("Edit room"), path: "/hotel/rooms/", fields: [{ k: "hotel", label: tr("Hotel"), type: "select", required: true, options: H, def: H[0]?.[0], disabled: !!rec },
       { k: "floor", label: tr("Floor"), type: "select", required: true, options: floors.data?.map((f: any) => [String(f.id), `${bcode(f.building)} / ${f.name || f.level}`]) },
       { k: "room_type", label: tr("Room type"), type: "select", required: true, options: types.data?.map((x: any) => [String(x.id), x.name]) },
       { k: "number", label: tr("Room number"), required: true }, { k: "bed_configuration", label: tr("Beds (e.g. 1 King)") }], map: (v) => ({ ...v, hotel: Number(v.hotel), floor: Number(v.floor), room_type: Number(v.room_type) }) },
@@ -54,18 +56,18 @@ export function HotelSetup() {
   const c = form ? cfg[form] : null;
   return (<div className="space-y-5">
     <p className="text-sm text-muted max-w-2xl">{tr("Set up in this order:")}{" "}<b>{tr("hotel → room types → rooms")}</b>{tr(". Rooms sit on floors you created under Buildings & Floors (use usage “hotel”).")}</p>
-    <div className="flex gap-2 flex-wrap"><Button onClick={() => setForm("hotel")}><Plus size={15} />{tr("Hotel")}</Button>
-      <Button variant="ghost" onClick={() => setForm("type")}><Plus size={15} />{tr("Room type")}</Button><Button variant="ghost" onClick={() => setForm("room")}><Plus size={15} />{tr("Room")}</Button></div>
+    <div className="flex gap-2 flex-wrap"><Button onClick={() => open("hotel")}><Plus size={15} />{tr("Hotel")}</Button>
+      <Button variant="ghost" onClick={() => open("type")}><Plus size={15} />{tr("Room type")}</Button><Button variant="ghost" onClick={() => open("room")}><Plus size={15} />{tr("Room")}</Button></div>
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="p-4"><h3 className="font-medium mb-2">{tr("Hotels")}</h3><Table head={[tr("Code"), tr("Name")]} empty={!hotels.data?.length ? tr("None yet") : ""}>
-        {hotels.data?.map((h: any) => <tr key={h.id}><Td className="num">{tr(h.code)}</Td><Td>{tr(h.name)}</Td></tr>)}</Table></Card>
-      <Card className="p-4"><h3 className="font-medium mb-2">{tr("Room types")}</h3><Table head={[tr("Type"), tr("Rate"), tr("Guests")]} empty={!types.data?.length ? tr("None yet") : ""}>
-        {types.data?.map((x: any) => <tr key={x.id}><Td>{tr(x.name)}</Td><Td right>{money(x.base_rate)}</Td><Td right>{tr(x.max_occupancy)}</Td></tr>)}</Table></Card>
+      <Card className="p-4"><h3 className="font-medium mb-2">{tr("Hotels")}</h3><Table head={[tr("Code"), tr("Name"), ""]} empty={!hotels.data?.length ? tr("None yet") : ""}>
+        {hotels.data?.map((h: any) => <tr key={h.id}><Td className="num">{tr(h.code)}</Td><Td>{tr(h.name)}</Td><Td right><Button small variant="ghost" onClick={() => open("hotel", h)}>{tr("Edit")}</Button></Td></tr>)}</Table></Card>
+      <Card className="p-4"><h3 className="font-medium mb-2">{tr("Room types")}</h3><Table head={[tr("Type"), tr("Rate"), tr("Guests"), ""]} empty={!types.data?.length ? tr("None yet") : ""}>
+        {types.data?.map((x: any) => <tr key={x.id}><Td>{tr(x.name)}</Td><Td right>{money(x.base_rate)}</Td><Td right>{tr(x.max_occupancy)}</Td><Td right><Button small variant="ghost" onClick={() => open("type", x)}>{tr("Edit")}</Button></Td></tr>)}</Table></Card>
       <Card className="p-4"><h3 className="font-medium mb-2">{tr("Rooms")}{" "}<Badge>{rooms.data?.length || 0}</Badge></h3><div className="flex flex-wrap gap-1.5">
-        {rooms.data?.map((r: any) => <span key={r.id} className="px-2 py-0.5 rounded bg-surface2 border border-line text-xs num" title={tr(r.type_name)}>{tr(r.number)}</span>)}
+        {rooms.data?.map((r: any) => <button key={r.id} type="button" onClick={() => open("room", r)} className="px-2 py-0.5 rounded bg-surface2 border border-line text-xs num hover:border-primary" title={tr("Edit room {0}", r.number)}>{tr(r.number)}</button>)}
         {!rooms.data?.length && <span className="text-muted text-sm">{tr("None yet")}</span>}</div></Card></div>
-    {c && <FormModal title={tr(c.title)} fields={c.fields} onClose={() => setForm(null)}
-      onSubmit={async (v) => { await api(c.path, { method: "POST", body: c.map ? c.map(v) : v }); hotels.reload(); types.reload(); rooms.reload(); }} />}
+    {c && <FormModal title={rec ? c.editTitle : c.title} fields={c.fields} initial={rec || undefined} onClose={close}
+      onSubmit={async (v) => { const body = c.map ? c.map(v) : v; if (rec) delete body.hotel; await api(rec ? `${c.path}${rec.id}/` : c.path, { method: rec ? "PATCH" : "POST", body }); hotels.reload(); types.reload(); rooms.reload(); }} />}
   </div>);
 }
 

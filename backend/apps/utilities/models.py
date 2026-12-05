@@ -50,8 +50,31 @@ class MeterReading(OrgScopedModel):
         super().save(*a, **k)
 
 
+class MeterBill(OrgScopedModel):
+    """The exact amount to charge the tenant for one meter and period, taken from the bill the utility office issued (or any amount the
+    company decides). Used instead of readings when the office did not read the meter and billed an estimate."""
+    meter = models.ForeignKey(Meter, on_delete=models.PROTECT, related_name="bills")
+    period_start = models.DateField()
+    period_end = models.DateField()
+    amount = models.DecimalField(max_digits=14, decimal_places=2, help_text="What the tenant is charged for the period, before the company's VAT")
+    reference = models.CharField(max_length=60, blank=True, help_text="Utility office bill number")
+    note = models.CharField(max_length=200, blank=True)
+    recorded_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-period_end", "-id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="meterbill_positive"),
+                       models.CheckConstraint(condition=Q(period_end__gte=models.F("period_start")), name="meterbill_period_order")]
+
+    def save(self, *a, **k):
+        self.organization_id = self.meter.organization_id
+        super().save(*a, **k)
+
+
 class UtilityCharge(OrgScopedModel):
-    reading = models.OneToOneField(MeterReading, on_delete=models.PROTECT, related_name="charge")
+    reading = models.OneToOneField(MeterReading, null=True, blank=True, on_delete=models.PROTECT, related_name="charge")
+    meter_bill = models.OneToOneField(MeterBill, null=True, blank=True, on_delete=models.PROTECT, related_name="charge")
     lease = models.ForeignKey("leasing.Lease", on_delete=models.PROTECT, related_name="utility_charges")
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     description = models.CharField(max_length=200)

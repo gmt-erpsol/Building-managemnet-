@@ -510,6 +510,38 @@ def add_package(project, name, start_date, end_date, contractor="", user=None):
 
 
 @transaction.atomic
+def update_package(project, package_id, name, start_date, end_date, contractor="", user=None):
+    _open_for_planning(project)
+    wp = WorkPackage.objects.select_for_update().filter(project=project, pk=package_id).first()
+    if wp is None:
+        raise DomainError("Unknown work package.")
+    if not (name or "").strip():
+        raise DomainError("Give the work package a name.")
+    if end_date < start_date:
+        raise DomainError("The end date cannot be before the start date.")
+    wp.name, wp.start_date, wp.end_date, wp.contractor = name.strip(), start_date, end_date, (contractor or "").strip()
+    wp.save(update_fields=["name", "start_date", "end_date", "contractor"])
+    record_audit(user, "package.update", wp)
+    return wp
+
+
+@transaction.atomic
+def update_milestone(project, milestone_id, name, due_date, user=None):
+    _open_for_planning(project)
+    m = Milestone.objects.select_for_update().filter(project=project, pk=milestone_id).first()
+    if m is None:
+        raise DomainError("Unknown milestone.")
+    if m.achieved_on:
+        raise DomainError("An achieved milestone cannot be changed.")
+    if not (name or "").strip():
+        raise DomainError("Give the milestone a name.")
+    m.name, m.due_date = name.strip(), due_date
+    m.save(update_fields=["name", "due_date"])
+    record_audit(user, "milestone.update", m)
+    return m
+
+
+@transaction.atomic
 def set_package_progress(project, package_id, percent, user=None):
     _open_for_planning(project)
     wp = WorkPackage.objects.select_for_update().filter(project=project, pk=package_id).first()

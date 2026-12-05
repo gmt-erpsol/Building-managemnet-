@@ -47,10 +47,13 @@ export function formatError(d: any): string {
 }
 
 async function raw(path: string, opts: any) {
+  // A payment form may name one of the company's bank accounts (`bank_account`). It travels as a header, so no screen's request body changes.
+  let body = opts.body; let bank: string | undefined;
+  if (body && typeof body === "object" && !Array.isArray(body) && "bank_account" in body) { const { bank_account, ...rest } = body; body = rest; if (bank_account) bank = String(bank_account); }
   return fetch(BASE + path, {
     method: opts.method || "GET",
-    headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader() },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    headers: { "Content-Type": "application/json", ...(access ? { Authorization: `Bearer ${access}` } : {}), ...companyHeader(), ...(bank ? { "X-Bank-Account": bank } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }
 

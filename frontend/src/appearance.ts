@@ -2,11 +2,13 @@
  *  Only colours that differ from the standard are stored. They are applied as CSS variables on top of the standard theme (index.css). */
 export type Mode = "light" | "dark";
 export type Colors = Record<string, string>;
-export type StyleCfg = { intensity?: number; weight?: string; font?: string; size?: string };
+export type StyleCfg = { intensity?: number; weight?: string; font?: string; size?: string; side_alpha?: number; side_blur?: number; side_shape?: string; card_alpha?: number; label_alpha?: number };
 export type AppearanceConfig = { preset?: string; light?: Colors; dark?: Colors; style?: StyleCfg };
 
 /** Text and colour strength. Only what differs from these standards is stored. */
-export const STYLE_DEFAULT = { intensity: 100, weight: "normal", font: "standard", size: "normal" };
+export const STYLE_DEFAULT = { intensity: 100, weight: "normal", font: "standard", size: "normal", side_alpha: 0, side_blur: 18, side_shape: "classic", card_alpha: 0, label_alpha: 85 };
+/** Sidebar shape: the floating glass panel or the classic bar (default) flush with the window. */
+export const SIDE_SHAPES: [string, string][] = [["floating", "Floating glass panel"], ["classic", "Classic full-height bar"]];
 export const WEIGHTS: [string, string, number][] = [["normal", "Normal", 400], ["medium", "Medium", 500], ["bold", "Bold", 600]];
 export const SIZES: [string, string, number][] = [["small", "Small", 0.92], ["normal", "Normal", 1], ["large", "Large", 1.12]];
 /** Safe font stacks that every computer already has (nothing is downloaded), each with fall-backs that show Ethiopic letters. */
@@ -125,8 +127,12 @@ function styleRules(st: ReturnType<typeof styleOf>) {
   if (w && w[2] !== 400) v.push(`--text-weight:${w[2]}`);
   const z = SIZES.find((x) => x[0] === st.size);
   if (z && z[2] !== 1) v.push(`--text-base:${(14 * z[2]).toFixed(1)}px`, `--text-sm:${(13 * z[2]).toFixed(1)}px`, `--text-xs:${(11 * z[2]).toFixed(1)}px`);
+  if (st.side_alpha > 0) v.push(`--side-op:${100 - Math.min(90, st.side_alpha)}`, `--side-blur:${st.side_blur}px`);     // transparent sidebar: the page and the glows show through
+  if (st.label_alpha !== 85) v.push(`--label-op:${Math.max(40, Math.min(100, st.label_alpha))}`);                    // strength of the menu label text
+  if (st.card_alpha > 0) v.push(`--card-op:${100 - Math.min(60, st.card_alpha)}`, `--card-blur:${Math.max(6, Math.round(st.side_blur / 2))}px`);
+  const classic = st.side_shape === "floating" ? ".side-wrap{padding:10px 0 10px 10px!important}.shell-side{border-radius:20px!important;border-width:1px!important;box-shadow:0 28px 60px -28px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.12)!important}" : "";
   const html = z && z[2] !== 1 ? `html{font-size:${Math.round(z[2] * 100)}%}` : "";
-  return (v.length ? `:root:root{${v.join(";")}}` : "") + (html ? "\n" + html : "");
+  return (v.length ? `:root:root{${v.join(";")}}` : "") + (classic ? "\n" + classic : "") + (html ? "\n" + html : "");
 }
 
 export function buildCss(cfg: AppearanceConfig | null | undefined) {

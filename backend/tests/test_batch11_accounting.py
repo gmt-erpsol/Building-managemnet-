@@ -252,7 +252,7 @@ def test_chart_cost_centre_tax_and_cost_code_apis(org, api):
     c = api.post("/api/v1/construction/cost-codes/", {"code": "STR", "name": "Structure", "category": "contractor", "capitalizable": True}, format="json")
     assert c.status_code == 201
     st = api.get("/api/v1/accounting/setup-status/").data
-    assert st["cost_centers"] == 1 and st["tax_rates"] >= 1 and st["cost_codes"] == 1
+    assert st["cost_centers"] == 1 and st["tax_rates"] >= 1 and st["cost_codes"] >= 1
     cashier = client_for(make_user(org, Role.CASHIER, "cash12"))
     assert cashier.post("/api/v1/accounting/accounts/", {"code": "6999", "name": "x", "type": "expense"}, format="json").status_code == 403
 

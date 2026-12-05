@@ -21,10 +21,10 @@ def mk_emp(api, **kw):
     return r.data
 
 
-def test_employee_numbers_and_no_delete(api):
+def test_employee_numbers_and_unpaid_can_be_deleted(api):
     a, b = mk_emp(api), mk_emp(api, full_name="Sara T")
     assert a["employee_no"] == "EMP-0001" and b["employee_no"] == "EMP-0002"
-    assert api.delete(f"/api/v1/hr/employees/{a['id']}/").status_code == 400
+    assert api.delete(f"/api/v1/hr/employees/{a['id']}/").status_code == 204        # never paid: may be deleted (a paid one must stay: see test_batch58)
 
 
 def test_payroll_tax_pension_and_posting(org, api):

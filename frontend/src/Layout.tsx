@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck } from "lucide-react";
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck, Home, CalendarDays } from "lucide-react";
 import { FooterBar, ReadOnlyCtx, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
 import { api, fetchAll, setCompany, stopImpersonation } from "./api";
@@ -63,7 +63,7 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
 
 const SEV: Record<string, string> = { high: "text-danger", medium: "text-warning", low: "text-muted", info: "text-primary" };
 
-function Bell_({ nav }: { nav: (to: string) => void }) {
+function Bell_({ nav, side }: { nav: (to: string) => void; side?: boolean }) {
   const { t, has } = useApp();
   const [open, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null);
   const n = useLoad(() => api("/notifications/"), []);
@@ -76,9 +76,9 @@ function Bell_({ nav }: { nav: (to: string) => void }) {
   return (
     <div className="relative" ref={ref}>
       <button onClick={() => { setOpen(!open); if (!open) n.reload(); }} aria-label={tr("Notifications{0}", unread.length ? `, ${unread.length} new` : "")} aria-haspopup="menu" aria-expanded={open}
-        className="relative h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2/60 transition"><Bell size={18} />
-        {unread.length > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] grid place-items-center pulse-dot">{tr(unread.length)}</span>}</button>
-      {open && <div role="menu" className="pop-in absolute right-0 mt-2 w-80 glass rounded-xl card-shadow z-50 overflow-hidden">
+        title={tr("Notifications{0}", "")} className={side ? "side-ico-btn relative" : "relative h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2/60 transition"}><Bell size={side ? 17 : 18} />
+        {unread.length > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] grid place-items-center pulse-dot">{tr(unread.length)}</span>}</button>
+      {open && <div role="menu" className={`pop-in absolute w-80 glass rounded-xl card-shadow z-50 overflow-hidden text-fg ${side ? "side-pop left-full bottom-0 ml-3" : "right-0 mt-2"}`}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-line"><b className="text-sm">{t("shell.notifications")}</b>
           {unread.length > 0 && <button onClick={markAll} className="text-xs text-primary hover:underline">{t("shell.allread")}</button>}</div>
         <div className="px-2 py-2 border-b border-line"><div className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">{tr("Routine work")}</div>
@@ -124,6 +124,76 @@ function QuickCreate({ has, nav }: { has: (m: string) => boolean; nav: (to: stri
     </div>);
 }
 
+/** Live clock: re-renders every second (the minute is what matters; the seconds make the card feel alive). */
+function useNow() { const [n, setN] = useState(new Date()); useEffect(() => { const id = setInterval(() => setN(new Date()), 1000); return () => clearInterval(id); }, []); return n; }
+
+/** Brand card at the top of the sidebar: logo tile, name with a gradient, tagline and a gold accent line. */
+function SideBrand({ collapsed }: { collapsed: boolean }) {
+  return (
+    <div className={`side-brand ${collapsed ? "is-mini" : ""}`}>
+      <span className="side-logo-tile"><svg viewBox="70 55 430 250" aria-label={tr("Triple Vox")} role="img" className="side-logo-svg">
+        <path d="M95 68H182C228 70 252 100 250 140L218 290H128L170 172C158 146 120 138 80 136C78 100 84 74 95 68Z" fill="#1b7fd0" /><path d="M190 68L358 65L344 130H258C238 110 214 92 190 68Z" fill="#22b24c" />
+        <path d="M232 148H268L282 232L298 148H316L292 290H262Z" fill="currentColor" /><path fillRule="evenodd" d="M356 143a74 74 0 1 0 .1 0ZM356 183a34 34 0 1 1-.1 0Z" fill="currentColor" />
+        <path d="M404 146H440L455 190L470 146H486L462 215L488 290H450L433 248L416 290H382L418 216Z" fill="currentColor" /></svg></span>
+      {!collapsed && <div className="min-w-0 leading-none">
+        <div className="side-name">{tr("Triple Vox")}</div>
+        <div className="side-tag">{tr("Property & Hospitality")}</div>
+        <div className="side-spark" aria-hidden><i /><i /><i /></div>
+      </div>}
+    </div>);
+}
+
+/** Who is signed in, and the quick icons, directly under the brand. */
+function SideUser({ collapsed, user, theme, setTheme, go, logout, search, bell }: { collapsed: boolean; user: any; theme: string; setTheme: (t: string) => void; go: (to: string) => void; logout: () => void; search: () => void; bell: boolean }) {
+  const name = `${user?.first_name || ""} ${user?.last_name || ""}`.trim() || user?.username || "";
+  const role = user?.is_platform_owner ? tr("Platform owner") : (user?.role || "").replace(/_/g, " ");
+  // two themes only: an "automatic" setting counts as whichever the computer is showing now
+  const dark = theme === "blue_dark" || (theme !== "white_light" && typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  const ThemeIco = dark ? Moon : Sun;
+  const nextTheme = () => setTheme(dark ? "white_light" : "blue_dark");
+  const themeLabel = dark ? tr("Dark") : tr("Light");
+  const Btn = ({ ico: I, label, on, danger }: { ico: any; label: string; on: () => void; danger?: boolean }) => (
+    <button onClick={on} aria-label={label} title={label} className={`side-ico-btn ${danger ? "is-danger" : ""}`}><I size={17} /></button>);
+  const avatar = user?.organization_logo
+    ? <img src={user.organization_logo} alt="" className="h-8 w-8 rounded-full object-contain bg-white" />
+    : <span className="h-8 w-8 rounded-full grid place-items-center text-sm font-semibold side-avatar">{(name || "?")[0].toUpperCase()}</span>;
+  if (collapsed) return (
+    <div className="flex flex-col items-center gap-2 mt-2.5">
+      <button onClick={() => go("/account")} aria-label={name} title={`${name} · ${role}`} className="side-avatar-wrap">{avatar}<i className="side-online" /></button>
+      <div className="side-icons is-col"><Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} /><Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{bell && <Bell_ nav={go} side />}<Btn ico={LogOut} label={tr("Sign out")} on={logout} danger /></div>
+    </div>);
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex items-center gap-2.5 px-1">
+        <button onClick={() => go("/account")} className="side-avatar-wrap shrink-0" aria-label={tr("Account")}>{avatar}<i className="side-online" /></button>
+        <div className="min-w-0 flex-1 leading-tight"><div className="text-[10.5px] text-muted">{tr("Hello,")}</div><div className="truncate text-[13px] font-bold" title={name}>{tr(name)}</div><div className="truncate text-[10.5px] side-role capitalize">{role}</div></div>
+      </div>
+      <div className="side-icons">
+        <Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} />
+        <Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{bell && <Bell_ nav={go} side />}
+        <Btn ico={LogOut} label={tr("Sign out")} on={logout} danger />
+      </div>
+    </div>);
+}
+
+/** Date and time for the top bar: time, short date and the Ethiopian date. */
+function HeadClock({ lang }: { lang: string }) {
+  const now = useNow();
+  const loc = lang === "am" ? "am-ET" : lang === "om" ? "om-ET" : lang === "ti" ? "ti-ET" : lang === "so" ? "so-SO" : "en-GB";
+  const safe = (f: () => string) => { try { return f(); } catch { return ""; } };
+  const time = safe(() => now.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" })) || now.toTimeString().slice(0, 5);
+  const date = safe(() => now.toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short", year: "numeric" })) || now.toDateString();
+  const ec = safe(() => { const p = new Intl.DateTimeFormat(lang === "am" ? "am-ET-u-ca-ethiopic" : "en-u-ca-ethiopic", { day: "numeric", month: "long", year: "numeric" }).formatToParts(now).filter((x) => x.type !== "era");
+    const g = (t: string) => p.find((x) => x.type === t)?.value || ""; return `${g("day")} ${g("month")} ${g("year")}`.trim(); });
+  return (
+    <div className="hidden md:flex items-center gap-2.5 pill rounded-xl h-9 px-3 text-xs shrink-0" title={`${date}${ec ? " · " + ec + " E.C." : ""}`}>
+      <CalendarDays size={14} className="text-primary shrink-0" />
+      <span className="num font-semibold text-sm">{time}</span>
+      <span className="num text-muted hidden xl:inline">{date}</span>
+      {ec && <span className="num text-muted hidden 2xl:inline">· {ec} <i className="not-italic opacity-70">E.C.</i></span>}
+    </div>);
+}
+
 export default function Layout() {
   const { user, t, lang, setLang, theme, setTheme, logout, has } = useApp();
   const [collapsed, setCollapsed] = useState(localStorage.getItem("tv_nav_collapsed") === "1");
@@ -157,30 +227,30 @@ export default function Layout() {
   const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem("tv_nav_collapsed", c ? "0" : "1"); return !c; });
 
   const groups = useMemo(() => {
-    const platform: { title: string; items: Item[] } = { title: tr("Platform"), items: [
+    const platform: { title: string; icon?: any; items: Item[] } = { title: tr("Platform"), icon: Crown, items: [
       { to: platformMode ? "/" : "/platform", label: tr("Platform home"), icon: Crown, module: "" },
       { to: "/companies", label: tr("Companies"), icon: Building2, module: "" },
       { to: "/users", label: tr("Company administrators"), icon: UserCog, module: "" },
       { to: "/appearance", label: tr("Appearance"), icon: PaletteIcon, module: "" },
       { to: "/account", label: tr("My account"), icon: KeyRound, module: "" }] };
     if (platformMode) return [platform];
-    const g: { title: string; items: Item[] }[] = [
+    const g: { title: string; icon?: any; items: Item[] }[] = [
       { title: "", items: [{ to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, module: "" }] },
-      { title: t("nav.company"), items: [
+      { title: t("nav.company"), icon: Building2, items: [
         ...(user?.role === "company_admin" ? [{ to: "/company", label: tr("Company profile"), icon: Building, module: "" }] : []),
         { to: "/portfolio", label: tr("Property portfolio"), icon: Building2, module: "properties" },
         { to: "/structure", label: t("nav.structure"), icon: Network, module: "properties" },
         { to: "/buildings", label: t("nav.buildings"), icon: Layers, module: "properties" },
         { to: "/units", label: t("nav.units"), icon: DoorOpen, module: "properties" },
         { to: "/stacking", label: t("nav.stacking"), icon: LayoutGrid, module: "properties" }] },
-      { title: t("nav.leasing"), items: [
+      { title: t("nav.leasing"), icon: FileSignature, items: [
         { to: "/tenants", label: t("nav.tenants"), icon: Users, module: "leasing" },
         { to: "/leases", label: t("nav.leases"), icon: FileSignature, module: "leasing" }] },
-      { title: t("nav.billing"), items: [
+      { title: t("nav.billing"), icon: Receipt, items: [
         { to: "/invoices", label: t("nav.invoices"), icon: Receipt, module: "billing" },
         { to: "/payments", label: t("nav.payments"), icon: Wallet, module: "billing" },
         { to: "/receivables", label: t("nav.receivables"), icon: Clock, module: "billing" }] },
-      { title: t("nav.hotel"), items: [
+      { title: t("nav.hotel"), icon: ConciergeBell, items: [
         { to: "/hotel/board", label: t("nav.hotelboard"), icon: LayoutGrid, module: "hotel" },
         { to: "/hotel/frontdesk", label: t("nav.frontdesk"), icon: ConciergeBell, module: "hotel" },
         { to: "/hotel/reservations", label: t("nav.reservations"), icon: CalendarCheck, module: "hotel" },
@@ -189,24 +259,24 @@ export default function Layout() {
         { to: "/hotel/guests", label: t("nav.guests"), icon: UserRound, module: "hotel" },
         { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" },
         { to: "/hotel/setup", label: tr("Hotel setup"), icon: Settings2, module: "hotel" }] },
-      { title: t("nav.operations"), items: [
+      { title: t("nav.operations"), icon: Wrench, items: [
         { to: "/utilities", label: t("nav.utilities"), icon: Gauge, module: "utilities" },
         { to: "/maintenance", label: t("nav.workorders"), icon: Wrench, module: "maintenance" },
         { to: "/construction", label: t("nav.projects"), icon: HardHat, module: "construction" }] },
-      { title: tr("People & payroll"), items: [
+      { title: tr("People & payroll"), icon: Briefcase, items: [
         { to: "/hr", label: tr("Human resources"), icon: Briefcase, module: "hr" }] },
-      { title: t("nav.procurement"), items: [
+      { title: t("nav.procurement"), icon: ShoppingCart, items: [
         { to: "/procurement/suppliers", label: t("nav.suppliers"), icon: Truck, module: "procurement" },
         { to: "/procurement/orders", label: t("nav.orders"), icon: ShoppingCart, module: "procurement" },
         { to: "/procurement/bills", label: t("nav.bills"), icon: FileText, module: "procurement" }] },
-      { title: tr("Stock & assets"), items: [
+      { title: tr("Stock & assets"), icon: Package, items: [
         { to: "/procurement/stores", label: tr("Items & units"), icon: Package, module: "procurement" },
         { to: "/sites", label: t("nav.sites"), icon: Building, module: "procurement" },
         { to: "/stock/entry", label: tr("Stock entry (GRN / GRIV)"), icon: Plus, module: "procurement" },
         { to: "/stock-operations", label: t("nav.stockops"), icon: Package, module: "procurement" },
         { to: "/accounting/assets", label: t("nav.assets"), icon: Landmark, module: "finance" },
         { to: "/accounting/depreciation-setup", label: tr("Depreciation setup"), icon: Landmark, module: "finance" }] },
-      { title: t("nav.accounting"), items: [
+      { title: t("nav.accounting"), icon: Landmark, items: [
         { to: "/construction-costing", label: t("nav.costing"), icon: Hammer, module: "construction" },
         { to: "/accounting/cash", label: t("nav.cash"), icon: BookOpen, module: "accounting" },
         { to: "/accounting/setup", label: t("nav.setup"), icon: Settings2, module: "finance" },
@@ -215,12 +285,12 @@ export default function Layout() {
         { to: "/accounting/trial-balance", label: t("nav.trial"), icon: Scale, module: "finance" },
         { to: "/accounting/income-statement", label: t("nav.pl"), icon: TrendingUp, module: "finance" },
         { to: "/accounting/balance-sheet", label: t("nav.bs"), icon: FileSpreadsheet, module: "finance" }] },
-      { title: tr("Communication"), items: [
+      { title: tr("Communication"), icon: MessageSquare, items: [
         { to: "/approvals", label: tr("Approvals"), icon: ShieldCheck, module: "" },
         { to: "/penalties", label: t("nav.penalties"), icon: AlertTriangle, module: "billing" },
         { to: "/sms", label: t("nav.sms"), icon: MessageSquare, module: "sms" },
         { to: "/portal-accounts", label: t("nav.portals"), icon: KeyRound, module: "portals" }] },
-      { title: t("nav.system"), items: [
+      { title: t("nav.system"), icon: Cog, items: [
         ...(user?.role === "company_admin" ? [{ to: "/admin", label: t("nav.admin"), icon: ShieldCheck, module: "" }, { to: "/users", label: t("nav.users"), icon: UserCog, module: "" }] : []),
         { to: "/settings", label: t("nav.settings"), icon: Cog, module: "" }] },
     ];
@@ -234,45 +304,54 @@ export default function Layout() {
   const readOnlyHere = !!mod && user?.role !== "company_admin" && !user?.is_platform_owner && user?.access?.[mod] === "read";   // this role may only VIEW this module: write buttons are not drawn
 
   const sidebar = (
-    <aside className={`h-full shell-side rounded-none flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[236px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label={tr("Main navigation")}>
-      <div className="h-14 flex items-center px-3.5 border-b border-line"><Logo compact={collapsed} /></div>
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-3 space-y-2">
+    <div className="side-shell relative h-full">
+    <aside className={`h-full shell-side flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[220px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label={tr("Main navigation")}>
+      <div className="side-glow" aria-hidden />
+      <div className={collapsed ? "px-1.5 pt-2" : "px-2.5 pt-2"}><SideBrand collapsed={collapsed} /></div>
+      <div className="side-rule mx-4 mt-2" />
+      <nav className="side-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-4 space-y-0.5">
         {groups.map((g, i) => {
           // groups start closed (company setting); the group that holds the current page opens by itself, and a click always wins
           const hasHere = g.items.some((it) => it.to === here?.to);
           const isOpen = opened[g.title] !== undefined ? opened[g.title] : defaultOpen;
           const shut = !!g.title && !collapsed && !isOpen;
+          const GI = (g as any).icon;
           return (
             <div key={i}>
               {g.title && !collapsed && (
-                <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-medium uppercase tracking-[.08em] text-left transition ${shut ? "text-muted hover:text-fg hover:bg-surface2" : "text-fg bg-surface2/60"}`}>
-                  <span className="text-left leading-tight">{tr(g.title)}</span><ChevronRight size={13} className={`shrink-0 transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
-              {g.title && collapsed && <div className="mx-3 my-1 border-t border-line" />}
-              {!shut && <div className="space-y-0.5 mt-0.5">
+                <button onClick={() => toggleGroup(g.title, !shut)} aria-expanded={!shut} className={`side-parent group w-full flex items-center gap-2 px-1.5 py-1 rounded-lg text-left ${hasHere ? "has-here" : ""} ${shut ? "is-shut" : ""}`}>
+                  <span className="side-parent-ico">{GI ? <GI size={16} /> : null}</span>
+                  <span className="flex-1 text-left leading-tight text-[11px] font-semibold tracking-[.05em] uppercase truncate">{tr(g.title)}</span>
+                  <ChevronRight size={14} className={`shrink-0 transition-transform duration-200 ${shut ? "" : "rotate-90"}`} /></button>)}
+              {g.title && collapsed && <div className="side-rule mx-3 my-2" />}
+              {!shut && <div className={`space-y-0 mt-0 ${g.title && !collapsed ? "side-children" : ""}`}>
                 {g.items.map((it) => (
                   <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={tr(it.label)}
-                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-1 rounded-xl text-[13px] ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
+                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-[3px] rounded-lg text-[12.5px] ${collapsed ? "justify-center" : ""} ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
                     {({ isActive }) => (<>
-                      {isActive && <span className="nav-bar absolute -left-2 top-2 bottom-2 w-[3px] rounded-r" />}
-                      <span className="nav-ico"><it.icon size={15} className="shrink-0" /></span>{!collapsed && <span className="truncate">{tr(it.label)}</span>}
-                      {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-2 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{tr(it.label)}</span>}
+                      {isActive && <span className="nav-bar absolute -left-2.5 top-2 bottom-2 w-[4px] rounded-r" />}
+                      <span className="nav-ico"><it.icon size={16} className="shrink-0" /></span>{!collapsed && <span className="truncate">{tr(it.label)}</span>}
+                      {collapsed && <span role="tooltip" className="pointer-events-none absolute left-full ml-3 z-50 whitespace-nowrap rounded-md glass px-2 py-1 text-xs opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 transition duration-150">{tr(it.label)}</span>}
                     </>)}
                   </NavLink>))}
               </div>}
             </div>);
         })}
       </nav>
-      <button onClick={toggleCollapsed} className="hidden md:flex items-center justify-center h-10 border-t border-line text-muted hover:text-fg transition"
-        aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}>{collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}</button>
+      <div className="side-rule mx-4 mt-1" />
+      <div className={collapsed ? "px-1.5 pb-2 pt-1.5" : "px-2.5 pb-2 pt-1.5"}><SideUser collapsed={collapsed} user={user} theme={theme} setTheme={setTheme} go={navigate} logout={logout} search={() => setPal(true)} bell={!platformMode} /></div>
     </aside>
+    <button onClick={toggleCollapsed} className="side-edge hidden md:grid" aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")} title={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}>
+      {collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}</button>
+    </div>
   );
 
   return (
     <div className="h-full flex relative isolate">
       <div className="fixed inset-0 -z-10"><Atmosphere subtle particles={0} grid={false} /></div>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:top-2 focus:left-2 focus:bg-surface focus:px-3 focus:py-2 focus:rounded-lg">{tr("Skip to content")}</a>
-      <div className="hidden md:block h-full">{tr(sidebar)}</div>
-      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] [&>aside]:max-w-[85vw]">{tr(sidebar)}</div>
+      <div className="hidden md:block h-full side-wrap">{tr(sidebar)}</div>
+      {open && <div className="md:hidden fixed inset-0 z-40 flex backdrop-blur-[2px]"><div className="h-full modal-in max-w-[85vw] side-wrap [&>aside]:max-w-[85vw]">{tr(sidebar)}</div>
         <div className="flex-1 bg-black/55 backdrop-in" onClick={() => setOpen(false)} /></div>}
       <div className="flex-1 min-w-0 flex flex-col">
         {user?.impersonator && <div role="alert" className="shrink-0 bg-amber-500 text-black text-sm px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 justify-center z-40">
@@ -290,17 +369,13 @@ export default function Layout() {
               ? <button onClick={() => { setCompany(null); window.location.href = "/"; }} title={tr("Leave this company and return to the platform console")} className="pill rounded-xl h-9 px-2.5 flex items-center gap-1.5 text-sm text-primary font-medium">
                   <ArrowLeftRight size={15} /><span className="hidden md:inline truncate max-w-[10rem]">{tr("Working in {0}", user.organization_name)}</span><span className="hidden sm:inline md:hidden">{tr("Platform")}</span></button>
               : <span className="pill rounded-xl h-9 px-2.5 hidden md:flex items-center gap-1.5 text-sm text-muted"><Crown size={14} className="text-primary" />{tr("Platform owner")}</span>)}
-            <button onClick={() => setPal(true)} aria-label={tr("Search pages")} title={tr("Search (Ctrl K)")} className="pill rounded-xl h-9 w-9 2xl:w-52 2xl:px-3 flex items-center justify-center 2xl:justify-start gap-2 text-sm text-muted hover:text-fg transition">
-              <Search size={16} /><span className="hidden 2xl:inline flex-1 text-left truncate">{t("nav.search")}</span><kbd className="hidden 2xl:inline text-[10px] border border-line rounded px-1">Ctrl K</kbd></button>
             {has("properties") && (blds.data?.length || 0) > 1 && <label className="hidden xl:flex items-center gap-1.5 text-sm pill rounded-xl h-9 px-2.5"><Building size={15} className="text-muted shrink-0" />
               <select aria-label={tr("Building")} value={buildingId} onChange={(e) => setBuildingId(e.target.value)} className="bg-transparent outline-none cursor-pointer w-28 truncate">
                 <option value="" className="text-black">{t("shell.allbuildings")}</option>{blds.data?.map((p: any) => <option key={p.id} value={p.id} className="text-black">{tr(p.name)}</option>)}</select></label>}
-            <QuickCreate has={has} nav={navigate} />{!platformMode && <Bell_ nav={navigate} />}
+            <HeadClock lang={lang} />
+            <QuickCreate has={has} nav={navigate} />
             <div className="hidden sm:block"><LangMenu lang={lang} setLang={setLang} label={t("common.language")} /></div>
-            <div className="hidden lg:block"><ThemeSwitch theme={theme} setTheme={setTheme} t={t} /></div>
-            <button className="hidden sm:grid lg:hidden pill rounded-xl h-9 w-9 place-items-center" aria-label={t("common.theme")}
-              onClick={() => setTheme(theme === "blue_dark" ? "white_light" : theme === "white_light" ? "system" : "blue_dark")}>{theme === "blue_dark" ? <Moon size={16} /> : theme === "white_light" ? <Sun size={16} /> : <Monitor size={16} />}</button>
-            <div className="relative" ref={menuRef}>
+            <div className="relative md:hidden" ref={menuRef}>
               <button onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu} aria-label={tr("Account")} className="flex items-center gap-1 rounded-full hover:bg-surface2/60 transition p-0.5">
                 <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-primary text-white grid place-items-center text-sm font-semibold">{(user?.username || "?")[0].toUpperCase()}</span>
                 <ChevronDown size={14} className="text-muted hidden xl:block mr-1" /></button>

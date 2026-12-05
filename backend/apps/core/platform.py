@@ -44,6 +44,24 @@ def on_post_migrate(sender, using="default", **kwargs):
         ensure_platform_owner()
     except Exception:       # the tables may not exist while an older migration state is being applied
         pass
+    try:
+        default_classic_sidebar()
+    except Exception:
+        pass
+
+
+def default_classic_sidebar():
+    """Once, at the first migration that knows this rule: the classic full-height sidebar is the standard. Any saved 'floating' choice
+    (from before it was selectable properly) is cleared so the classic bar shows; after that the choice is the owner's and is never touched."""
+    marker = "marker:sidebar_classic_default"
+    if PlatformSetting.objects.filter(key=marker).exists():
+        return
+    for row in PlatformSetting.objects.filter(key__startswith=APPEARANCE_KEY):
+        st = (row.value or {}).get("style")
+        if isinstance(st, dict) and st.get("side_shape") == "floating":
+            st.pop("side_shape")
+            row.save(update_fields=["value", "updated_at"])
+    PlatformSetting.objects.create(key=marker, value={"done": True})
 
 
 class IsPlatformOwner(BasePermission):
@@ -61,7 +79,8 @@ COLOR_KEYS = ("bg", "surface", "text", "muted", "primary", "accent", "side_bg", 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-STYLE_CHOICES = {"weight": {"normal", "medium", "bold"}, "font": {"standard", "clean", "humanist", "rounded", "serif", "mono"}, "size": {"small", "normal", "large"}}
+STYLE_CHOICES = {"weight": {"normal", "medium", "bold"}, "font": {"standard", "clean", "humanist", "rounded", "serif", "mono"}, "size": {"small", "normal", "large"}, "side_shape": {"floating", "classic"}}
+STYLE_RANGES = {"side_alpha": (0, 80), "side_blur": (0, 40), "card_alpha": (0, 50), "label_alpha": (40, 100)}      # transparency of the sidebar and cards (percent), glass blur (pixels)
 
 
 def clean_style(st):
@@ -73,6 +92,11 @@ def clean_style(st):
         if k == "intensity":
             if isinstance(v, bool) or not isinstance(v, int) or not 50 <= v <= 150:
                 raise DomainError("Colour strength must be a whole number from 50 to 150.")
+            out[k] = v
+        elif k in STYLE_RANGES:
+            lo, hi = STYLE_RANGES[k]
+            if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise DomainError(f"'{k}' must be a whole number from {lo} to {hi}.")
             out[k] = v
         elif k in STYLE_CHOICES:
             if v not in STYLE_CHOICES[k]:

@@ -49,13 +49,13 @@ export function Penalties() {
           <Td>{!p.waived && <Button small variant="ghost" onClick={() => setWaive(p)}>{tr("Waive")}</Button>}</Td></tr>)}</Table></Card>}
       {tab === "pol" && <Card><Table head={[tr("Name"), tr("Grace days"), tr("% per period"), tr("Period days"), tr("Cap %"), tr("From"), tr("Active")]} empty={!pol.data?.length ? tr("No policy — no penalties are charged.") : ""}>
         {pol.data?.map((p: any) => <tr key={p.id}><Td className="font-medium">{tr(p.name)}</Td><Td right>{tr(p.grace_days)}</Td><Td right>{tr(p.percent_per_period)}</Td><Td right>{tr(p.period_days)}</Td><Td right>{p.cap_percent ?? tr("none")}</Td><Td className="num">{tr(p.effective_from)}</Td>
-          <Td><Button small variant="ghost" onClick={() => act(() => api(`/billing/penalty-policies/${p.id}/`, { method: "PATCH", body: { is_active: !p.is_active } }), pol.reload)}>{p.is_active ? tr("Active — turn off") : tr("Off — turn on")}</Button></Td></tr>)}</Table></Card>}
-      {form && <FormModal title={tr("New penalty policy")} wide onClose={() => setForm(null)} fields={[
+          <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(p)}>{tr("Edit")}</Button><Button small variant="ghost" onClick={() => act(() => api(`/billing/penalty-policies/${p.id}/`, { method: "PATCH", body: { is_active: !p.is_active } }), pol.reload)}>{p.is_active ? tr("Active — turn off") : tr("Off — turn on")}</Button></div></Td></tr>)}</Table></Card>}
+      {form && <FormModal title={form.id ? tr("Edit penalty policy") : tr("New penalty policy")} initial={form.id ? form : undefined} wide onClose={() => setForm(null)} fields={[
         { k: "name", label: tr("Name"), required: true }, { k: "grace_days", label: tr("Grace days after due date"), type: "number", def: 0 },
         { k: "percent_per_period", label: tr("% of unpaid balance per period"), type: "number", step: "0.001", required: true }, { k: "period_days", label: tr("Period length (days)"), type: "number", def: 30 },
         { k: "cap_percent", label: tr("Cap, % of invoice (empty = none)"), type: "number", step: "0.01" }, { k: "effective_from", label: tr("Effective from"), type: "date", def: today(), required: true },
         { k: "vat_applicable", label: tr("Charge VAT on penalties"), type: "checkbox" }]}
-        onSubmit={async (v) => { await api("/billing/penalty-policies/", { method: "POST", body: { ...v, cap_percent: v.cap_percent || null, vat_applicable: !!v.vat_applicable } }); pol.reload(); }} />}
+        onSubmit={async (v) => { await api(form.id ? `/billing/penalty-policies/${form.id}/` : "/billing/penalty-policies/", { method: form.id ? "PATCH" : "POST", body: { ...v, cap_percent: v.cap_percent || null, vat_applicable: !!v.vat_applicable } }); pol.reload(); }} />}
       {waive && <FormModal title={tr("Waive penalty (issues a credit note)")} onClose={() => setWaive(null)} fields={[{ k: "reason", label: tr("Reason"), required: true }]}
         onSubmit={async (v) => { await api(`/billing/penalties/${waive.id}/waive/`, { method: "POST", body: v }); pen.reload(); }} />}
     </div>

@@ -69,6 +69,24 @@ class RoomViewSet(_Hotel):
     filterset_fields = ["hotel", "status", "room_type", "floor"]
     search_fields = ["number"]
 
+    @action(detail=False, methods=["get"], url_path="free")
+    def free(self, request):
+        """Rooms that can be given to a stay: ?hotel=&room_type=&check_in=&check_out=&include=<room id kept in the list>.
+        For a check-in the room must also be clean and ready (ready=1)."""
+        try:
+            ci, co = date.fromisoformat(request.query_params.get("check_in", "")), date.fromisoformat(request.query_params.get("check_out", ""))
+        except ValueError:
+            raise DomainError("Enter check-in and check-out dates.")
+        hotel = Hotel.objects.filter(organization=request.user.organization, pk=request.query_params.get("hotel")).first()
+        if hotel is None:
+            raise DomainError("Unknown hotel.")
+        rt = request.query_params.get("room_type")
+        qs = services.rooms_free(hotel, ci, co, int(rt) if rt and rt.isdigit() else None).select_related("floor", "room_type")
+        if request.query_params.get("ready") == "1":
+            qs = qs.filter(occupied=False, status__in=Room.READY)
+        return Response([{"id": r.id, "number": r.number, "floor_level": r.floor.level, "room_type": r.room_type_id, "room_type_name": r.room_type.name,
+                          "status": r.status} for r in qs.order_by("number")])
+
     @action(detail=False, methods=["get"])
     def map(self, request):
         """Rooms grouped by floor for the visual room map."""
@@ -142,7 +160,7 @@ class ReservationViewSet(_Hotel):
     serializer_class = s.ReservationSerializer
     write_roles = FRONT
     action_roles = {"payment": CASHIERS, "charge": FRONT, "check_in": FRONT, "check_out": CASHIERS,
-                    "cancel": FRONT, "transfer": FRONT, "discount": MGR}
+                    "cancel": FRONT, "transfer": FRONT, "extend": FRONT, "discount": MGR}
     filterset_fields = ["hotel", "status", "source", "guest"]
     search_fields = ["number", "guest__full_name", "guest__phone", "room__number"]
 
@@ -177,6 +195,15 @@ class ReservationViewSet(_Hotel):
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         r = services.cancel_reservation(self.get_object(), request.user, no_show=bool(request.data.get("no_show")), deposit=request.data.get("deposit"), method=request.data.get("method", "cash"))
+        return Response(s.ReservationSerializer(r, context={"request": request}).data)
+
+    @action(detail=True, methods=["post"])
+    def extend(self, request, pk=None):
+        try:
+            out = date.fromisoformat(str(request.data.get("check_out") or ""))
+        except ValueError:
+            raise DomainError("Enter the new check-out date.")
+        r = services.extend_stay(self.get_object(), out, request.user)
         return Response(s.ReservationSerializer(r, context={"request": request}).data)
 
     @action(detail=True, methods=["post"])

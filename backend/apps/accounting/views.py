@@ -15,7 +15,7 @@ from apps.core.permissions import FINANCE_READ, ModuleLicensed, OrgRolePermissio
 from . import rules
 from . import serializers as s
 from . import services
-from .models import (Account, AccountingError, AccountingPeriod, AccountMapping, ConfigChange, CostCenter, FiscalYear, JournalEntry, PostingRule, TaxRate)
+from .models import (Account, AccountingError, BankAccount, BankReconciliation, AccountingPeriod, AccountMapping, ConfigChange, CostCenter, FiscalYear, JournalEntry, PostingRule, TaxRate)
 
 FIN = (Role.ACCOUNTANT, Role.FINANCE_MANAGER)
 
@@ -99,6 +99,46 @@ class AccountingPeriodViewSet(_Logged):
     serializer_class = s.AccountingPeriodSerializer
     filterset_fields = ["fiscal_year", "is_closed"]
     write_roles = (Role.FINANCE_MANAGER,)
+
+
+class BankAccountViewSet(_Logged):
+    """The company's own bank / mobile-money accounts. Everyone who records a payment may read the list (to pick the account)."""
+    kind = "bank_account"
+    queryset = BankAccount.objects.select_related("account")
+    serializer_class = s.BankAccountSerializer
+    filterset_fields = ["is_active", "is_default"]
+
+    def _fin_only(self):
+        u = self.request.user
+        if not (u.is_superuser or u.role in (Role.COMPANY_ADMIN, *FIN, Role.AUDITOR)):
+            raise DomainError("Bank reconciliation is for finance and management.")
+
+    @action(detail=True, methods=["get", "post", "delete"])
+    def reconcile(self, request, pk=None):
+        """GET ?date= : the open lines and balances. POST {date, statement_balance, lines:[ids], note}: save a balanced reconciliation. DELETE: undo the latest one."""
+        from decimal import Decimal, InvalidOperation
+        self._fin_only()
+        ba = self.get_object()
+        if request.method != "GET" and not (request.user.is_superuser or request.user.role in (Role.COMPANY_ADMIN, *FIN)):
+            raise DomainError("Only finance can save or undo a reconciliation.")
+        d = request.data if request.method == "POST" else request.query_params
+        try:
+            upto = date.fromisoformat(d.get("date") or str(date.today()))
+        except ValueError:
+            raise DomainError("Enter a valid statement date.")
+        if request.method == "DELETE":
+            services.reconcile_undo(ba, request.user)
+            rules.log_change(ba.organization, request.user, "bank_reconciliation", str(ba), "undo")
+            return Response(services.reconcile_state(ba, upto))
+        if request.method == "POST":
+            try:
+                bal = Decimal(str(d.get("statement_balance")))
+                ids = [int(i) for i in (d.get("lines") or [])]
+            except (InvalidOperation, ValueError, TypeError):
+                raise DomainError("Enter the statement balance as a number.")
+            rec = services.reconcile_complete(ba, upto, bal, ids, d.get("note", ""), request.user)
+            rules.log_change(ba.organization, request.user, "bank_reconciliation", str(rec), "create")
+        return Response(services.reconcile_state(ba, upto))
 
 
 class CostCenterViewSet(_Logged):
@@ -347,8 +387,13 @@ class JournalViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.
 
     @action(detail=True, methods=["post"])
     def reverse(self, request, pk=None):
+        from django.db.models import Sum
+        from apps.core.approvals import gate
         d = request.data.get("date")
         entry = self.get_object()
+        blocked = gate(request, "journal.reverse", f"rev:{entry.pk}", entry.lines.aggregate(s=Sum("debit"))["s"] or 0, f"Reverse journal {entry.number or entry.pk}")
+        if blocked:
+            return blocked
         # Journals created by a document (invoice, receipt, bill, payroll, asset...) are corrected through that document
         # (credit note, return, cancellation); reversing only the journal would leave the document showing a balance that no longer exists.
         if entry.source_type not in ("", "manual", "opening", "year_end", "import"):

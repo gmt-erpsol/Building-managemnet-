@@ -3,7 +3,7 @@ from rest_framework import serializers
 from apps.core.api import OrgModelSerializer
 
 from . import services
-from .models import AttendanceRecord, Department, Employee, EmployeeComponent, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
+from .models import AttendanceRecord, Department, Employee, HrUnit, EmployeeComponent, LeaveRequest, PayComponent, PayrollLine, PayrollRun, TaxBracket
 
 
 class DepartmentSerializer(OrgModelSerializer):
@@ -17,7 +17,28 @@ class DepartmentSerializer(OrgModelSerializer):
         return d._n if hasattr(d, "_n") else d.employees.exclude(status="terminated").count()
 
 
+class HrUnitSerializer(OrgModelSerializer):
+    employees = serializers.SerializerMethodField()
+    property_name = serializers.CharField(source="property.name", read_only=True, default="")
+
+    class Meta:
+        model = HrUnit
+        fields = ["id", "name", "code", "property", "property_name", "staff", "is_active", "employees"]
+
+    def get_employees(self, u):
+        return u._n if hasattr(u, "_n") else u.employees.exclude(status="terminated").count()
+
+    def validate_staff(self, users):
+        req = self.context["request"]
+        if req.user.role != "company_admin" and not req.user.is_superuser:
+            raise serializers.ValidationError("Only the company administrator chooses who manages a unit.")
+        if any(u.organization_id != req.user.organization_id for u in users):
+            raise serializers.ValidationError("Choose users of this company.")
+        return users
+
+
 class EmployeeSerializer(OrgModelSerializer):
+    unit_name = serializers.CharField(source="unit.name", read_only=True, default="")
     department_name = serializers.CharField(source="department.name", read_only=True, default="")
     employee_no = serializers.CharField(required=False, allow_blank=True)
     leave = serializers.SerializerMethodField()
@@ -113,6 +134,7 @@ class LineSerializer(serializers.ModelSerializer):
 
 
 class RunSerializer(serializers.ModelSerializer):
+    unit_name = serializers.CharField(source="unit.name", read_only=True, default="")
     employees = serializers.SerializerMethodField()
     warnings = serializers.SerializerMethodField()
 

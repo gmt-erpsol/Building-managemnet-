@@ -86,14 +86,26 @@ class ReservationSerializer(OrgModelSerializer):
                                            source=v.get("source", "direct"), company=v.get("company", ""),
                                            notes=v.get("notes", ""), user=req.user)
 
+    # a guest who is already in the house keeps the room, dates and rate (charges follow them); the rest can still be corrected
+    IN_HOUSE_EDITABLE = {"adults", "children", "source", "company", "notes"}
+
     def update(self, inst, v):
-        if inst.status != Reservation.Status.RESERVED:
-            raise serializers.ValidationError("Only reservations that have not checked in can be modified.")
         v.pop("guest_data", None)
+        if inst.status == Reservation.Status.CHECKED_IN:
+            blocked = set(v) - self.IN_HOUSE_EDITABLE
+            if blocked:
+                raise serializers.ValidationError("A guest who has checked in keeps the room, dates and rate. You can change the number of guests, source, company and notes.")
+        elif inst.status != Reservation.Status.RESERVED:
+            raise serializers.ValidationError("Only reservations that have not checked in, or guests in the house, can be modified.")
         for k, val in v.items():
             setattr(inst, k, val)
-        if services.type_availability(inst.hotel, inst.room_type, inst.check_in, inst.check_out, exclude_pk=inst.pk) < 1:
-            raise serializers.ValidationError("No rooms available for the new dates/type.")
+        if inst.status == Reservation.Status.RESERVED:
+            if inst.check_out <= inst.check_in:
+                raise serializers.ValidationError("Check-out must be after check-in.")
+            if inst.room_type.hotel_id != inst.hotel_id or (inst.room_id and (inst.room.hotel_id != inst.hotel_id or inst.room.room_type_id != inst.room_type_id)):
+                raise serializers.ValidationError("The room does not belong to this hotel and room type.")
+            if services.type_availability(inst.hotel, inst.room_type, inst.check_in, inst.check_out, exclude_pk=inst.pk) < 1:
+                raise serializers.ValidationError("No rooms available for the new dates/type.")
         inst.save()
         return inst
 

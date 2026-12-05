@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { api, downloadFile, money, upload } from "../api";
-import { Button, ErrorBox, Input, Modal, fmtDate, toast, today } from "../ui";
+import { Button, ErrorBox, Input, Modal, fmtDate, toast, today, SheetProgress, sheetKeys } from "../ui";
 import { tr } from "../i18n";
 
 /** Result box shared by the sheet and the import: what was saved, what was skipped and which rows have a problem (with the reason). */
@@ -46,14 +46,15 @@ export function ReadingSheet({ onClose, onDone }: { onClose: () => void; onDone:
         <p className="text-xs text-muted">{tr("Type the new reading for each meter you read, leave the others empty, and press Save. A reading must be dated after the last one and not lower than it. The first reading of a meter is only its starting point.")}</p>
         <div className="max-w-xs"><Input label={tr("Date of these readings")} type="date" value={date} onChange={(e: any) => setDate(e.target.value)} /></div>
         <ErrorBox msg={err} />
-        <div className="overflow-x-auto max-h-[55vh]">
-          <table className="tv-stack w-full text-sm">
+        <SheetProgress done={filled.length} total={rows?.length || 0} label={tr("Readings typed")} />
+        <div className="overflow-x-auto max-h-[55vh] sheet-wrap">
+          <table className="sheet tv-stack w-full text-sm" onKeyDown={sheetKeys}>
             <thead><tr className="text-left text-xs text-muted"><th className="py-1.5 pr-3">{tr("Meter")}</th><th className="pr-3">{tr("Unit")}</th><th className="pr-3">{tr("Type")}</th><th className="pr-3">{tr("Last date")}</th><th className="pr-3 text-right">{tr("Last reading")}</th><th className="pr-3 w-36">{tr("New reading")}</th><th className="text-right">{tr("Change")}</th></tr></thead>
             <tbody>{rows?.map((m: any) => {
               const v = val[m.id]; const n = v === undefined || v === "" ? null : Number(v);
               const diff = n === null || m.last_reading === null ? null : n - Number(m.last_reading);
               const low = diff !== null && diff < 0; const problem = bad[m.code] || (low ? "Lower than the last reading." : "");
-              return (<tr key={m.id} className="border-t border-line align-top">
+              return (<tr key={m.id} className={`border-t border-line align-top ${v ? "is-filled" : ""} ${problem ? "is-bad" : ""}`}>
                 <td className="py-1.5 pr-3 font-medium num" data-label="Meter">{tr(m.code)}</td>
                 <td className="pr-3" data-label="Unit">{m.unit || <span className="text-muted">{tr("common area")}</span>}</td>
                 <td className="pr-3" data-label="Type">{tr(m.kind)} ({tr(m.uom)})</td>
@@ -61,7 +62,7 @@ export function ReadingSheet({ onClose, onDone }: { onClose: () => void; onDone:
                 <td className="pr-3 text-right num" data-label="Last reading">{m.last_reading ?? "—"}</td>
                 <td className="pr-3" data-label="New reading">
                   <input type="number" step="any" min="0" inputMode="decimal" aria-label={tr("New reading for {0}", m.code)} value={v ?? ""} onChange={(e) => setVal((o) => ({ ...o, [m.id]: e.target.value }))}
-                    className={`w-full rounded-lg bg-surface2 border px-2 py-1.5 text-sm ${problem ? "border-danger" : "border-line"}`} />
+                    className={`sheet-in ${problem ? "is-bad" : ""}`} />
                   {problem && <div className="text-[11px] text-danger mt-0.5">{tr(problem)}</div>}</td>
                 <td className="text-right num" data-label="Change">{diff === null ? (m.last_reading === null && n !== null ? <span className="text-muted">{tr("starting point")}</span> : "") : <>{diff.toLocaleString()}{m.billed && diff > 0 && <div className="text-[11px] text-muted">≈ {money(diff * Number(m.rate_per_unit))}</div>}</>}</td>
               </tr>);

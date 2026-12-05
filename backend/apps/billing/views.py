@@ -65,12 +65,22 @@ class InvoiceViewSet(_Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
 
     @action(detail=True, methods=["post"])
     def void(self, request, pk=None):
-        inv = services.void_invoice(self.get_object(), request.data.get("reason", ""), _d(request.data.get("date")), request.user)
+        from apps.core.approvals import gate
+        inv0 = self.get_object()
+        blocked = gate(request, "invoice.void", f"invoice:{inv0.pk}", inv0.total, f"Void invoice {inv0.number}")
+        if blocked:
+            return blocked
+        inv = services.void_invoice(inv0, request.data.get("reason", ""), _d(request.data.get("date")), request.user)
         return Response(InvoiceSerializer(inv).data)
 
     @action(detail=True, methods=["post"], url_path="credit-note")
     def credit_note(self, request, pk=None):
-        cn = services.create_credit_note(self.get_object(), request.data.get("amount", 0), request.data.get("reason", ""),
+        from apps.core.approvals import gate
+        inv0 = self.get_object()
+        blocked = gate(request, "invoice.credit_note", f"cn:{inv0.pk}", request.data.get("amount", 0), f"Credit note on invoice {inv0.number}")
+        if blocked:
+            return blocked
+        cn = services.create_credit_note(inv0, request.data.get("amount", 0), request.data.get("reason", ""),
                                          _d(request.data.get("date"), date.today()), request.user)
         return Response(InvoiceSerializer(cn).data, status=201)
 
@@ -189,4 +199,9 @@ class PenaltyViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @action(detail=True, methods=["post"])
     def waive(self, request, pk=None):
-        return Response(PenaltySerializer(services.waive_penalty(self.get_object(), request.data.get("reason", ""), request.user)).data)
+        from apps.core.approvals import gate
+        pen = self.get_object()
+        blocked = gate(request, "penalty.waive", f"penalty:{pen.pk}", pen.amount, f"Waive penalty {pen.pk}")
+        if blocked:
+            return blocked
+        return Response(PenaltySerializer(services.waive_penalty(pen, request.data.get("reason", ""), request.user)).data)

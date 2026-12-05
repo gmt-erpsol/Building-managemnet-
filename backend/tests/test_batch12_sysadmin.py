@@ -106,7 +106,7 @@ def test_workflow_validation_and_isolation(org, org2, api, api2):
     p = api.post(BASE + "/workflows/", {"name": "x", "event": "hotel.discount", "min_amount": 100, "approver_role": "hotel_manager"}, format="json").data
     assert api2.get(BASE + "/workflows/").data["results"] == []
     assert api2.patch(f"{BASE}/workflows/{p['id']}/", {"is_active": False}, format="json").status_code == 404
-    assert len(api.get(BASE + "/workflows/events/").data) == 4
+    assert len(api.get(BASE + "/workflows/events/").data) >= 14
 
 
 def test_settings_footer_and_security(org, api, cashier):

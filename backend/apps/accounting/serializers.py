@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.core.api import OrgModelSerializer
 
-from .models import (Account, AccountingPeriod, AccountingSettings, AccountMapping, ConfigChange, CostCenter, FiscalYear, JournalEntry,
+from .models import (Account, AccountingPeriod, AccountingSettings, AccountMapping, BankAccount, ConfigChange, CostCenter, FiscalYear, JournalEntry,
                      JournalLine, PostingRule, PostingRuleLine, TaxRate)
 from .services import create_journal
 
@@ -83,6 +83,7 @@ class AccountingPeriodSerializer(OrgModelSerializer):
             raise serializers.ValidationError("The fiscal year is closed; re-open the year first.")
         return attrs
 CostCenterSerializer = _plain(CostCenter)
+BankAccountSerializer = _plain(BankAccount)
 AccountMappingSerializer = _plain(AccountMapping)
 TaxRateSerializer = _plain(TaxRate)
 

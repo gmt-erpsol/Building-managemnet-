@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.accounting.seed import create_fiscal_year, seed_default_chart
+from apps.construction.seed import seed_default_cost_codes
 from apps.core.models import MODULE_KEYS, ModuleEntitlement, Organization, Role, User
 
 
@@ -26,6 +27,7 @@ class Command(BaseCommand):
             ModuleEntitlement.objects.create(organization=org, module=m, enabled=m in mods)
         User.objects.create_user(o["admin"], password=o["password"], organization=org, role=Role.COMPANY_ADMIN)
         seed_default_chart(org)
+        seed_default_cost_codes(org)
         y, m, d = map(int, o["fy_start"].split("-"))
         create_fiscal_year(org, date(y, m, d), f"FY{y}")
         self.stdout.write(self.style.SUCCESS(f"Organization '{org.name}' created."))

@@ -225,6 +225,21 @@ class ApprovalPolicy(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class ApprovalCase(models.Model):
+    """A company's own kind of case that needs approval (the built-in cases live in approvals.EVENTS). A custom case is not checked automatically by the
+    application: staff open a request for it (Approvals -> New request), the chosen approver decides, and the request is the record."""
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name="approval_cases")
+    code = models.CharField(max_length=40)
+    name = models.CharField(max_length=120)
+    module = models.CharField(max_length=30, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["organization", "code"], name="uniq_approvalcase_code")]
+        ordering = ["name"]
+
+
 class ApprovalRequest(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Waiting"

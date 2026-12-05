@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Download, Play, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, Tabs, ExportButtons, downloadCsv, pretty, today, useLoad, fmtDate, useQuickNew } from "../ui";
+import { Badge, Button, Card, ErrorBox, Field, FormModal, Modal, PageHeader, STATUS_TONE, Stat, Table, Td, Tabs, ExportButtons, downloadCsv, pretty, today, useLoad, fmtDate, useQuickNew, useBanks, bankField } from "../ui";
 import { DocOpen, Sub } from "../DocOpen";
 import { tr } from "../i18n";
 
 const METHODS: [string, string][] = [["cash", "Cash"], ["bank_transfer", "Bank transfer"], ["cheque", "Cheque"], ["pos", "POS"], ["telebirr", "Telebirr"], ["other", "Other"]];
 
 export function Invoices() {
+  const banks = useBanks();
   const { t } = useApp();
   const [status, setStatus] = useState(""); const [q, setQ] = useState("");
   const list = useLoad(() => fetchAll(`/billing/invoices/?search=${encodeURIComponent(q)}${status ? "&status=" + status : ""}`), [q, status]);
@@ -44,6 +45,8 @@ export function Invoices() {
         linesHead={[tr("Description"), tr("Amount"), tr("Tax %"), tr("Tax")]}
         lines={view.lines.map((l: any) => [tr(l.description), money(l.amount), String(Number(l.tax_percent)), money(l.tax_amount)])}
         totals={[[tr("Amount excl. VAT"), money(view.subtotal)], [tr("VAT"), money(view.tax_amount)], [tr("Invoice total"), money(view.total)], [tr("Paid"), money(view.amount_paid)], [tr("Balance"), money(view.balance)]]}>
+        {view.kind === "invoice" && Number(view.balance) > 0 && banks.some((b: any) => b.show_on_invoices) && <><Sub>{tr("Pay to")}</Sub>
+          <div className="text-sm grid gap-1 sm:grid-cols-2">{banks.filter((b: any) => b.show_on_invoices).map((b: any) => <div key={b.id} className="rounded-lg border border-line px-3 py-2"><b>{b.bank_name || b.name}</b>{b.bank_name && b.name !== b.bank_name ? <span className="text-muted"> · {b.name}</span> : null}<div className="num">{b.account_number || "—"}</div></div>)}</div></>}
         {view.settlements?.length > 0 && <><Sub>{tr("Payments and credits applied")}</Sub><div className="text-sm space-y-1">{view.settlements.map((x: any, k: number) =>
           <div key={k} className="flex justify-between gap-4"><span><b className="num">{x.number || tr("Applied")}</b> · {fmtDate(x.date)} · {tr(x.note) || pretty(x.type)}</span><span className="num">{money(x.amount)}</span></div>)}</div></>}
         <div className="flex flex-wrap gap-2 mt-4"><Button small variant="ghost" onClick={() => window.print()}>{tr("Print")}</Button>
@@ -60,7 +63,7 @@ export function Invoices() {
       {pay && <FormModal title={tr("Receive payment · {0} · {1}", pay.number, pay.tenant_name)} onClose={() => setPay(null)}
         fields={[{ k: "amount", label: `Total settled (invoice balance ${money(pay.balance)})`, type: "number", step: "0.01", required: true, def: pay.balance, hint: tr("Cash received plus any tax withheld. Paying less leaves the rest of the invoice open.") },
           { k: "withheld", label: tr("Tax withheld by the tenant"), type: "number", step: "0.01", def: 0 },
-          { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" }, { k: "date", label: tr("Date"), type: "date", def: today() },
+          { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" }, bankField(banks), { k: "date", label: tr("Date"), type: "date", def: today() },
           { k: "reference", label: tr("Reference (bank slip, Telebirr ID…)") }]}
         onSubmit={async (v) => { await api("/billing/payments/", { method: "POST", body: { ...v, tenant: pay.tenant, invoice: pay.id, purpose: "rent" } }); setMsg(tr("Payment received against {0}.", pay.number)); list.reload(); }} />}
       {cn && <FormModal title={tr("Credit note against {0}", cn.number)} onClose={() => setCn(null)}
@@ -71,6 +74,7 @@ export function Invoices() {
 }
 
 export function Payments() {
+  const banks = useBanks();
   useQuickNew(() => setForm(true));
   const { t } = useApp();
   const [q, setQ] = useState("");
@@ -83,7 +87,7 @@ export function Payments() {
     { k: "purpose", label: tr("What is this payment for?"), type: "select", options: [["rent", "Rent / invoices"], ["advance", "Advance rent (prepaid, applied to future invoices)"]], def: "rent" },
     { k: "amount", label: tr("Total settled (cash received + tax withheld)"), type: "number", step: "0.01", required: true },
     { k: "withheld", label: tr("Tax withheld by the tenant (rent only)"), type: "number", step: "0.01", def: 0, hint: tr("If your tenant pays the government part of the rent as withholding tax, enter it here. The cash you actually received is Total settled minus this amount. Keep the withholding receipt.") },
-    { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" },
+    { k: "method", label: tr("Method"), type: "select", options: METHODS, def: "cash" }, bankField(banks),
     { k: "date", label: tr("Date"), type: "date", def: today() },
     { k: "reference", label: tr("Reference (bank slip, Telebirr ID…)"), hint: tr("The same reference cannot be entered twice for one method.") },
   ];

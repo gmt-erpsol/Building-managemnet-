@@ -191,11 +191,11 @@ def test_deposit_refund_can_be_paid_from_cash(org, api, mall, vat):
                  "rent_commencement_date": "2026-01-01", "monthly_rent": "10000", "service_charge": "0", "escalation_months": 0}, format="json").data
     api.post(f"/api/v1/leasing/tenants/{t['id']}/approve/"); api.post(f"/api/v1/leasing/leases/{l['id']}/activate/")
     api.post("/api/v1/billing/payments/", {"tenant": t["id"], "lease": l["id"], "amount": "1000", "method": "cash", "purpose": "deposit", "date": "2026-01-02"}, format="json")
-    api.post(f"/api/v1/leasing/leases/{l['id']}/terminate/", {"date": "2026-02-01"}, format="json")
+    api.post(f"/api/v1/leasing/leases/{l['id']}/terminate/", {"date": "2026-02-01", "reason": "Tenant left"}, format="json")
     r = api.post(f"/api/v1/leasing/leases/{l['id']}/settle-deposit/", {"refund": "1000", "refund_method": "cash", "date": "2026-02-02"}, format="json")
     assert r.status_code == 200, r.data
     row = [r for r in acc.trial_balance(org)["rows"] if r["code"] == "1000"][0]
-    assert row["credit"] >= D("1000.00")                                     # the refund left the cash account, not the bank
+    assert row["credit"] >= D("1000.00")                                   # the refund left the cash account, not the bank
 
 
 # ------------------------------------------------------------------ housekeeping list follows the room status
@@ -301,3 +301,49 @@ def test_guest_login_is_made_at_check_in_kept_as_history_and_ended_at_check_out(
     from apps.leasing.models import Tenant
     t = Tenant.objects.create(organization=org, legal_name="Acme", trade_name="Acme")
     assert fd.post("/api/v1/portals/accounts/create/", {"tenant": t.id}, format="json").status_code == 403
+
+
+# ------------------------------------------------------------------ saved things can be edited
+def test_package_and_milestone_can_be_edited(api, org, mall):
+    from datetime import date, timedelta
+    T = date.today()
+    pid = api.post("/api/v1/construction/projects/", {"code": "PK1", "name": "Frame job", "property": mall.property.id, "building": mall.building.id, "kind": "vertical_expansion", "budget": "50000"}, format="json").data["id"]
+    api.post(f"/api/v1/construction/projects/{pid}/start/")
+    wp = api.post(f"/api/v1/construction/projects/{pid}/add-package/", {"name": "Frame", "start_date": str(T), "end_date": str(T + timedelta(days=20)), "contractor": "X"}, format="json").data["id"]
+    r = api.post(f"/api/v1/construction/projects/{pid}/update-package/", {"package": wp, "name": "Frame & slab", "start_date": str(T), "end_date": str(T + timedelta(days=30)), "contractor": "Y"}, format="json")
+    assert r.status_code == 200, r.data
+    assert api.post(f"/api/v1/construction/projects/{pid}/update-package/", {"package": wp, "name": "x", "start_date": str(T), "end_date": str(T - timedelta(days=1))}, format="json").status_code == 400
+    ms = api.post(f"/api/v1/construction/projects/{pid}/add-milestone/", {"name": "Slab", "due_date": str(T + timedelta(days=10))}, format="json").data["id"]
+    assert api.post(f"/api/v1/construction/projects/{pid}/update-milestone/", {"milestone": ms, "name": "Slab cast", "due_date": str(T + timedelta(days=12))}, format="json").status_code == 200
+    tl = api.get(f"/api/v1/construction/projects/{pid}/timeline/").data
+    assert tl["packages"][0]["name"] == "Frame & slab" and tl["packages"][0]["contractor"] == "Y" and tl["milestones"][0]["name"] == "Slab cast"
+    api.post(f"/api/v1/construction/projects/{pid}/achieve-milestone/", {"milestone": ms, "date": str(T)}, format="json")
+    assert api.post(f"/api/v1/construction/projects/{pid}/update-milestone/", {"milestone": ms, "name": "again", "due_date": str(T)}, format="json").status_code == 400
+
+
+def test_reservation_edit_rules_and_hotel_setup_edit(org, api, hotel):
+    from datetime import date, timedelta
+    from apps.hotel.models import Guest
+    g = Guest.objects.create(organization=org, full_name="Edit Me")
+    T = date.today()
+    r = api.post("/api/v1/hotel/reservations/", {"hotel": hotel.hotel.id, "room_type": hotel.rt.id, "guest": g.id, "check_in": str(T), "check_out": str(T + timedelta(days=1)), "adults": 1}, format="json").data
+    p = api.patch(f"/api/v1/hotel/reservations/{r['id']}/", {"check_out": str(T + timedelta(days=3)), "rate": "2500", "notes": "late arrival"}, format="json")
+    assert p.status_code == 200, p.data
+    assert p.data["nights"] == 3 and p.data["notes"] == "late arrival"
+    assert api.patch(f"/api/v1/hotel/reservations/{r['id']}/", {"check_out": str(T)}, format="json").status_code == 400          # before check-in
+    api.post(f"/api/v1/hotel/reservations/{r['id']}/check-in/", {"room": hotel.r1.id, "date": str(T)}, format="json")
+    ok = api.patch(f"/api/v1/hotel/reservations/{r['id']}/", {"notes": "wants quiet room", "adults": 2}, format="json")
+    assert ok.status_code == 200 and ok.data["adults"] == 2
+    assert api.patch(f"/api/v1/hotel/reservations/{r['id']}/", {"rate": "1"}, format="json").status_code == 400                     # in-house: rate stays
+    # hotel setup: a room type's name and rate can be changed after saving
+    assert api.patch(f"/api/v1/hotel/room-types/{hotel.rt.id}/", {"name": "Deluxe", "base_rate": "3000"}, format="json").status_code == 200
+    assert api.patch(f"/api/v1/hotel/rooms/{hotel.r2.id}/", {"number": "399", "bed_configuration": "2 Twin"}, format="json").status_code == 200
+
+
+def test_work_order_and_penalty_policy_edit(api, org, mall):
+    wo = api.post("/api/v1/maintenance/work-orders/", {"title": "Leak", "property": mall.property.id, "priority": "normal"}, format="json")
+    assert wo.status_code == 201, wo.data
+    assert api.patch(f"/api/v1/maintenance/work-orders/{wo.data['id']}/", {"title": "Leak in hall", "priority": "high"}, format="json").data["priority"] == "high"
+    pol = api.post("/api/v1/billing/penalty-policies/", {"name": "Late", "percent_per_period": "1", "period_days": 30, "effective_from": "2026-01-01"}, format="json")
+    assert pol.status_code == 201, pol.data
+    assert api.patch(f"/api/v1/billing/penalty-policies/{pol.data['id']}/", {"name": "Late rent", "percent_per_period": "2", "cap_percent": "10"}, format="json").status_code == 200

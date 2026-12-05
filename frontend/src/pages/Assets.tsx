@@ -3,12 +3,13 @@ import { useState } from "react";
 import { Calculator, Plus } from "lucide-react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, Stat, Table, Td, ExportButtons, act, fmtDate, today, useLoad, DeleteBtn } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, Modal, PageHeader, Stat, Table, Td, ExportButtons, act, fmtDate, today, useLoad, DeleteBtn, useBanks, bankField } from "../ui";
 import { tr } from "../i18n";
 
 const DEP_METHODS: [string, string][] = [["straight_line", "Straight-line"], ["declining_balance", "Declining balance (needs annual rate)"], ["double_declining", "Double-declining balance"], ["sum_of_years", "Sum-of-the-years' digits"], ["none", "Not depreciated"]];
 
 export default function Assets() {
+  const banks = useBanks();
   const { t } = useApp();
   const list = useLoad(() => fetchAll("/assets/"), []);
   const reg = useLoad(() => api("/assets/register/"), []);
@@ -61,7 +62,7 @@ export default function Assets() {
       {disp && <FormModal title={tr("Dispose / sell · {0} {1}", disp.code, disp.name)} onClose={() => setDisp(null)} fields={[
         { k: "date", label: tr("Disposal date"), type: "date", required: true, def: today() },
         { k: "proceeds", label: tr("Sale proceeds (0 if scrapped)"), type: "number", step: "0.01", def: 0, hint: tr("Net book value at disposal is compared with the proceeds; the difference is booked as a gain or loss.") },
-        { k: "method", label: tr("Received into"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] },
+        { k: "method", label: tr("Received into"), type: "select", def: "bank_transfer", options: [["cash", "Cash"], ["bank_transfer", "Bank"], ["cheque", "Cheque"]] }, bankField(banks),
         { k: "reference", label: tr("Reference") }]}
         onSubmit={async (v) => { await api(`/assets/${disp.id}/dispose/`, { method: "POST", body: v }); reload(); }} />}
       {view && <Modal title={tr("Depreciation · {0} {1}", view.a.code, view.a.name)} onClose={() => setView(null)}>{view.a.revised_months > 0 && <div className="mb-2 text-xs text-muted">{tr("Estimate revised after {0} months: the remaining {1} is depreciated over the remaining life.", view.a.revised_months, money(view.a.revised_base))}</div>}<Table head={[tr("Month end"), tr("Amount")]} empty={!view.rows.length ? tr("Nothing booked yet") : ""}>

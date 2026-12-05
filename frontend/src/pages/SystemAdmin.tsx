@@ -97,26 +97,44 @@ function Roles() {
 }
 
 /* ------------------------------------------------------------------ workflows & approvals */
+const MOD: Record<string, string> = { procurement: "Purchasing", hotel: "Hotel", accounting: "Accounting", billing: "Billing", leasing: "Leasing", hr: "HR", assets: "Assets", maintenance: "Maintenance", construction: "Construction", system: "System", custom: "Own cases" };
+const areaOf = (m: string) => tr(MOD[m] || m || "Own cases");
 function Workflows() {
   const list = useLoad(() => fetchAll("/sysadmin/workflows/"), []);
   const ev = useLoad(() => api("/sysadmin/workflows/events/"), []);
   const cat = useLoad(() => api("/sysadmin/role-catalogue/"), []);
   const [form, setForm] = useState<any>(null);
-  const evOpts: [string, string][] = ev.data?.map((e: any) => [e.value, e.label]) || [];
+  const cases = useLoad(() => fetchAll("/sysadmin/approval-cases/"), []);
+  const [cform, setCform] = useState<any>(null);
+  const evOpts: [string, string][] = [...(ev.data || [])].sort((a: any, b: any) => areaOf(a.module).localeCompare(areaOf(b.module)) || a.label.localeCompare(b.label))
+    .map((e: any) => [e.value, `${tr(e.label)}${e.automatic ? "" : " ✎"}`]);
+  const evGroups: Record<string, string> = Object.fromEntries((ev.data || []).map((e: any) => [e.value, areaOf(e.module)]));
   const roleOpts: [string, string][] = cat.data?.filter((r: any) => !r.custom || r.is_active).map((r: any) => [r.code, r.name]) || [];
   return (<div>
     <div className="flex items-center justify-between mb-2 gap-3"><div className="text-sm text-muted max-w-3xl">{tr("A workflow says:")}{" "}<i>{tr("“when someone does this and the amount is at least this much, a person with this role must approve first.”")}</i>{" "}{tr("The person asking is told the request number and waits; the approver decides under")}{" "}<b>{tr("Approvals")}</b>{tr("; then the person repeats the action once and it goes through. Users who hold the approving role (and the company administrator) are never blocked.")}</div>
-      <Button onClick={() => setForm({ is_active: true })}><Plus size={15} />{tr("New workflow")}</Button></div>
+      <div className="flex gap-2"><Button variant="ghost" onClick={() => setCform({ module: "custom", is_active: true })}><Plus size={15} />{tr("Add a new case")}</Button><Button onClick={() => setForm({ is_active: true })}><Plus size={15} />{tr("New workflow")}</Button></div></div>
+    <div className="text-xs text-muted mb-2">{tr("Cases marked ✎ are not checked by a screen: people open a request for them under Approvals → New request. All other cases are checked automatically when the action is done.")}</div>
     <ErrorBox msg={list.error} />
-    <Card><Table head={[tr("Name"), tr("When someone…"), tr("Amount from"), tr("Needs approval by"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No workflows yet. Everything goes through without extra approval.") : ""}>
-      {list.data?.map((p: any) => <tr key={p.id} className="hover:bg-surface2/60"><Td className="font-medium">{tr(p.name)}</Td><Td>{tr(p.event_label)}</Td><Td className="num">{Number(p.min_amount).toLocaleString()}</Td><Td>{tr(p.approver_label)}</Td>
+    <Card><Table head={[tr("Name"), tr("Area"), tr("When someone…"), tr("Amount from"), tr("Needs approval by"), tr("Status"), ""]} empty={!list.loading && !list.data?.length ? tr("No workflows yet. Everything goes through without extra approval.") : ""}>
+      {list.data?.map((p: any) => <tr key={p.id} className="hover:bg-surface2/60"><Td className="font-medium">{tr(p.name)}</Td><Td>{evGroups[p.event] || "—"}</Td><Td>{tr(p.event_label)}</Td><Td className="num">{Number(p.min_amount).toLocaleString()}</Td><Td>{tr(p.approver_label)}</Td>
         <Td><Badge tone={p.is_active ? "green" : "gray"}>{p.is_active ? tr("Active") : tr("Off")}</Badge></Td>
         <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setForm(p)}>{tr("Edit")}</Button>
           <Button small variant="ghost" onClick={() => act(() => api(`/sysadmin/workflows/${p.id}/`, { method: "PATCH", body: { is_active: !p.is_active } }), list.reload)}>{p.is_active ? tr("Turn off") : tr("Turn on")}</Button>
           <Button small variant="danger" onClick={() => { if (confirm(tr("Delete this workflow? Requests already made stay in the history."))) act(() => api(`/sysadmin/workflows/${p.id}/`, { method: "DELETE" }), list.reload); }}>{tr("Delete")}</Button></div></Td></tr>)}</Table></Card>
+    {(cases.data || []).length > 0 && <Card className="mt-4"><div className="px-4 pt-3 text-sm font-semibold">{tr("Your own cases")}</div>
+      <Table head={[tr("Name"), tr("Area"), tr("Status"), ""]} plain>{cases.data!.map((c: any) => <tr key={c.id}><Td className="font-medium">{tr(c.name)}</Td><Td>{tr(MOD[c.module] || c.module)}</Td>
+        <Td><Badge tone={c.is_active ? "green" : "gray"}>{c.is_active ? tr("Active") : tr("Off")}</Badge></Td>
+        <Td><div className="flex gap-1.5 justify-end"><Button small variant="ghost" onClick={() => setCform(c)}>{tr("Edit")}</Button>
+          <Button small variant="ghost" onClick={() => act(() => api(`/sysadmin/approval-cases/${c.id}/`, { method: "PATCH", body: { is_active: !c.is_active } }), () => { cases.reload(); ev.reload(); })}>{c.is_active ? tr("Turn off") : tr("Turn on")}</Button>
+          {!c.in_use && <Button small variant="danger" onClick={() => { if (confirm(tr("Delete this case?"))) act(() => api(`/sysadmin/approval-cases/${c.id}/`, { method: "DELETE" }), () => { cases.reload(); ev.reload(); }); }}>{tr("Delete")}</Button>}</div></Td></tr>)}</Table></Card>}
+    {cform && <FormModal title={cform.id ? tr("Edit case") : tr("Add a new case")} onClose={() => setCform(null)} initial={cform} fields={[
+      { k: "name", label: tr("Name of the case"), required: true, hint: tr("e.g. Approve a staff loan") },
+      { k: "module", label: tr("Area"), type: "select", options: Object.entries(MOD).map(([k, v]) => [k, v] as [string, string]) }, { k: "is_active", label: tr("Active"), type: "checkbox" }]}
+      onSubmit={async (v) => { const body = { name: v.name, module: v.module === "custom" ? "" : v.module, is_active: !!v.is_active };
+        cform.id ? await api(`/sysadmin/approval-cases/${cform.id}/`, { method: "PATCH", body }) : await api("/sysadmin/approval-cases/", { method: "POST", body }); cases.reload(); ev.reload(); }} />}
     {form && <FormModal title={form.id ? tr("Edit workflow") : tr("New workflow")} onClose={() => setForm(null)} initial={form} fields={[
       { k: "name", label: tr("Name"), required: true, hint: tr("e.g. Large supplier bills") },
-      { k: "event", label: tr("When someone does this"), type: "select", options: evOpts, required: true },
+      { k: "event", label: tr("When someone does this"), type: "select", options: evOpts, groups: evGroups, required: true },
       { k: "min_amount", label: tr("and the amount is at least"), type: "number", step: "0.01", required: true, def: "0" },
       { k: "approver_role", label: tr("this role must approve"), type: "select", options: roleOpts, required: true },
       { k: "is_active", label: tr("Active"), type: "checkbox" }]}
@@ -128,10 +146,12 @@ function Workflows() {
 export function ApprovalsList() {
   const [scope, setScope] = useState("waiting");
   const list = useLoad(() => fetchAll(`/approvals/?scope=${scope}`), [scope]);
-  const [dec, setDec] = useState<any>(null);
+  const [dec, setDec] = useState<any>(null); const [nreq, setNreq] = useState(false);
+  const caseList = useLoad(() => api("/approvals/cases/"), []);
   const { user } = useApp();
   return (<div>
-    <Tabs tabs={[["waiting", "Waiting"], ["mine", "My requests"], ["all", "Everything"]]} value={scope} onChange={setScope} />
+    <div className="flex justify-between items-center gap-2 flex-wrap"><Tabs tabs={[["waiting", "Waiting"], ["mine", "My requests"], ["all", "Everything"]]} value={scope} onChange={setScope} />
+      <Button onClick={() => setNreq(true)}><Plus size={15} />{tr("New request")}</Button></div>
     <ErrorBox msg={list.error} />
     <Card><Table head={["#", tr("What"), tr("Amount"), tr("Asked by"), tr("Needs"), tr("Status"), tr("When"), ""]} empty={!list.loading && !list.data?.length ? tr("Nothing here.") : ""}>
       {list.data?.map((r: any) => <tr key={r.id} className="hover:bg-surface2/60"><Td className="num">{tr(r.id)}</Td><Td><div className="font-medium">{tr(r.event_label)}</div><div className="text-xs text-muted">{tr(r.summary)}</div></Td>
@@ -139,7 +159,13 @@ export function ApprovalsList() {
         <Td><Badge tone={r.status === "approved" || r.status === "used" ? "green" : r.status === "rejected" ? "red" : r.status === "pending" ? "amber" : "gray"}>{r.status === "pending" ? tr("Waiting") : pretty(r.status)}</Badge>{r.decided_by_name && <div className="text-[11px] text-muted">{tr("by {0}", r.decided_by_name)}</div>}</Td>
         <Td className="num text-xs">{when(r.created_at)}</Td>
         <Td><div className="flex gap-1.5 justify-end">{r.can_decide && <><Button small onClick={() => setDec({ r, approve: true })}>{tr("Approve")}</Button><Button small variant="danger" onClick={() => setDec({ r, approve: false })}>{tr("Reject")}</Button></>}
+          {r.status === "approved" && r.requested_by_name === user?.username && <Button small variant="ghost" onClick={() => act(() => api(`/approvals/${r.id}/done/`, { method: "POST", body: {} }), list.reload)}>{tr("Mark as done")}</Button>}
           {r.status === "pending" && r.requested_by_name === user?.username && <Button small variant="ghost" onClick={() => act(() => api(`/approvals/${r.id}/cancel/`, { method: "POST", body: {} }), list.reload)}>{tr("Cancel")}</Button>}</div></Td></tr>)}</Table></Card>
+    {nreq && <FormModal title={tr("New approval request")} onClose={() => setNreq(false)} fields={[
+      { k: "event", label: tr("What do you need approved?"), type: "select", required: true, options: (caseList.data || []).map((c: any) => [c.value, tr(c.label)] as [string, string]), groups: Object.fromEntries((caseList.data || []).map((c: any) => [c.value, areaOf(c.module)])) },
+      { k: "amount", label: tr("Amount (if any)"), type: "number", step: "0.01", def: "0" },
+      { k: "summary", label: tr("Describe the request"), type: "textarea", required: true, hint: tr("Who, what, why. The approver sees this text.") }]}
+      onSubmit={async (v) => { await api("/approvals/new/", { method: "POST", body: { event: v.event, amount: v.amount || 0, summary: v.summary } }); setScope("mine"); list.reload(); }} />}
     {dec && <FormModal title={tr("{0} request #{1}", dec.approve ? tr("Approve") : tr("Reject"), dec.r.id)} onClose={() => setDec(null)} fields={[{ k: "note", label: tr("Note (optional)") }]}
       onSubmit={async (v) => { await api(`/approvals/${dec.r.id}/${dec.approve ? "approve" : "reject"}/`, { method: "POST", body: { note: v.note || "" } }); list.reload(); }} />}
   </div>);

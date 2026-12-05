@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { api, fetchAll, money } from "../api";
 import { useApp } from "../auth";
-import { Button, Card, ErrorBox, FormModal, PageHeader, Table, Td, fmtDate, today, toast, useLoad } from "../ui";
+import { Button, Card, ErrorBox, FormModal, PageHeader, Table, Td, fmtDate, today, toast, useLoad, useBanks, bankField } from "../ui";
 import { DocOpen } from "../DocOpen";
 import { tr } from "../i18n";
 
 /** Cash and bank receipts, payments, expenses and transfers that are not tenant, guest or supplier documents. The posting rule decides the entry. */
 export default function CashEntries() {
+  const banks = useBanks();
   const { t } = useApp();
   const [kind, setKind] = useState(""); const [view, setView] = useState<any>(null);
   const accts = useLoad(() => fetchAll("/accounting/accounts/"), []);
@@ -18,7 +19,7 @@ export default function CashEntries() {
   const fields = kind === "transfer"
     ? [{ k: "from_account", label: t("cash.from"), type: "select" as const, required: true, options: opts }, { k: "to_account", label: t("cash.to"), type: "select" as const, required: true, options: opts }]
     : [{ k: "account", label: kind === "receipt" ? t("cash.income") : t("cash.debit"), type: "select" as const, required: true, options: opts },
-      { k: "method", label: t("stock.method"), type: "select" as const, def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"], ["telebirr", "Telebirr"], ["pos", "POS"], ["other", "Other"]] as [string, string][] },
+      { k: "method", label: t("stock.method"), type: "select" as const, def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"], ["telebirr", "Telebirr"], ["pos", "POS"], ["other", "Other"]] as [string, string][] }, bankField(banks),
       { k: "vat", label: t("cash.vat"), type: "checkbox" as const }, { k: "inclusive", label: t("cash.inclusive"), type: "checkbox" as const }];
   return (<div><PageHeader title={t("nav.cash")} />
     <ErrorBox msg={accts.error || recent.error} />

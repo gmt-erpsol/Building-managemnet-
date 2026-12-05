@@ -5,6 +5,7 @@ from . import views
 
 router = SimpleRouter()
 router.register("hr/departments", views.DepartmentViewSet)
+router.register("hr/units", views.HrUnitViewSet)
 router.register("hr/employees", views.EmployeeViewSet)
 router.register("hr/components", views.PayComponentViewSet)
 router.register("hr/leaves", views.LeaveViewSet)

@@ -60,15 +60,32 @@ export const Button = ({ children, onClick, variant = "primary", type = "button"
 const field = "w-full rounded-lg bg-surface2 border border-line px-3 py-2.5 sm:py-2 text-base sm:text-sm outline-none transition duration-150 placeholder:text-muted/60 hover:border-muted/40 focus:border-primary focus:ring-4 focus:ring-primary/20 invalid:border-danger/60";
 const Req = ({ on }: { on?: boolean }) => (on ? <span className="text-danger ml-0.5" aria-hidden>*</span> : null);
 export const Input = ({ label, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="fld-label">{tr(label)}<Req on={p.required} /></span>
     <input {...p} className={field + " mt-1 " + (p.className || "")} /></label>
 );
 export const Select = ({ label, children, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="fld-label">{tr(label)}<Req on={p.required} /></span>
     <select {...p} className={field + " mt-1"}>{children}</select></label>
 );
+/** A long pick-list shown in groups (e.g. cost codes by type) with a box to filter it by typing. */
+export function GroupedSelect({ label, options, groups, value, onChange, required, disabled }: { label: string; options: [string, string][]; groups: Record<string, string>; value: any; onChange: (v: string) => void; required?: boolean; disabled?: boolean }) {
+  const [q, setQ] = useState("");
+  const [g, setG] = useState("");
+  const names = Array.from(new Set(options.map(([a]) => groups[a] || "")));
+  const shown = options.filter(([a, b]) => (!g || (groups[a] || "") === g) && (!q.trim() || b.toLowerCase().includes(q.trim().toLowerCase()) || a === String(value)));
+  const by: Record<string, [string, string][]> = {};
+  shown.forEach((o) => { (by[groups[o[0]] || ""] ||= []).push(o); });
+  return <label className="block text-sm"><span className="fld-label">{tr(label)}<Req on={required} /></span>
+    {options.length > 12 && <div className="mt-1 flex gap-2">
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Type to filter…")} className={field + " flex-1"} />
+      <select value={g} onChange={(e) => setG(e.target.value)} className={field + " w-44"}><option value="">{tr("All groups")}</option>{names.map((n) => <option key={n} value={n}>{n || tr("Other")}</option>)}</select></div>}
+    <select value={value ?? ""} required={required} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={field + " mt-1"}>
+      <option value="">—</option>
+      {Object.entries(by).map(([n, os]) => <optgroup key={n} label={n || tr("Other")}>{os.map(([a, b]) => <option key={a} value={a}>{b}</option>)}</optgroup>)}
+    </select>{options.length > 12 && <div className="text-[11px] text-muted mt-0.5">{tr("{0} of {1} shown", shown.length, options.length)}</div>}</label>;
+}
 export const TextArea = ({ label, ...p }: any) => (
-  <label className="block text-sm"><span className="text-muted">{tr(label)}<Req on={p.required} /></span>
+  <label className="block text-sm"><span className="fld-label">{tr(label)}<Req on={p.required} /></span>
     <textarea {...p} rows={3} className={field + " mt-1"} /></label>
 );
 
@@ -100,14 +117,14 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-[3px] backdrop-in" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 tv-backdrop backdrop-in" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={tr(title)} onMouseDown={(e) => e.stopPropagation()}
-        className={`bg-surface border border-line rounded-t-2xl sm:rounded-2xl card-shadow w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden modal-in`}>
-        <div className="flex items-center justify-between p-4 border-b border-line shrink-0">
-          <h2 className="font-semibold">{tr(title)}</h2>
+        className={`tv-modal rounded-t-2xl sm:rounded-2xl w-full ${wide ? "max-w-3xl" : "max-w-lg"} max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden modal-in`}>
+        <div className="tv-modal-head flex items-center justify-between px-5 py-3.5 shrink-0">
+          <h2 className="font-semibold tracking-tight flex items-center gap-2"><span className="tv-modal-dot" aria-hidden />{tr(title)}</h2>
           <button aria-label={tr("Close")} onClick={onClose} className="p-2.5 sm:p-1.5 -m-1 sm:m-0 rounded-lg hover:bg-surface2 transition"><X size={18} /></button>
         </div>
-        <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain min-h-0 flex-1">{children}</div>
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain min-h-0 flex-1">{children}</div>
       </div>
     </div>, document.body);
 }
@@ -127,7 +144,7 @@ const textOf = (n: any): string => n == null || typeof n === "boolean" ? "" : ty
   : Array.isArray(n) ? n.map(textOf).join(" ") : isValidElement(n) ? textOf((n.props as any).children) : "";
 const numOf = (t: string): number | null => { const m = /^[^\d-]*(-?[\d,]*\.?\d+)\s*%?$/.exec(t.trim()); return m ? parseFloat(m[1].replace(/,/g, "")) : null; };
 const cmp = (a: string, b: string) => { const x = numOf(a), y = numOf(b); return x !== null && y !== null ? x - y : a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }); };
-const PAGE = 25;
+const PAGE_SIZES = [10, 25, 50, 100];
 
 export function Table({ head, children, empty, plain, name }: { head: string[]; children: ReactNode; empty?: string; plain?: boolean; name?: string }) {
   const { t } = useApp();
@@ -135,25 +152,58 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
   const key = "tv_cols_" + (name || head.join("|"));
   const [hidden, setHidden] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } });
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
-  const [q, setQ] = useState(""); const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<any>>(new Set()); const [menu, setMenu] = useState(false);
+  const [q, setQ] = useState(""); const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<any>>(new Set()); const [menu, setMenu] = useState(false); const [fmenu, setFmenu] = useState(false);
+  const [colf, setColf] = useState<Record<number, string>>({});
+  const [size, setSize] = useState<number>(() => { const n = Number(localStorage.getItem("tv_page_size")); return PAGE_SIZES.includes(n) ? n : 25; });
   const cells = rows.map((r) => Children.toArray(r.props.children).filter(isValidElement) as ReactElement<any>[]);
-  const smart = !plain && rows.length > 0 && rows.every((r, i) => r.type === "tr" && cells[i].length === head.length);
-  const data = useMemo(() => rows.map((r, i) => ({ r, c: cells[i], t: smart ? cells[i].map((x) => textOf(x)) : [] })), [children, smart]);  // eslint-disable-line
+  // a table is "smart" (search, sort, filters, columns, selection) when every row is a <tr>; rows that do not line up with the header (totals, detail rows) stay below the table, outside search and paging
+  const allTr = !plain && rows.length > 0 && rows.every((r) => r.type === "tr");
+  const normal = (i: number) => cells[i].length === head.length && cells[i].every((c) => !(c.props as any).colSpan || (c.props as any).colSpan === 1);
+  const smart = allTr && rows.some((_, i) => normal(i));
+  const data = useMemo(() => rows.map((r, i) => ({ r, c: cells[i], ok: smart && normal(i), t: smart ? cells[i].map((x) => textOf(x)) : [] })).filter((x) => x.ok), [children, smart]);  // eslint-disable-line
+  const pinned = useMemo(() => (smart ? rows.filter((_, i) => !normal(i)) : []), [children, smart]);  // eslint-disable-line
+  // columns that make a good filter: a short list of repeating values (status, type, unit ...)
+  const filterCols = useMemo(() => {
+    if (!smart || data.length < 6) return [] as { i: number; vals: string[] }[];
+    const out: { i: number; vals: string[] }[] = [];
+    head.forEach((h, i) => {
+      if (!h) return;
+      const vals = Array.from(new Set(data.map((x) => x.t[i]).filter((v) => v && v !== "—")));
+      const numeric = vals.filter((v) => numOf(v) !== null).length > vals.length / 2;
+      if (vals.length >= 2 && vals.length <= 12 && !numeric && vals.every((v) => v.length <= 30)) out.push({ i, vals: vals.sort((a, b) => a.localeCompare(b)) });
+    });
+    return out.slice(0, 6);
+  }, [data, smart]);  // eslint-disable-line
+  const activeF = Object.values(colf).filter(Boolean).length;
   const shown = useMemo(() => {
     if (!smart) return data;
     const needle = q.trim().toLowerCase();
     let d = needle ? data.filter((x) => x.t.some((t) => t.toLowerCase().includes(needle))) : data;
+    Object.entries(colf).forEach(([c, v]) => { if (v) d = d.filter((x) => x.t[Number(c)] === v); });
     if (sort) d = [...d].sort((a, b) => sort.dir * cmp(a.t[sort.col] || "", b.t[sort.col] || ""));
     return d;
-  }, [data, q, sort, smart]);
-  useEffect(() => { setPage(0); }, [q, sort]);
+  }, [data, q, sort, smart, colf]);
+  useEffect(() => { setPage(0); }, [q, sort, colf, size]);
+  const changeSize = (n: number) => { setSize(n); localStorage.setItem("tv_page_size", String(n)); };
+  const pager = (total: number, pg: number, pages: number) => total > 0 && (pages > 1 || total > 10) ? (
+    <div className="tv-pager flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-muted border-t border-line">
+      <span>{tr("Showing {0}–{1} of {2}", Math.min(total, pg * size + 1), Math.min(total, pg * size + size), total)}</span>
+      <span className="flex items-center gap-1.5">
+        <label className="flex items-center gap-1">{tr("Rows per page")}<select value={size} onChange={(e) => changeSize(Number(e.target.value))} className="tv-mini-select" aria-label={tr("Rows per page")}>{PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+        <Button small variant="ghost" disabled={pg === 0} onClick={() => setPage(0)}>«</Button>
+        <Button small variant="ghost" disabled={pg === 0} onClick={() => setPage(pg - 1)}>{t("ui.prev")}</Button>
+        <span className="px-1">{t("ui.page")} <b className="text-fg">{pg + 1}</b> {t("ui.of")} {tr(pages)}</span>
+        <Button small variant="ghost" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>{t("ui.next")}</Button>
+        <Button small variant="ghost" disabled={pg >= pages - 1} onClick={() => setPage(pages - 1)}>»</Button></span></div>) : null;
   if (!smart) {
-    return (<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted border-b border-line">
+    // rows that are not plain table rows: no search or sort, but still paged so a long list never becomes one endless page
+    const pages = Math.max(1, Math.ceil(rows.length / size)); const pg = Math.min(page, pages - 1);
+    return (<div><div className="overflow-x-auto"><table className="tv-table w-full text-sm"><thead><tr className="text-left text-muted border-b border-line">
       {head.map((h, i) => <th key={i} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">{tr(h)}</th>)}</tr></thead>
-      <tbody className="divide-y divide-line">{children}</tbody></table>{empty && <EmptyState title={tr(empty)} />}</div>);
+      <tbody className="divide-y divide-line">{rows.length > size ? rows.slice(pg * size, pg * size + size) : children}</tbody></table>{empty && !rows.length && <EmptyState title={tr(empty)} />}</div>{pager(rows.length, pg, pages)}</div>);
   }
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE)); const pg = Math.min(page, pages - 1);
-  const slice = shown.slice(pg * PAGE, pg * PAGE + PAGE);
+  const pages = Math.max(1, Math.ceil(shown.length / size)); const pg = Math.min(page, pages - 1);
+  const slice = shown.slice(pg * size, pg * size + size);
   const vis = head.map((_, i) => i).filter((i) => !hidden.includes(i));
   const rid = (x: any) => x.r.key ?? x.t.join("|");
   const allOn = slice.length > 0 && slice.every((x) => sel.has(rid(x)));
@@ -168,13 +218,22 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
       || (Array.from(row.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === tr("Open")) as HTMLElement | undefined) || null;
     go?.click();
   };
-  const tools = rows.length > 6 || sel.size > 0;
+  const tools = data.length > 6 || sel.size > 0 || activeF > 0 || !!q;
+  const sortVal = sort ? `${sort.col}:${sort.dir}` : "";
   return (
-    <div>
-      {tools && <div className="flex flex-wrap items-center gap-2 px-3 pt-2 pb-2">
+    <div className="tv-tablewrap">
+      {tools && <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5 pb-2">
         <div className="relative w-full sm:w-auto"><Search size={14} className="absolute left-2.5 top-3 sm:top-2.5 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label={tr("Filter rows")} className="pl-8 pr-3 py-2 sm:py-1.5 rounded-lg bg-surface2 border border-line text-base sm:text-sm outline-none focus:border-primary w-full sm:w-48" /></div>
-        <span className="text-xs text-muted">{tr(shown.length)} {t("ui.of")} {tr(rows.length)}</span>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ui.filter")} aria-label={tr("Filter rows")} className="pl-8 pr-3 py-2 sm:py-1.5 rounded-lg bg-surface2 border border-line text-base sm:text-sm outline-none focus:border-primary w-full sm:w-52" /></div>
+        <select value={sortVal} onChange={(e) => { const [c, d] = e.target.value.split(":"); setSort(e.target.value ? { col: Number(c), dir: Number(d) as 1 | -1 } : null); }} className="tv-mini-select" aria-label={tr("Sort by")}>
+          <option value="">{tr("Sort: original order")}</option>
+          {vis.filter((i) => head[i]).flatMap((i) => [<option key={i + "a"} value={`${i}:1`}>{tr(head[i])} ↑</option>, <option key={i + "d"} value={`${i}:-1`}>{tr(head[i])} ↓</option>])}</select>
+        {filterCols.length > 0 && <div className="relative"><Button small variant="ghost" onClick={() => setFmenu(!fmenu)}>{tr("Filters")}{activeF ? ` (${activeF})` : ""}</Button>
+          {fmenu && <div className="pop-in absolute left-0 top-9 z-20 glass rounded-xl card-shadow p-3 w-64 space-y-2">
+            {filterCols.map(({ i, vals }) => <label key={i} className="block text-xs text-muted">{tr(head[i])}
+              <select value={colf[i] || ""} onChange={(e) => setColf((f) => ({ ...f, [i]: e.target.value }))} className="tv-mini-select w-full mt-0.5"><option value="">{tr("All")}</option>{vals.map((v) => <option key={v} value={v}>{v}</option>)}</select></label>)}
+            <div className="flex justify-between pt-1"><Button small variant="ghost" onClick={() => setColf({})}>{tr("Clear filters")}</Button><Button small onClick={() => setFmenu(false)}>{tr("Close")}</Button></div></div>}</div>}
+        <span className="text-xs text-muted">{tr(shown.length)} {t("ui.of")} {tr(data.length)}</span>
         {sel.size > 0 && <span className="flex items-center gap-2 text-xs"><b>{tr(sel.size)} {t("ui.selected")}</b>
           <Button small variant="ghost" onClick={() => csv(data.filter((x) => sel.has(rid(x))))}>{t("ui.exportSel")}</Button>
           <Button small variant="ghost" onClick={() => setSel(new Set())}>{t("ui.clear")}</Button></span>}
@@ -184,8 +243,8 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
           {menu && <div className="pop-in absolute right-0 top-9 z-20 glass rounded-xl card-shadow p-2 min-w-44" onMouseLeave={() => setMenu(false)}>
             {head.map((h, i) => h && <label key={i} className="flex items-center gap-2 px-2 py-1 text-sm rounded hover:bg-surface2 cursor-pointer"><input type="checkbox" checked={!hidden.includes(i)} onChange={() => toggleCol(i)} disabled={!hidden.includes(i) && vis.length <= 1} />{tr(h)}</label>)}</div>}
         </div></div>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm tv-stack">
+      <div className="overflow-x-auto tv-scroll">
+        <table className="tv-table w-full text-sm tv-stack">
           <thead><tr className="text-left text-muted border-b border-line">
             <th className="w-8 px-3 tv-sel"><input type="checkbox" aria-label={tr("Select all rows on this page")} checked={allOn} onChange={() => setSel((s) => { const n = new Set(s); slice.forEach((x) => (allOn ? n.delete(rid(x)) : n.add(rid(x)))); return n; })} /></th>
             {vis.map((i) => <th key={i} aria-sort={sort?.col === i ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className="py-2.5 px-3 font-medium whitespace-nowrap text-[11px] uppercase tracking-wider">
@@ -195,13 +254,25 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
             {slice.map((x) => cloneElement(x.r, { className: `${x.r.props.className || ""} ${sel.has(rid(x)) ? "bg-primary/10" : ""}`, onClick: (e: any) => { if (x.r.props.onClick) x.r.props.onClick(e); else openRow(e); } },
               <td key="sel" className="px-3 w-8 tv-sel"><input type="checkbox" aria-label={tr("Select row")} checked={sel.has(rid(x))} onChange={() => setSel((s) => { const n = new Set(s); n.has(rid(x)) ? n.delete(rid(x)) : n.add(rid(x)); return n; })} /></td>,
               ...vis.map((i) => cloneElement(x.c[i], { key: i, "data-label": head[i] || "" }))))}
+            {pinned}
           </tbody></table></div>
-      {!shown.length && <EmptyState title={rows.length ? t("ui.nomatch") : empty || tr("Nothing here yet")} />}
-      {pages > 1 && <div className="flex items-center justify-between px-3 py-2 text-xs text-muted border-t border-line">
-        <span>{t("ui.page")} {pg + 1} {t("ui.of")} {tr(pages)}</span><span className="flex gap-1.5"><Button small variant="ghost" disabled={pg === 0} onClick={() => setPage(pg - 1)}>{t("ui.prev")}</Button><Button small variant="ghost" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)}>{t("ui.next")}</Button></span></div>}
+      {!shown.length && <EmptyState title={data.length ? t("ui.nomatch") : empty || tr("Nothing here yet")} />}
+      {pager(shown.length, pg, pages)}
     </div>
   );
 }
+/** Bulk-entry sheets: Enter moves to the next input down the column (like a spreadsheet) instead of submitting. */
+export const sheetKeys = (e: any) => {
+  if (e.key !== "Enter" || e.target.tagName !== "INPUT") return;
+  e.preventDefault();
+  const col = e.target.closest("td")?.cellIndex; const row = e.target.closest("tr")?.nextElementSibling;
+  (row?.children[col]?.querySelector("input") as HTMLInputElement | null)?.focus();
+};
+/** Progress strip above a bulk sheet: how many of the rows have a value. */
+export const SheetProgress = ({ done, total, label }: { done: number; total: number; label: string }) => (
+  <div className="sheet-progress"><div className="flex justify-between text-xs"><b>{label}</b><span className="text-muted">{tr(done)} / {tr(total)}</span></div>
+    <div className="sheet-bar"><span style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} /></div></div>);
+
 export const Td = ({ children, right, className = "", colSpan, ...rest }: any) =>
   <td colSpan={colSpan} data-label={rest["data-label"]} className={`py-2 px-3 ${right ? "text-right num" : ""} ${className}`}>{children}</td>;
 
@@ -273,8 +344,9 @@ export function ToastHost() {
   </div>);
 }
 
-export type Field = { k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string; disabled?: boolean;
-  /** Pick-list the company may extend with "Add new" (see backend core/options.py), e.g. "unit_type", "payment_frequency". */ addable?: string };
+export type Field = { showIf?: (v: any) => boolean; optionsFor?: (v: any) => [string, string][]; k: string; label: string; type?: "text" | "number" | "date" | "select" | "textarea" | "email" | "checkbox"; options?: [string, string][]; required?: boolean; step?: string; def?: any; hint?: string; disabled?: boolean;
+  /** Pick-list the company may extend with "Add new" (see backend core/options.py), e.g. "unit_type", "payment_frequency". */ addable?: string;
+  /** For long pick-lists: option value → group heading. The list is shown grouped, with a type-to-filter box. */ groups?: Record<string, string> };
 
 /** A drop-down whose list the company can extend: the last entry is "Add new...", which asks for a name (and, for billing frequency, the months one period lasts). */
 export function OptionSelect({ group, label, value, onChange, required, fallback, hint }: { group: string; label: string; value: any; onChange: (v: string) => void; required?: boolean; fallback?: [string, string][]; hint?: string }) {
@@ -304,11 +376,12 @@ export function OptionSelect({ group, label, value, onChange, required, fallback
   </div>);
 }
 
-export function FormModal({ title, fields, initial, onSubmit, onClose, wide, docs }:
-  { title: string; fields: Field[]; initial?: any; onSubmit: (v: any) => Promise<any>; onClose: () => void; wide?: boolean; docs?: string }) {
+export function FormModal({ title, fields, initial, onSubmit, onClose, wide, docs, onValues }:
+  { title: string; fields: Field[]; initial?: any; onSubmit: (v: any) => Promise<any>; onClose: () => void; wide?: boolean; docs?: string; onValues?: (v: any) => void }) {
   const [pend, setPend] = useState<Pending[]>([]);
   const [v, setV] = useState<any>(() => { const o: any = { ...(initial || {}) }; fields.forEach((f) => { if (o[f.k] === undefined && f.def !== undefined) o[f.k] = f.def; }); return o; });
   const { t, user } = useApp();
+  useEffect(() => { onValues?.(v); }, [v.check_in, v.check_out, v.room_type]);   // lets a screen react to values typed in the form (e.g. list free rooms)
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const submit = async (e: any) => {
     e.preventDefault(); setErr(""); setBusy(true);
@@ -319,27 +392,36 @@ export function FormModal({ title, fields, initial, onSubmit, onClose, wide, doc
   };
   return (
     <Modal title={tr(title)} onClose={onClose} wide={wide}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-4 tv-form">
         {(initial?.company_name || user?.organization_name) && <div className="text-xs text-muted">{tr("Company:")}{" "}<b className="text-fg">{initial?.company_name || user?.organization_name}</b></div>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {fields.map((f) => {
+        <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2 tv-form-grid">
+          {fields.filter((f) => !f.showIf || f.showIf(v)).map((f) => {
             const p: any = { label: f.label, value: v[f.k] ?? "", required: f.required, disabled: f.disabled, onChange: (e: any) => setV({ ...v, [f.k]: f.type === "checkbox" ? e.target.checked : e.target.value }) };
             const cls = f.type === "textarea" ? "sm:col-span-2" : "";
             return <div key={f.k} className={cls}>
               {f.type === "select" && f.addable ? <OptionSelect group={f.addable} label={tr(f.label)} required={f.required} value={v[f.k]} fallback={f.options} onChange={(x) => setV((o: any) => ({ ...o, [f.k]: x }))} />
-                : f.type === "select" ? <Select {...p}><option value="">—</option>{f.options?.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}</Select>
+                : f.type === "select" && f.groups ? <GroupedSelect label={f.label} options={(f.optionsFor ? f.optionsFor(v) : f.options) || []} groups={f.groups} value={v[f.k]} required={f.required} disabled={f.disabled} onChange={(x) => setV((o: any) => ({ ...o, [f.k]: x }))} />
+                : f.type === "select" ? <Select {...p}><option value="">—</option>{(f.optionsFor ? f.optionsFor(v) : f.options)?.map(([a, b]) => <option key={a} value={a}>{tr(b)}</option>)}</Select>
                 : f.type === "textarea" ? <TextArea {...p} />
-                : f.type === "checkbox" ? <label className="flex items-center gap-2 text-sm pt-6"><input type="checkbox" checked={!!v[f.k]} onChange={p.onChange} />{tr(f.label)}</label>
+                : f.type === "checkbox" ? <label className="tv-check flex items-center gap-2 text-sm mt-5"><input type="checkbox" checked={!!v[f.k]} onChange={p.onChange} />{tr(f.label)}</label>
                 : <Input {...p} type={f.type || "text"} step={f.step} />}
               {f.hint && <div className="text-[11px] text-muted mt-0.5">{tr(f.hint)}</div>}</div>;
           })}
         </div>
         {docs && (initial?.id ? <div className="rounded-xl border border-line p-3"><div className="text-sm font-medium mb-2">{tr("Documents")}</div><Attachments target={docs} id={initial.id} /></div> : <DocPicker target={docs} items={pend} setItems={setPend} />)}
         <ErrorBox msg={err} />
-        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button><Button type="submit" disabled={busy}>{busy ? t("ui.saving") : t("common.save")}</Button></div>
+        <div className="flex justify-end gap-2 tv-form-actions"><Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button><Button type="submit" disabled={busy}>{busy ? t("ui.saving") : t("common.save")}</Button></div>
       </form>
     </Modal>
   );
+}
+
+/** The company's own bank accounts, for the "Paid from / Received into" pick on payment forms. `bankField(banks)` is a ready form field:
+ * it shows only when the company has set up two or more bank accounts and the method is not cash; blank = the default account. */
+export function useBanks() { const [rows, setRows] = useState<any[]>([]); useEffect(() => { api("/accounting/bank-accounts/?is_active=true").then((d: any) => setRows(Array.isArray(d) ? d : d?.results || [])).catch(() => setRows([])); }, []); return rows; }
+export function bankField(banks: any[], methodKey = "method"): Field {
+  return { k: "bank_account", label: "Bank account", type: "select", options: banks.map((b: any) => [String(b.id), `${b.name}${b.is_default ? " (default)" : ""}`] as [string, string]),
+    hint: "Which of your bank accounts this money goes through. Blank = the default account.", showIf: (v: any) => banks.length > 1 && !!v[methodKey] && v[methodKey] !== "cash" };
 }
 
 /** Excel + PDF download buttons for a report. `kind` is the export name; `params` are added to the query (as_of, start, end, tenant). */

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, fetchAll } from "../api";
 import { useApp } from "../auth";
-import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Tabs, Td, fmtDate, pretty, today, useLoad } from "../ui";
+import { Badge, Button, Card, ErrorBox, FormModal, PageHeader, Table, Tabs, Td, fmtDate, pretty, today, useLoad, useBanks, bankField } from "../ui";
 import { tr } from "../i18n";
 
 const money = (v: any) => Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -10,6 +10,7 @@ type Op = { kind: string; item?: any; po?: any };
 /** Stock operations: transfer, count adjustment, write-off, return, issue (to a project, maintenance or sale); purchase landed cost,
  *  returns to supplier and supplier advances. Every action posts through the configured posting rules. */
 export default function StockOps() {
+  const banks = useBanks();
   const { t } = useApp();
   const [tab, setTab] = useState("items");
   const [op, setOp] = useState<Op | null>(null);
@@ -49,7 +50,7 @@ export default function StockOps() {
     if (op.kind === "poreturn") return <FormModal title={`${t("stock.poReturn")} — ${op.po.number}`} onClose={close} fields={[wh(), ...op.po.lines.filter((l: any) => Number(l.received_qty) > 0).map((l: any) => ({ k: `q${l.id}`, label: `${l.description} (received ${l.received_qty})`, type: "number" as const, step: "0.001" })), ...common()]}
       onSubmit={(v) => post(`/procurement/orders/${op.po.id}/return/`, { warehouse: n(v.warehouse), date: v.date, reason: v.reason, lines: op.po.lines.filter((l: any) => Number(v[`q${l.id}`]) > 0).map((l: any) => ({ line: l.id, qty: Number(v[`q${l.id}`]) })) })} />;
     if (op.kind === "advance") return <FormModal title={t("stock.newAdvance")} onClose={close} fields={[{ k: "supplier", label: t("stock.supplier"), type: "select", required: true, options: (suppliers.data || []).map((s: any) => [String(s.id), s.name]) }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true },
-      { k: "method", label: t("stock.method"), type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"], ["telebirr", "Telebirr"]] }, { k: "date", label: t("common.date"), type: "date", def: today() }, { k: "reference", label: t("common.reference") }]}
+      { k: "method", label: t("stock.method"), type: "select", def: "bank_transfer", options: [["bank_transfer", "Bank transfer"], ["cash", "Cash"], ["cheque", "Cheque"], ["telebirr", "Telebirr"]] }, bankField(banks), { k: "date", label: t("common.date"), type: "date", def: today() }, { k: "reference", label: t("common.reference") }]}
       onSubmit={(v) => post("/procurement/advances/", { ...v, supplier: n(v.supplier), amount: n(v.amount) })} />;
     if (op.kind === "applyadv") return <FormModal title={`${t("stock.applyAdvance")} — ${op.item.number}`} onClose={close} fields={[{ k: "bill", label: t("stock.bill"), type: "select", required: true, options: (bills.data || []).filter((b: any) => b.supplier === op.item.supplier && b.status === "open").map((b: any) => [String(b.id), `${b.number} (${money(b.balance)})`]) }, { k: "amount", label: t("common.amount"), type: "number", step: "0.01", required: true }, { k: "date", label: t("common.date"), type: "date", def: today() }]}
       onSubmit={(v) => post(`/procurement/advances/${op.item.id}/apply/`, { ...v, bill: n(v.bill), amount: n(v.amount) })} />;
