@@ -2973,6 +2973,9 @@ const d: Record<string, string> = {
 "e.g. Approve a staff loan": "ንኣብነት፦ ልቓሕ ሰራሕተኛ ምጽዳቕ",
 "1|Type to filter…": "ንምጽራይ ጽሓፉ…",
 "2|All groups": "ኩሎም ጉጅለታት",
-"3|{0} of {1} shown": "{0} ካብ {1} ይርአዩ"
+"3|{0} of {1} shown": "{0} ካብ {1} ይርአዩ",
+"1|Payroll settings": "ቅጥዕታት ደሞዝ",
+"2|Employee pension contribution (% of basic salary)": "ኣበርክቶ ጉልባብ ሰራሕተኛ (% ካብ መሰረታዊ ደሞዝ)",
+"3|Switch on only if your tax adviser confirms it applies.": "ኣማኻሪ ግብርኹም ከም ዝምልከት እንተረጋጊጹ ጥራይ ኣብርሁዎ።"
 };
 export default d;

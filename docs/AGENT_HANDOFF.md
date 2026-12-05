@@ -56,13 +56,14 @@ Languages: English, Amharic (am), Afaan Oromoo (om), Tigrigna (ti), Somali (so).
 Dictionaries `frontend/src/lang/{am,om,ti,so}.ts` (about 2,800 keys each). To add keys:
 1. collect new `tr("...")` literals and new `DomainError("...")` sentences missing from `am.ts`;
 2. write them one per line to `i18n/chunks/in_NN.txt`, write `out_NN.txt` lines `N|am|om|ti|so` (keep `{0}` placeholders);
-3. run `python3 build_lang.py` in the i18n folder; it must print `bad 0 missing 0`. Latest chunk: **42**.
+3. run `python3 build_lang.py` in the i18n folder; it must print `bad 0 missing 0`. Latest chunk: **43**.
 (The i18n folder is in the cloud workspace; if it is gone, edit the four `lang/*.ts` files directly, same keys in all four.)
 
 ## 6. What has been built (newest first)
 
 Batches are cumulative tarballs; the latest contains all earlier ones from batch 60.
 
+* **Batch 93**: HR tab "Payroll settings" (pension %, taxable switch) replaces the Payroll group in System admin Settings; chunk 43.
 * **Batch 92**: rules.build_lines: transaction account beats rule key only with component flag `override` (deposit refund by cash); batch 91 change was too broad and broke stock issue postings.
 * **Batch 91**: build_lines prefers the transaction-supplied account over rule account_key (cash deposit refund fix); approve_run marks run approved before posting (pension upgrade timing). Previously open tests should now pass.
 * **Batch 90**: Amharic/Tigrinya sidebar label sharpness (CSS), leave report field fix (employee__full_name, 2nd occurrence), test repairs. Open: test_batch58 pension upgrade, test_batch66 deposit refund cash account.

@@ -2973,6 +2973,9 @@ const d: Record<string, string> = {
 "e.g. Approve a staff loan": "Tusaale: Oggolaanshaha amaah shaqaale",
 "1|Type to filter…": "Ku qor si aad u shaandheyso…",
 "2|All groups": "Dhammaan kooxaha",
-"3|{0} of {1} shown": "{0} ka mid ah {1} ayaa la muujiyay"
+"3|{0} of {1} shown": "{0} ka mid ah {1} ayaa la muujiyay",
+"1|Payroll settings": "Dejinta mushaharka",
+"2|Employee pension contribution (% of basic salary)": "Wax-ku-darka hawlgabka shaqaalaha (% mushaharka aasaasiga ah)",
+"3|Switch on only if your tax adviser confirms it applies.": "Daar oo keliya haddii la-taliyahaaga canshuurtu xaqiijiyo inay khusayso."
 };
 export default d;

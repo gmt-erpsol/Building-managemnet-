@@ -2973,6 +2973,9 @@ const d: Record<string, string> = {
 "e.g. Approve a staff loan": "Fknf: Liqii hojjetaa mirkaneessi",
 "1|Type to filter…": "Calleessuuf barreessi…",
 "2|All groups": "Garee hunda",
-"3|{0} of {1} shown": "{0} kan {1} keessaa mul'ata"
+"3|{0} of {1} shown": "{0} kan {1} keessaa mul'ata",
+"1|Payroll settings": "Qindaa'inoota kaffaltii mindaa",
+"2|Employee pension contribution (% of basic salary)": "Gumaacha penshinii hojjetaa (% mindaa bu'uuraa)",
+"3|Switch on only if your tax adviser confirms it applies.": "Gorsaan gibiraa keessanii yoo mirkaneesse qofa banaa."
 };
 export default d;

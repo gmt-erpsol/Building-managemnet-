@@ -2973,6 +2973,9 @@ const d: Record<string, string> = {
 "e.g. Approve a staff loan": "ለምሳሌ፦ የሠራተኛ ብድር ማጽደቅ",
 "1|Type to filter…": "ለማጣራት ይተይቡ…",
 "2|All groups": "ሁሉም ቡድኖች",
-"3|{0} of {1} shown": "{0} ከ{1} ታይቷል"
+"3|{0} of {1} shown": "{0} ከ{1} ታይቷል",
+"1|Payroll settings": "የደመወዝ ቅንብሮች",
+"2|Employee pension contribution (% of basic salary)": "የሠራተኛ የጡረታ መዋጮ (ከመሠረታዊ ደመወዝ %)",
+"3|Switch on only if your tax adviser confirms it applies.": "የታክስ አማካሪዎ እንደሚመለከት ካረጋገጠ ብቻ ያብሩት።"
 };
 export default d;

@@ -177,7 +177,7 @@ function Settings() {
   const s = useLoad(() => api("/sysadmin/settings/"), []);
   const [vals, setVals] = useState<Record<string, any>>({});
   useEffect(() => { if (s.data) setVals(Object.fromEntries(s.data.map((x: any) => [x.key, x.value]))); }, [s.data]);
-  const items: any[] = s.data || [];
+  const items: any[] = (s.data || []).filter((x: any) => x.group !== "Payroll");        // payroll settings live in Human resources → Payroll settings
   const groups = Array.from(new Set(items.map((x) => x.group)));
   const dirty = items.some((x) => vals[x.key] !== x.value);
   const save = () => act(() => api("/sysadmin/settings/", { method: "PATCH", body: { values: Object.fromEntries(items.filter((x) => vals[x.key] !== x.value).map((x) => [x.key, x.type.startsWith("int") ? Number(vals[x.key]) : vals[x.key]])) } }),

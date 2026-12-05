@@ -17,11 +17,11 @@ const TONE: Record<string, any> = { active: "green", on_leave: "amber", terminat
 export default function Hr() {
   const { user } = useApp();
   const [tab, setTab] = useState("people");
-  const tabs: [string, string][] = [["people", "Employees"], ["departments", "Departments"], ["units", "HR units"], ["leave", "Leave"], ["attendance", "Attendance"], ["payroll", "Payroll"], ["components", "Pay components"], ["tax", "Tax & pension"]];
+  const tabs: [string, string][] = [["people", "Employees"], ["departments", "Departments"], ["units", "HR units"], ["leave", "Leave"], ["attendance", "Attendance"], ["payroll", "Payroll"], ["components", "Pay components"], ["tax", "Tax & pension"], ["settings", "Payroll settings"]];
   if (user?.settings?.__none) return null;
   return (<div><PageHeader title={tr("Human resources")} /><Overview /><Tabs tabs={tabs} value={tab} onChange={setTab} />
     {tab === "people" && <People />}{tab === "departments" && <Departments />}{tab === "units" && <Units />}{tab === "leave" && <Leave />}{tab === "attendance" && <Attendance />}
-    {tab === "payroll" && <Payroll />}{tab === "components" && <PayComponents />}{tab === "tax" && <TaxTable />}</div>);
+    {tab === "payroll" && <Payroll />}{tab === "components" && <PayComponents />}{tab === "tax" && <TaxTable />}{tab === "settings" && <PayrollSettings />}</div>);
 }
 
 function Overview() {
@@ -221,6 +221,22 @@ function RunDetail({ id, onClose }: { id: number; onClose: () => void }) {
       { k: "date", label: tr("Date"), type: "date", required: true }, { k: "method", label: tr("Paid from"), type: "select", options: METHODS, required: true }, bankField(banks)]}
       onSubmit={async (v) => { await api(`/hr/payroll/${id}/${pay}/`, { method: "POST", body: v }); d.reload(); }} />}
   </Modal>);
+}
+
+/** The pension percentages and the tax switch, as one form (this used to be in System administration → Settings). */
+function PayrollSettings() {
+  const d = useLoad(() => api("/hr/pension-settings/"), []);
+  const [v, setV] = useState<any>(null);
+  const x = v || d.data;
+  const dirty = !!v && !!d.data && (Number(v.employee_percent) !== d.data.employee_percent || Number(v.employer_percent) !== d.data.employer_percent || !!v.reduces_taxable !== !!d.data.reduces_taxable);
+  return (<Card className="p-4 max-w-4xl"><div className="font-semibold mb-3">{tr("Payroll")}</div><ErrorBox msg={d.error} />
+    {x && <><div className="grid gap-4 sm:grid-cols-2">
+      <div><Input label={tr("Employee pension contribution (% of basic salary)")} type="number" min={0} max={30} value={x.employee_percent} onChange={(e: any) => setV({ ...x, employee_percent: e.target.value })} /><div className="text-[11px] text-muted mt-0.5">{tr("Deducted from the employee's pay. Check the current law with your accountant.")}</div></div>
+      <div><Input label={tr("Employer pension contribution (% of basic salary)")} type="number" min={0} max={30} value={x.employer_percent} onChange={(e: any) => setV({ ...x, employer_percent: e.target.value })} /><div className="text-[11px] text-muted mt-0.5">{tr("Paid by the company on top of the salary.")}</div></div></div>
+      <label className="tv-check flex items-center gap-2 text-sm mt-4"><input type="checkbox" checked={!!x.reduces_taxable} onChange={(e) => setV({ ...x, reduces_taxable: e.target.checked })} />{tr("Employee pension reduces taxable income")}</label>
+      <div className="text-[11px] text-muted mt-0.5">{tr("Switch on only if your tax adviser confirms it applies.")}</div>
+      <div className="text-xs text-muted mt-3">{tr("A change applies to payrolls approved from now on; a draft payroll is recalculated with the new percentages when it is approved.")}</div>
+      <div className="mt-3"><Button disabled={!dirty} onClick={() => act(async () => { await api("/hr/pension-settings/", { method: "PUT", body: { employee_percent: Number(x.employee_percent), employer_percent: Number(x.employer_percent), reduces_taxable: !!x.reduces_taxable } }); setV(null); }, d.reload)}>{tr("Save")}</Button></div></>}</Card>);
 }
 
 export function PensionSettings() {
