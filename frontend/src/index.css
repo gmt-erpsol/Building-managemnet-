@@ -405,3 +405,11 @@ html:lang(am) .shell-side .side-parent:not(.has-here):not(:hover), html:lang(ti)
 .pf-form textarea.tv-mini-select { min-height: 84px; resize: vertical; }
 .pf-form input[type="file"].tv-mini-select { padding: 7px 9px; }
 .pf-form .grid > label { min-width: 0; }
+
+/* Sidebar: calmer and slimmer. The list fades out before the user card so the two never run together. */
+.side-nav { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); }
+.shell-side .nav-item { min-height: 26px; gap: 8px; }
+.shell-side .nav-item .nav-ico { width: 20px; height: 20px; border-radius: 6px; }
+.shell-side .nav-item .nav-ico svg { width: 14px; height: 14px; }
+.shell-side .side-parent { padding-top: 5px; padding-bottom: 5px; }
+.shell-side .side-children { margin-left: 15px; padding-left: 7px; margin-top: 2px; margin-bottom: 4px; }

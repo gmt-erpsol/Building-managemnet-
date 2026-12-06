@@ -311,7 +311,7 @@ export default function Layout() {
       <div className="side-glow" aria-hidden />
       <div className={collapsed ? "px-1.5 pt-2" : "px-2.5 pt-2"}><SideBrand collapsed={collapsed} /></div>
       <div className="side-rule mx-4 mt-2" />
-      <nav className="side-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-4 space-y-0.5">
+      <nav className="side-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-7 space-y-1">
         {groups.map((g, i) => {
           // groups start closed (company setting); the group that holds the current page opens by itself, and a click always wins
           const hasHere = g.items.some((it) => it.to === here?.to);
@@ -329,7 +329,7 @@ export default function Layout() {
               {!shut && <div className={`space-y-0 mt-0 ${g.title && !collapsed ? "side-children" : ""}`}>
                 {g.items.map((it) => (
                   <NavLink key={it.to} to={it.to} end={it.to === "/"} aria-label={tr(it.label)}
-                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-[3px] rounded-lg text-[12.5px] ${collapsed ? "justify-center" : ""} ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
+                    className={({ isActive }) => `nav-item group relative flex items-center gap-2.5 px-1.5 py-[2px] rounded-lg text-[12px] ${collapsed ? "justify-center" : ""} ${isActive ? "is-active font-semibold" : "text-fg/85 hover:text-fg"}`}>
                     {({ isActive }) => (<>
                       {isActive && <span className="nav-bar absolute -left-2.5 top-2 bottom-2 w-[4px] rounded-r" />}
                       <span className="nav-ico"><it.icon size={16} className="shrink-0" /></span>{!collapsed && <span className="truncate">{tr(it.label)}</span>}
@@ -340,8 +340,8 @@ export default function Layout() {
             </div>);
         })}
       </nav>
-      <div className="side-rule mx-4 mt-1" />
-      <div className={collapsed ? "px-1.5 pb-2 pt-1.5" : "px-2.5 pb-2 pt-1.5"}><SideUser collapsed={collapsed} user={user} theme={theme} setTheme={setTheme} go={navigate} logout={logout} search={() => setPal(true)} bell={!platformMode} /></div>
+      <div className="side-rule mx-4 mt-2" />
+      <div className={collapsed ? "px-1.5 pb-2.5 pt-2.5" : "px-2.5 pb-2.5 pt-2.5"}><SideUser collapsed={collapsed} user={user} theme={theme} setTheme={setTheme} go={navigate} logout={logout} search={() => setPal(true)} bell={!platformMode} /></div>
     </aside>
     <button onClick={toggleCollapsed} className="side-edge hidden md:grid" aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")} title={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}>
       {collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}</button>
