@@ -160,7 +160,7 @@ function SideUser({ roomy, toggleRoomy, collapsed, user, theme, setTheme, go, lo
   if (collapsed) return (
     <div className="flex flex-col items-center gap-2 mt-2.5">
       <button onClick={() => go("/account")} aria-label={name} title={`${name} · ${role}`} className="side-avatar-wrap">{avatar}<i className="side-online" /></button>
-      <div className="side-icons is-col"><Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} /><Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{toggleRoomy && <Btn ico={TextSize} label={roomy ? tr("Compact labels") : tr("Large labels")} on={toggleRoomy} />}{bell && <Bell_ nav={go} side />}<Btn ico={LogOut} label={tr("Sign out")} on={logout} danger /></div>
+      <div className="side-icons is-col"><Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} /><Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{bell && <Bell_ nav={go} side />}<Btn ico={LogOut} label={tr("Sign out")} on={logout} danger /></div>
     </div>);
   return (
     <div className="mt-2 space-y-2">
@@ -170,7 +170,7 @@ function SideUser({ roomy, toggleRoomy, collapsed, user, theme, setTheme, go, lo
       </div>
       <div className="side-icons">
         <Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} />
-        <Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{bell && <Bell_ nav={go} side />}
+        <Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{toggleRoomy && <Btn ico={TextSize} label={roomy ? tr("Compact labels") : tr("Large labels")} on={toggleRoomy} />}{bell && <Bell_ nav={go} side />}
         <Btn ico={LogOut} label={tr("Sign out")} on={logout} danger />
       </div>
     </div>);
