@@ -311,7 +311,7 @@ export default function Layout() {
       <div className="side-glow" aria-hidden />
       <div className={collapsed ? "px-1.5 pt-2" : "px-2.5 pt-2"}><SideBrand collapsed={collapsed} /></div>
       <div className="side-rule mx-4 mt-2" />
-      <nav className="side-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-7 space-y-1">
+      <nav className="side-nav flex-1 overflow-y-auto overflow-x-hidden px-2 pt-2 pb-6 space-y-0">
         {groups.map((g, i) => {
           // groups start closed (company setting); the group that holds the current page opens by itself, and a click always wins
           const hasHere = g.items.some((it) => it.to === here?.to);

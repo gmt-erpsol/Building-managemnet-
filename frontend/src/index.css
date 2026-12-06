@@ -413,3 +413,11 @@ html:lang(am) .shell-side .side-parent:not(.has-here):not(:hover), html:lang(ti)
 .shell-side .nav-item .nav-ico svg { width: 14px; height: 14px; }
 .shell-side .side-parent { padding-top: 5px; padding-bottom: 5px; }
 .shell-side .side-children { margin-left: 15px; padding-left: 7px; margin-top: 2px; margin-bottom: 4px; }
+
+/* group headers: one slim line each, so every group fits without scrolling */
+.shell-side .side-parent { padding-top: 3px; padding-bottom: 3px; gap: 8px; min-height: 28px; }
+.shell-side .side-parent .side-parent-ico { width: 20px; height: 20px; border-radius: 6px; }
+.shell-side .side-parent .side-parent-ico svg { width: 13px; height: 13px; }
+.shell-side .side-parent span:not(.side-parent-ico) { font-size: 10.5px; letter-spacing: .04em; font-weight: 600; }
+.shell-side .side-parent > svg { width: 12px; height: 12px; }
+.side-nav { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
