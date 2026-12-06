@@ -174,16 +174,24 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
     });
     return out.slice(0, 6);
   }, [data, smart]);  // eslint-disable-line
+  // date filter: any column whose cells are dates (2026-12-05 …) can be limited to a From / To range
+  const dateCols = useMemo(() => !smart ? [] as number[] : head.map((h, i) => i).filter((i) => {
+    const vals = data.map((x) => x.t[i]).filter((v) => v && v !== "—");
+    return vals.length >= 2 && vals.filter((v) => /^\d{4}-\d{2}-\d{2}/.test(v)).length >= vals.length * 0.6;
+  }), [data, smart]);  // eslint-disable-line
+  const [dcol, setDcol] = useState<number | null>(null); const [dfrom, setDfrom] = useState(""); const [dto, setDto] = useState("");
+  const dc = dcol !== null && dateCols.includes(dcol) ? dcol : dateCols[0];
   const activeF = Object.values(colf).filter(Boolean).length;
   const shown = useMemo(() => {
     if (!smart) return data;
     const needle = q.trim().toLowerCase();
     let d = needle ? data.filter((x) => x.t.some((t) => t.toLowerCase().includes(needle))) : data;
     Object.entries(colf).forEach(([c, v]) => { if (v) d = d.filter((x) => x.t[Number(c)] === v); });
+    if (dc !== undefined && (dfrom || dto)) d = d.filter((x) => { const v = (x.t[dc] || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(v) && (!dfrom || v >= dfrom) && (!dto || v <= dto); });
     if (sort) d = [...d].sort((a, b) => sort.dir * cmp(a.t[sort.col] || "", b.t[sort.col] || ""));
     return d;
-  }, [data, q, sort, smart, colf]);
-  useEffect(() => { setPage(0); }, [q, sort, colf, size]);
+  }, [data, q, sort, smart, colf, dc, dfrom, dto]);
+  useEffect(() => { setPage(0); }, [q, sort, colf, size, dfrom, dto, dc]);
   const changeSize = (n: number) => { setSize(n); localStorage.setItem("tv_page_size", String(n)); };
   const pager = (total: number, pg: number, pages: number) => total > 0 && (pages > 1 || total > 10) ? (
     <div className="tv-pager flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs text-muted border-t border-line">
@@ -218,7 +226,7 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
       || (Array.from(row.querySelectorAll("button")).find((b) => (b.textContent || "").trim() === tr("Open")) as HTMLElement | undefined) || null;
     go?.click();
   };
-  const tools = data.length > 6 || sel.size > 0 || activeF > 0 || !!q;
+  const tools = data.length > 6 || sel.size > 0 || activeF > 0 || !!q || !!dfrom || !!dto;
   const sortVal = sort ? `${sort.col}:${sort.dir}` : "";
   return (
     <div className="tv-tablewrap">
@@ -228,6 +236,12 @@ export function Table({ head, children, empty, plain, name }: { head: string[]; 
         <select value={sortVal} onChange={(e) => { const [c, d] = e.target.value.split(":"); setSort(e.target.value ? { col: Number(c), dir: Number(d) as 1 | -1 } : null); }} className="tv-mini-select" aria-label={tr("Sort by")}>
           <option value="">{tr("Sort: original order")}</option>
           {vis.filter((i) => head[i]).flatMap((i) => [<option key={i + "a"} value={`${i}:1`}>{tr(head[i])} ↑</option>, <option key={i + "d"} value={`${i}:-1`}>{tr(head[i])} ↓</option>])}</select>
+        {dc !== undefined && <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          {dateCols.length > 1 ? <select value={dc} onChange={(e) => setDcol(Number(e.target.value))} className="tv-mini-select" aria-label={tr("Date column")}>{dateCols.map((i) => <option key={i} value={i}>{tr(head[i])}</option>)}</select> : <span>{tr(head[dc])}</span>}
+          <input type="date" value={dfrom} max={dto || undefined} onChange={(e) => setDfrom(e.target.value)} className="tv-mini-select" aria-label={tr("From date")} title={tr("From date")} />
+          <span>–</span>
+          <input type="date" value={dto} min={dfrom || undefined} onChange={(e) => setDto(e.target.value)} className="tv-mini-select" aria-label={tr("To date")} title={tr("To date")} />
+          {(dfrom || dto) && <Button small variant="ghost" onClick={() => { setDfrom(""); setDto(""); }}>{tr("Clear dates")}</Button>}</span>}
         {filterCols.length > 0 && <div className="relative"><Button small variant="ghost" onClick={() => setFmenu(!fmenu)}>{tr("Filters")}{activeF ? ` (${activeF})` : ""}</Button>
           {fmenu && <div className="pop-in absolute left-0 top-9 z-20 glass rounded-xl card-shadow p-3 w-64 space-y-2">
             {filterCols.map(({ i, vals }) => <label key={i} className="block text-xs text-muted">{tr(head[i])}

@@ -206,7 +206,7 @@ class PolicyViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def events(self, request):
-        return Response([{"value": k, "label": v[0], "module": v[1], "automatic": k in approvals.EVENTS} for k, v in approvals.all_events(_org(request)).items()])
+        return Response([{"value": k, "label": v[0], "module": v[1], "automatic": k in approvals.EVENTS or k.startswith("request.")} for k, v in approvals.all_events(_org(request)).items()])
 
 
 class CaseSerializer(serializers.ModelSerializer):
@@ -301,7 +301,7 @@ class ApprovalViewSet(viewsets.ReadOnlyModelViewSet):
     def cases(self, request):
         """Cases a person can open a request for by hand."""
         org = request.user.organization
-        return Response([{"value": k, "label": v[0], "module": v[1]} for k, v in approvals.all_events(org).items() if approvals.is_manual(k)])
+        return Response([{"value": k, "label": v[0], "module": v[1]} for k, v in approvals.all_events(org).items() if approvals.is_manual(k) and not k.startswith("request.")])
 
     @action(detail=False, methods=["post"], url_path="new")
     def new(self, request):

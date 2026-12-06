@@ -30,4 +30,6 @@ urlpatterns = [
     path("api/v1/", include("apps.assets.urls")),
     path("api/v1/", include("apps.sms.urls")),
     path("api/v1/", include("apps.portals.urls")),
+    path("api/v1/", include("apps.reqs.urls")),
+    path("api/v1/", include("apps.fnb.urls")),
 ]

@@ -1,5 +1,5 @@
 import { Fragment, createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { api, clearTokens, getToken, login as loginRequest } from "./api";
+import { api, clearTokens, getCompany, getToken, login as loginRequest } from "./api";
 import { activateLang, onLangLoaded, translate } from "./i18n";
 import { AppearanceConfig, applyAppearance, fetchAppearance } from "./appearance";
 
@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState(localStorage.getItem("tv_theme") || "system");
   const [appearance, setAppearance] = useState<AppearanceConfig | null>(cachedAppearance());
   const reloadAppearance = async (company?: string | number | null) => {
-    const c = await fetchAppearance(company === undefined ? (user?.organization || localStorage.getItem("tv_company")) : company);
+    const c = await fetchAppearance(company === undefined ? (user?.organization || getCompany()) : company);
     setAppearance(c); applyAppearance(c);
     try { c ? localStorage.setItem("tv_appearance", JSON.stringify(c)) : localStorage.removeItem("tv_appearance"); } catch { /* private mode */ }
   };

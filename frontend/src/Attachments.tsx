@@ -20,6 +20,7 @@ const CATS: Record<string, string[]> = {
   "hotel.Reservation": ["Booking confirmation", "Other"],
   "maintenance.WorkOrder": ["Photo", "Quotation", "Completion report", "Other"],
   "assets.FixedAsset": ["Purchase invoice", "Warranty", "Photo", "Other"],
+  "reqs.Request": ["Photo", "Payment slip", "Quotation", "Other"],
 };
 const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 

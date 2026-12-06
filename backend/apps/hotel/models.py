@@ -235,6 +235,17 @@ class Outlet(OrgScopedModel):
     cost_center = models.ForeignKey("accounting.CostCenter", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     revenue_key = models.CharField(max_length=60, default="fnb_revenue", help_text="Default-account key credited with this outlet's sales")
     is_active = models.BooleanField(default=True)
+    # food & beverage management: who runs it, and the switches that turn the full system on
+    operator_type = models.CharField(max_length=14, default="owner", choices=[("owner", "Run by the company"), ("tenant", "Run by a tenant"), ("concession", "Concession (landlord supplies, operator runs)")])
+    lease = models.ForeignKey("leasing.Lease", null=True, blank=True, on_delete=models.PROTECT, related_name="outlets",
+                              help_text="The lease of the tenant or concession holder who runs this outlet")
+    warehouse = models.ForeignKey("procurement.Warehouse", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                  help_text="Store the kitchen or bar takes ingredients from")
+    fnb_enabled = models.BooleanField(default=False, help_text="Use menus, tables, orders and kitchen screens for this outlet")
+    service_charge_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    opening_hours = models.CharField(max_length=120, blank=True)
+    fiscal_mode = models.CharField(max_length=10, default="none", choices=[("none", "Plain receipt"), ("manual", "Fiscal machine receipt number is required")],
+                                   help_text="manual: the cashier must type the number printed by the fiscal machine before an order can be closed")
 
     class Meta:
         ordering = ["code"]

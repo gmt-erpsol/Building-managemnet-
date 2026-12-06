@@ -397,3 +397,11 @@ html:lang(am) .shell-side .side-parent, html:lang(ti) .shell-side .side-parent {
 html:lang(am) .shell-side .side-parent span:not(.side-parent-ico), html:lang(ti) .shell-side .side-parent span:not(.side-parent-ico) { font-size: 12.5px; font-weight: 700; }
 html:lang(am) .shell-side .nav-item:not(.is-active):not(:hover), html:lang(ti) .shell-side .nav-item:not(.is-active):not(:hover),
 html:lang(am) .shell-side .side-parent:not(.has-here):not(:hover), html:lang(ti) .shell-side .side-parent:not(.has-here):not(:hover) { color: color-mix(in srgb, var(--side-fg, #e6eeec) calc(max(var(--label-op, 85), 92) * 1%), transparent); }
+
+/* Portal forms (tenant and guest): the label sits above its field, every field fills the width, same height everywhere */
+.pf-form label.block, .pf-form label { display: block; }
+.pf-form label > .fld-label { display: block; margin-bottom: 4px; }
+.pf-form .tv-mini-select { display: block; width: 100%; max-width: none; padding: 9px 11px; font-size: 14px; border-radius: 10px; min-height: 40px; box-sizing: border-box; }
+.pf-form textarea.tv-mini-select { min-height: 84px; resize: vertical; }
+.pf-form input[type="file"].tv-mini-select { padding: 7px 9px; }
+.pf-form .grid > label { min-width: 0; }

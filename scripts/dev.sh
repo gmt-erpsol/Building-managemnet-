@@ -13,6 +13,7 @@ cd "$ROOT/backend" && . .venv/bin/activate || { echo "Run scripts/setup.sh first
 python manage.py makemigrations --check --dry-run >/dev/null 2>&1 || python manage.py makemigrations
 python manage.py migrate --noinput >/dev/null
 python manage.py seed_demo_hr >/dev/null 2>&1 || true   # sample HR records for demo companies only
+python manage.py seed_demo_fnb >/dev/null 2>&1 || true
 python manage.py remove_demo_admin >/dev/null 2>&1 || true
 python manage.py ensure_platform_owner
 if [ "$1" = "--demo" ] || [ "${DEMO:-0}" = "1" ]; then echo "Preparing DEMO company (first time on a new database takes a few minutes)..."; python manage.py seed_demo; fi

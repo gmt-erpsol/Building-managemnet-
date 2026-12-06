@@ -27,6 +27,7 @@ TARGETS = {
     "procurement.Supplier": "procurement", "procurement.PurchaseOrder": "procurement", "procurement.SupplierBill": "procurement",
     "assets.FixedAsset": "accounting",
     "hr.Employee": "hr",
+    "reqs.Request": "requests",          # not a licensed module: visible to whoever may see the request
 }
 WRITERS = (Role.COMPANY_ADMIN,)
 
@@ -39,6 +40,12 @@ def _guard(request, target, object_id, write):
     u = request.user
     from datetime import date
     from .models import ModuleEntitlement
+    if module == "requests":
+        obj = apps.get_model(target).objects.filter(pk=object_id, organization_id=u.organization_id).first()
+        from apps.reqs.services import visible_to
+        if obj is None or not visible_to(u, obj):
+            raise DomainError("Record not found.")
+        return obj
     if not u.is_superuser:
         ent = ModuleEntitlement.objects.filter(organization_id=u.organization_id, module=module, enabled=True).first()
         if not ent or (ent.valid_until and ent.valid_until < date.today()):

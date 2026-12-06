@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck, Home, CalendarDays } from "lucide-react";
+  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, ClipboardList, Utensils, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck, Home, CalendarDays } from "lucide-react";
 import { FooterBar, ReadOnlyCtx, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
 import { api, fetchAll, setCompany, stopImpersonation } from "./api";
@@ -257,9 +257,11 @@ export default function Layout() {
         { to: "/hotel/rooms", label: t("nav.rooms"), icon: BedDouble, module: "hotel" },
         { to: "/hotel/housekeeping", label: t("nav.housekeeping"), icon: SprayCan, module: "hotel" },
         { to: "/hotel/guests", label: t("nav.guests"), icon: UserRound, module: "hotel" },
+        { to: "/fnb", label: tr("Cafes & restaurants"), icon: Utensils, module: "hotel" },
         { to: "/hotel/reports", label: t("nav.hotelreports"), icon: BarChart3, module: "hotel" },
         { to: "/hotel/setup", label: tr("Hotel setup"), icon: Settings2, module: "hotel" }] },
       { title: t("nav.operations"), icon: Wrench, items: [
+        { to: "/requests", label: tr("Requests"), icon: ClipboardList, module: "" },
         { to: "/utilities", label: t("nav.utilities"), icon: Gauge, module: "utilities" },
         { to: "/maintenance", label: t("nav.workorders"), icon: Wrench, module: "maintenance" },
         { to: "/construction", label: t("nav.projects"), icon: HardHat, module: "construction" }] },

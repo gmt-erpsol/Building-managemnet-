@@ -7,6 +7,8 @@ import Buildings from "./pages/Buildings";
 import Units from "./pages/Units";
 import AccountingSetup from "./pages/AccountingSetup";
 import Sites from "./pages/Sites";
+import Requests from "./pages/Requests";
+import Fnb from "./pages/Fnb";
 import StockOps from "./pages/StockOps";
 import ProjectCosting from "./pages/ProjectCosting";
 import CashEntries from "./pages/CashEntries";
@@ -106,6 +108,8 @@ export default function App() {
         <Route path="construction-costing" element={<ProjectCosting />} />
         <Route path="accounting/cash" element={<CashEntries />} />
         <Route path="sites" element={<Sites />} />
+        <Route path="requests" element={<Requests />} />
+        <Route path="fnb" element={<Fnb />} />
         <Route path="accounting/setup" element={<AccountingSetup />} />
         <Route path="accounting/chart" element={<Chart />} />
         <Route path="accounting/journals" element={<Journals />} />

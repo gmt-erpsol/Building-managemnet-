@@ -171,3 +171,5 @@ class Command(BaseCommand):
         OpsCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))
         from .seed_demo_hr import Command as HrCommand
         HrCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))
+        from .seed_demo_fnb import Command as FnbCommand
+        FnbCommand(stdout=self.stdout).handle(org=org, actor=o.get("actor"))

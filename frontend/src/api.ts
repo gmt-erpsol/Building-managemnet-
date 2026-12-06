@@ -1,33 +1,46 @@
 const BASE = "/api/v1";
-let access = localStorage.getItem("tv_access");
-let refresh = localStorage.getItem("tv_refresh");
+/** Each browser tab keeps its own sign-in (sessionStorage), so different people can be signed in at the same time in different tabs and windows.
+ *  A brand-new tab starts from the most recent sign-in (kept in localStorage) so people are not asked to sign in again; after that the tab is independent. */
+const ss: Storage = (() => { try { sessionStorage.setItem("_t", "1"); sessionStorage.removeItem("_t"); return sessionStorage; } catch { return localStorage; } })();
+const SEED = "tv_seed_";
+const KEYS = ["tv_access", "tv_refresh", "tv_company", "tv_imp_back"];
+if (ss !== localStorage && !ss.getItem("tv_refresh")) {
+  for (const k of KEYS) { const v = localStorage.getItem(SEED + k) ?? localStorage.getItem(k); if (v) ss.setItem(k, v); }
+}
+const st = {
+  get: (k: string) => ss.getItem(k),
+  set: (k: string, v: string) => { ss.setItem(k, v); if (ss !== localStorage) { localStorage.setItem(SEED + k, v); localStorage.removeItem(k); } },
+  del: (k: string) => { ss.removeItem(k); if (ss !== localStorage) { localStorage.removeItem(SEED + k); localStorage.removeItem(k); } },
+};
+let access = st.get("tv_access");
+let refresh = st.get("tv_refresh");
 
 /** The platform owner can open any company: the chosen company id is sent with every request (X-Company). */
-export const getCompany = () => localStorage.getItem("tv_company") || "";
-export function setCompany(id: string | number | null) { if (id) localStorage.setItem("tv_company", String(id)); else localStorage.removeItem("tv_company"); }
+export const getCompany = () => st.get("tv_company") || "";
+export function setCompany(id: string | number | null) { if (id) st.set("tv_company", String(id)); else st.del("tv_company"); }
 const companyHeader = (): Record<string, string> => { const c = getCompany(); return c ? { "X-Company": c } : {}; };
 
 export const getToken = () => access;
 export function setTokens(a: string, r?: string) {
-  access = a; localStorage.setItem("tv_access", a);
-  if (r) { refresh = r; localStorage.setItem("tv_refresh", r); }
+  access = a; st.set("tv_access", a);
+  if (r) { refresh = r; st.set("tv_refresh", r); }
 }
 export function clearTokens() {
-  access = refresh = null; localStorage.removeItem("tv_access"); localStorage.removeItem("tv_refresh"); localStorage.removeItem("tv_company"); localStorage.removeItem(BACK);
+  access = refresh = null; st.del("tv_access"); st.del("tv_refresh"); st.del("tv_company"); st.del(BACK);
 }
 
 /** Impersonation: the real person's own tokens are kept aside and put back when they return. */
 const BACK = "tv_imp_back";
-export const isImpersonating = () => !!localStorage.getItem(BACK);
+export const isImpersonating = () => !!st.get(BACK);
 export function startImpersonation(a: string, r: string) {
-  if (!localStorage.getItem(BACK)) localStorage.setItem(BACK, JSON.stringify({ access, refresh, company: getCompany() }));
-  access = a; refresh = r; localStorage.setItem("tv_access", a); localStorage.setItem("tv_refresh", r); localStorage.removeItem("tv_company");
+  if (!st.get(BACK)) st.set(BACK, JSON.stringify({ access, refresh, company: getCompany() }));
+  access = a; refresh = r; st.set("tv_access", a); st.set("tv_refresh", r); st.del("tv_company");
 }
 export async function stopImpersonation(skipServer = false) {
   if (!skipServer) try { await api("/impersonate/stop/", { method: "POST" }); } catch { /* the session may already have ended: still go back */ }
-  let b: any = null; try { b = JSON.parse(localStorage.getItem(BACK) || "null"); } catch { /* damaged */ }
-  localStorage.removeItem(BACK);
-  if (b?.access) { access = b.access; refresh = b.refresh; localStorage.setItem("tv_access", b.access); if (b.refresh) localStorage.setItem("tv_refresh", b.refresh); setCompany(b.company || null); }
+  let b: any = null; try { b = JSON.parse(st.get(BACK) || "null"); } catch { /* damaged */ }
+  st.del(BACK);
+  if (b?.access) { access = b.access; refresh = b.refresh; st.set("tv_access", b.access); if (b.refresh) st.set("tv_refresh", b.refresh); setCompany(b.company || null); }
   else clearTokens();
 }
 

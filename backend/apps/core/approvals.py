@@ -28,6 +28,14 @@ EVENTS = {
 }
 # Cases that people open by hand (Approvals -> New request) because no screen can check them automatically. They are offered to every company.
 MANUAL_EVENTS = {
+    # decided on the Requests screen itself (a workflow here sets who approves a request of that type, and from what amount)
+    "request.purchase": ("Purchase request", "requests"),
+    "request.material": ("Material or store request", "requests"),
+    "request.transfer": ("Stock transfer request", "requests"),
+    "request.payment": ("Payment request", "requests"),
+    "request.service": ("Service or maintenance request", "requests"),
+    "request.asset": ("Asset request", "requests"),
+    "request.custom": ("Other request", "requests"),
     "manual.rent_discount": ("Rent discount or free period for a tenant", "leasing"),
     "manual.lease_exception": ("Lease exception (special terms, late start, early move-in)", "leasing"),
     "manual.refund": ("Refund to a customer or guest", "billing"),

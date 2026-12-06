@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "apps.sms",
     "apps.portals",
     "apps.hr",
+    "apps.reqs",
+    "apps.fnb",
 ]
 
 MIDDLEWARE = [

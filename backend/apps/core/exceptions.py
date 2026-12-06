@@ -26,5 +26,9 @@ def api_exception_handler(exc, context):
         import logging
         from rest_framework.response import Response
         logging.getLogger("tv.api").exception("Unhandled error in %s", getattr(context.get("view"), "__class__", type("x", (), {})).__name__, exc_info=exc)
-        return Response({"detail": "The server had a problem. Please try again; if it keeps happening tell your administrator."}, status=500)
+        from django.conf import settings
+        msg = "The server had a problem. Please try again; if it keeps happening tell your administrator."
+        if settings.DEBUG:       # on a development machine the screen also names the fault, so it can be fixed without reading the console
+            msg += f" [{type(exc).__name__}: {str(exc)[:300]}]"
+        return Response({"detail": msg}, status=500)
     return resp
