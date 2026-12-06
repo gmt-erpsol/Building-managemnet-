@@ -3237,6 +3237,8 @@ const d: Record<string, string> = {
 "Portal": "ፖርታል",
 "Portal access: the tenant signs in to see invoices, pay, and send requests. Create the login here, print the slip and hand it over.": "ናይ ፖርታል መእተዊ፡ ተኻራዩ ኣቲዩ ደረሰኛት የራኽብ፣ ይከፍል፣ ሕቶታት ይልእኽ። እቲ መእተዊ ኣብዚ ፍጠሩ፣ እቲ ወረቐት ሕተሙ ኣረኽቡዎ።",
 "Your role cannot manage portal logins.": "ተራኻ ናይ ፖርታል መእተዊታት ከመሓድር ኣይክእልን።",
-"This tenant has no portal login yet.": "እዚ ተኻራዪ ክሳብ ሕጂ ናይ ፖርታል መእተዊ የብሉን።"
+"This tenant has no portal login yet.": "እዚ ተኻራዪ ክሳብ ሕጂ ናይ ፖርታል መእተዊ የብሉን።",
+"Large labels": "ዓቢ ጽሑፍ",
+"Compact labels": "ንእሽቶ ጽሑፍ"
 };
 export default d;

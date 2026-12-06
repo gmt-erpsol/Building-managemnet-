@@ -421,3 +421,14 @@ html:lang(am) .shell-side .side-parent:not(.has-here):not(:hover), html:lang(ti)
 .shell-side .side-parent span:not(.side-parent-ico) { font-size: 10.5px; letter-spacing: .04em; font-weight: 600; }
 .shell-side .side-parent > svg { width: 12px; height: 12px; }
 .side-nav { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
+
+/* "Large labels" setting: the roomy sidebar for people who prefer bigger text and bigger touch targets */
+.shell-side.side-roomy .nav-item { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; gap: 10px; }
+.shell-side.side-roomy .nav-item .nav-ico { width: 28px; height: 28px; border-radius: 9px; }
+.shell-side.side-roomy .nav-item .nav-ico svg { width: 17px; height: 17px; }
+.shell-side.side-roomy .side-parent { min-height: 40px; padding-top: 7px; padding-bottom: 7px; gap: 10px; }
+.shell-side.side-roomy .side-parent .side-parent-ico { width: 26px; height: 26px; border-radius: 8px; }
+.shell-side.side-roomy .side-parent .side-parent-ico svg { width: 16px; height: 16px; }
+.shell-side.side-roomy .side-parent span:not(.side-parent-ico) { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; }
+.shell-side.side-roomy .side-parent > svg { width: 15px; height: 15px; }
+.shell-side.side-roomy .side-children { margin-left: 18px; padding-left: 9px; }

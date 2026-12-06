@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Building2, Layers, DoorOpen, BookOpen, ListTree, Scale, TrendingUp, FileSpreadsheet,
   Users, FileSignature, Receipt, Wallet, Clock, ConciergeBell, CalendarCheck, BedDouble, SprayCan, UserRound, BarChart3, Settings as Cog, Network, UserCog, Landmark, Gauge, Wrench, HardHat, Truck, Package, ShoppingCart, FileText, AlertTriangle, MessageSquare, KeyRound,
-  Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, ClipboardList, Utensils, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck, Home, CalendarDays } from "lucide-react";
+  Type as TextSize, Menu, LogOut, ShieldCheck, Search, ChevronsLeft, ChevronsRight, ChevronDown, ChevronRight, Sun, Moon, Monitor, Languages, LayoutGrid, CornerDownLeft, Bell, Plus, Building, Settings2, Briefcase, BedDouble as Bed, Wrench as Wr, Hammer, ClipboardList, Utensils, Palette as PaletteIcon, ArrowLeftRight, Crown, UserCheck, Home, CalendarDays } from "lucide-react";
 import { FooterBar, ReadOnlyCtx, ToastHost, useLoad } from "./ui";
 import Atmosphere from "./Atmosphere";
 import { api, fetchAll, setCompany, stopImpersonation } from "./api";
@@ -144,7 +144,7 @@ function SideBrand({ collapsed }: { collapsed: boolean }) {
 }
 
 /** Who is signed in, and the quick icons, directly under the brand. */
-function SideUser({ collapsed, user, theme, setTheme, go, logout, search, bell }: { collapsed: boolean; user: any; theme: string; setTheme: (t: string) => void; go: (to: string) => void; logout: () => void; search: () => void; bell: boolean }) {
+function SideUser({ roomy, toggleRoomy, collapsed, user, theme, setTheme, go, logout, search, bell }: { collapsed: boolean; user: any; roomy?: boolean; toggleRoomy?: () => void; theme: string; setTheme: (t: string) => void; go: (to: string) => void; logout: () => void; search: () => void; bell: boolean }) {
   const name = `${user?.first_name || ""} ${user?.last_name || ""}`.trim() || user?.username || "";
   const role = user?.is_platform_owner ? tr("Platform owner") : (user?.role || "").replace(/_/g, " ");
   // two themes only: an "automatic" setting counts as whichever the computer is showing now
@@ -160,7 +160,7 @@ function SideUser({ collapsed, user, theme, setTheme, go, logout, search, bell }
   if (collapsed) return (
     <div className="flex flex-col items-center gap-2 mt-2.5">
       <button onClick={() => go("/account")} aria-label={name} title={`${name} · ${role}`} className="side-avatar-wrap">{avatar}<i className="side-online" /></button>
-      <div className="side-icons is-col"><Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} /><Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{bell && <Bell_ nav={go} side />}<Btn ico={LogOut} label={tr("Sign out")} on={logout} danger /></div>
+      <div className="side-icons is-col"><Btn ico={Home} label={tr("Dashboard")} on={() => go("/")} /><Btn ico={Search} label={tr("Search pages")} on={search} /><Btn ico={ThemeIco} label={`${tr("Theme")}: ${themeLabel}`} on={nextTheme} />{toggleRoomy && <Btn ico={TextSize} label={roomy ? tr("Compact labels") : tr("Large labels")} on={toggleRoomy} />}{bell && <Bell_ nav={go} side />}<Btn ico={LogOut} label={tr("Sign out")} on={logout} danger /></div>
     </div>);
   return (
     <div className="mt-2 space-y-2">
@@ -197,6 +197,8 @@ function HeadClock({ lang }: { lang: string }) {
 export default function Layout() {
   const { user, t, lang, setLang, theme, setTheme, logout, has } = useApp();
   const [collapsed, setCollapsed] = useState(localStorage.getItem("tv_nav_collapsed") === "1");
+  const [roomy, setRoomy] = useState(localStorage.getItem("tv_nav_roomy") === "1");           // big labels for people who prefer them
+  const toggleRoomy = () => setRoomy((r) => { localStorage.setItem("tv_nav_roomy", r ? "0" : "1"); return !r; });
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [pal, setPal] = useState(false); const [menu, setMenu] = useState(false);
@@ -307,7 +309,7 @@ export default function Layout() {
 
   const sidebar = (
     <div className="side-shell relative h-full">
-    <aside className={`h-full shell-side flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[220px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label={tr("Main navigation")}>
+    <aside className={`h-full shell-side ${roomy ? "side-roomy" : ""} flex flex-col transition-[width] duration-300 ${collapsed ? "w-[64px]" : "w-[220px]"}`} style={{ transitionTimingFunction: "var(--ease)" }} aria-label={tr("Main navigation")}>
       <div className="side-glow" aria-hidden />
       <div className={collapsed ? "px-1.5 pt-2" : "px-2.5 pt-2"}><SideBrand collapsed={collapsed} /></div>
       <div className="side-rule mx-4 mt-2" />
@@ -341,7 +343,7 @@ export default function Layout() {
         })}
       </nav>
       <div className="side-rule mx-4 mt-2" />
-      <div className={collapsed ? "px-1.5 pb-2.5 pt-2.5" : "px-2.5 pb-2.5 pt-2.5"}><SideUser collapsed={collapsed} user={user} theme={theme} setTheme={setTheme} go={navigate} logout={logout} search={() => setPal(true)} bell={!platformMode} /></div>
+      <div className={collapsed ? "px-1.5 pb-2.5 pt-2.5" : "px-2.5 pb-2.5 pt-2.5"}><SideUser roomy={roomy} toggleRoomy={toggleRoomy} collapsed={collapsed} user={user} theme={theme} setTheme={setTheme} go={navigate} logout={logout} search={() => setPal(true)} bell={!platformMode} /></div>
     </aside>
     <button onClick={toggleCollapsed} className="side-edge hidden md:grid" aria-label={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")} title={collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")}>
       {collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}</button>

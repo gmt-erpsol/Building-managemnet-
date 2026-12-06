@@ -3237,6 +3237,8 @@ const d: Record<string, string> = {
 "Portal": "Albaabka macmiilka",
 "Portal access: the tenant signs in to see invoices, pay, and send requests. Create the login here, print the slip and hand it over.": "Helitaanka albaabka: kiriystuhu wuu gelaa si uu u arko qaansheegyada, u bixiyo lacagta, oo u diro codsiyo. Halkan ka samee gelitaanka, daabac waraaqda oo u gee.",
 "Your role cannot manage portal logins.": "Doorkaagu ma maamuli karo gelitaannada albaabka.",
-"This tenant has no portal login yet.": "Kiriystahan weli ma lahan gelitaan albaab."
+"This tenant has no portal login yet.": "Kiriystahan weli ma lahan gelitaan albaab.",
+"Large labels": "Qoraal weyn",
+"Compact labels": "Qoraal yar"
 };
 export default d;

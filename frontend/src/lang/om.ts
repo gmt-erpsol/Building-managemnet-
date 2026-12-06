@@ -3237,6 +3237,8 @@ const d: Record<string, string> = {
 "Portal": "Poortaala",
 "Portal access: the tenant signs in to see invoices, pay, and send requests. Create the login here, print the slip and hand it over.": "Argama poortaalaa: kiraayyaan seenee ragaa kaffaltii ilaala, kaffala, gaaffiis ergata. Seensa asitti uumaa, waraqaa maxxansaa kennaa.",
 "Your role cannot manage portal logins.": "Ga'ee keetti poortaala bulchuun hin danda'amu.",
-"This tenant has no portal login yet.": "Kiraayyaan kun amma iyyuu seensa poortaalaa hin qabu."
+"This tenant has no portal login yet.": "Kiraayyaan kun amma iyyuu seensa poortaalaa hin qabu.",
+"Large labels": "Maqaa guguddaa",
+"Compact labels": "Maqaa xiqqaa"
 };
 export default d;
